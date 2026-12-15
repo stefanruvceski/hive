@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { ThemedText } from '@/components/themed-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { GlassButton } from '@/components/ui/glass-button';
@@ -13,12 +14,14 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useThemeName } from '@/hooks/use-theme';
+import { useToday } from '@/hooks/use-today';
+import { countLabel } from '@/utils/plural';
 
 import { ReceiptsTab } from './receipts-tab';
 import { rememberDeletedCard, useDeletedCard } from '../../data/deleted-card';
 import { rememberDeletedReceipt, useDeletedReceipt } from '../../data/deleted-receipt';
 import { type WalletCard, useCards, useRestoreCard } from '../../data/queries';
-import { useRestoreReceipt } from '../../data/receipt-queries';
+import { useExportReceipts, useReceipts, useRestoreReceipt } from '../../data/receipt-queries';
 import { readable } from '../../domain/barcodes';
 import { cardLook, maskedNumber } from '../../domain/card-brands';
 import { cardColor } from '../../domain/card-colors';
@@ -45,6 +48,26 @@ export function WalletHome() {
   const deletedReceipt = useDeletedReceipt();
   const restoreCard = useRestoreCard();
   const restoreReceipt = useRestoreReceipt();
+  const hasReceipts = (useReceipts().data?.length ?? 0) > 0;
+  const today = useToday();
+  const exportReceipts = useExportReceipts();
+  const [exportMessage, setExportMessage] = useState<{ text: string; failed: boolean } | null>(
+    null,
+  );
+  const startExport = () => {
+    if (exportReceipts.isPending) return;
+    setExportMessage(null);
+    exportReceipts.mutate(today, {
+      onSuccess: (saved) => {
+        if (saved)
+          setExportMessage({
+            text: `Saved ${countLabel(saved.count, 'receipt')} to ${saved.folder}.`,
+            failed: false,
+          });
+      },
+      onError: () => setExportMessage({ text: 'Could not save the receipts.', failed: true }),
+    });
+  };
   return (
     <Wallpaper style={styles.container} testID="wallet-screen">
       <SafeAreaView edges={['top', 'right', 'left']} style={styles.container}>
@@ -63,16 +86,31 @@ export function WalletHome() {
                   testID="wallet-add"
                 />
               ) : (
-                <GlassButton
-                  icon={{
-                    ios: 'qrcode.viewfinder',
-                    android: 'qr_code_scanner',
-                    web: 'qr_code_scanner',
-                  }}
-                  label="Scan receipt"
-                  onPress={() => setScanning((on) => !on)}
-                  testID="wallet-receipt-scan"
-                />
+                <>
+                  {hasReceipts ? (
+                    <GlassButton
+                      icon={{
+                        ios: 'square.and.arrow.up',
+                        android: 'ios_share',
+                        web: 'ios_share',
+                      }}
+                      label="Export receipts"
+                      onPress={startExport}
+                      disabled={exportReceipts.isPending}
+                      testID="wallet-receipt-export"
+                    />
+                  ) : null}
+                  <GlassButton
+                    icon={{
+                      ios: 'qrcode.viewfinder',
+                      android: 'qr_code_scanner',
+                      web: 'qr_code_scanner',
+                    }}
+                    label="Scan receipt"
+                    onPress={() => setScanning((on) => !on)}
+                    testID="wallet-receipt-scan"
+                  />
+                </>
               )
             }
           />
@@ -83,6 +121,14 @@ export function WalletHome() {
             onChange={setTab}
             testID="wallet-tab"
           />
+          {tab === 'receipts' && exportMessage ? (
+            <ThemedText
+              role={exportMessage.failed ? 'alert' : 'status'}
+              themeColor={exportMessage.failed ? 'danger' : 'textSecondary'}
+              testID="wallet-export-message">
+              {exportMessage.text}
+            </ThemedText>
+          ) : null}
         </View>
         {tab === 'cards' ? (
           <WalletContent />

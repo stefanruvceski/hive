@@ -1,4 +1,5 @@
 # Wallet receipts: the Receipts tab opens with the scan button in the header and search (scanning needs a camera, so the flow stops there).
+# Export receipts (ZIP) shows next to Scan only once there are receipts; the folder picker is a system screen, so the flow does not tap it.
 appId: com.ruvceski.hive.dev
 tags:
   - wallet
@@ -12,3 +13,10 @@ tags:
     id: 'wallet-receipt-scan'
 - assertVisible:
     id: 'wallet-receipt-search'
+- runFlow:
+    when:
+      visible:
+        id: 'wallet-receipts-list'
+    commands:
+      - assertVisible:
+          id: 'wallet-receipt-export'
