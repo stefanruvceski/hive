@@ -9,7 +9,12 @@ import { rememberDeletedCard } from '../../data/deleted-card';
 import { rememberDeletedReceipt } from '../../data/deleted-receipt';
 import { useShopGroups } from '../../data/price-queries';
 import { useCards, useRestoreCard } from '../../data/queries';
-import { useReceipts, useRestoreReceipt, useSyncReceipts } from '../../data/receipt-queries';
+import {
+  useExportReceipts,
+  useReceipts,
+  useRestoreReceipt,
+  useSyncReceipts,
+} from '../../data/receipt-queries';
 import { useStackedRow } from '../components/use-stacked-row';
 import { card, loaded, receipt } from '../test-data';
 
@@ -31,6 +36,15 @@ jest.mock('expo-router', () => ({
 
 const restore = jest.fn();
 const restoreReceipt = jest.fn();
+const exportReceipts = jest.fn();
+type ExportResult = { count: number; folder: string } | null;
+type ExportOptions = { onSuccess?: (r: ExportResult) => void; onError?: (e: Error) => void };
+/** The export mutation finishing with `result` (or failing with `error`). */
+const exportEnds = (result: ExportResult, error?: Error) =>
+  exportReceipts.mockImplementation((_today: string, options: ExportOptions) => {
+    if (error) options.onError?.(error);
+    else options.onSuccess?.(result);
+  });
 const frame = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 0, left: 0, right: 0, bottom: 0 },
@@ -49,6 +63,9 @@ beforeEach(() => {
   rememberDeletedReceipt(null);
   jest.mocked(useRestoreCard).mockReturnValue({ mutate: restore } as never);
   jest.mocked(useRestoreReceipt).mockReturnValue({ mutate: restoreReceipt } as never);
+  jest
+    .mocked(useExportReceipts)
+    .mockReturnValue({ mutate: exportReceipts, isPending: false } as never);
   jest.mocked(useSyncReceipts).mockReturnValue({ refresh: jest.fn(), isRefreshing: false });
   jest.mocked(useReceipts).mockReturnValue(loaded([]));
   jest.mocked(useShopGroups).mockReturnValue(loaded([]));
@@ -185,5 +202,74 @@ describe('WalletHome', () => {
     await renderHome();
 
     expect(screen.getByTestId('wallet-scanner')).toBeOnTheScreen();
+  });
+  it('puts Export receipts in the header of the receipts tab only when there are receipts', async () => {
+    jest.mocked(useCards).mockReturnValue(loaded([card('a')]));
+    jest.mocked(useReceipts).mockReturnValue(loaded([]));
+    await renderHome();
+    const user = userEvent.setup();
+
+    expect(screen.queryByTestId('wallet-receipt-export')).not.toBeOnTheScreen();
+    await user.press(screen.getByTestId('wallet-tab-receipts'));
+    expect(screen.queryByTestId('wallet-receipt-export')).not.toBeOnTheScreen();
+  });
+
+  it('exports all receipts into a picked folder and says where they went', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ tab: 'receipts' });
+    jest.mocked(useCards).mockReturnValue(loaded([]));
+    jest.mocked(useReceipts).mockReturnValue(loaded([receipt('r1'), receipt('r2')]));
+    exportEnds({ count: 2, folder: 'Download' });
+    await renderHome();
+
+    await userEvent.setup().press(screen.getByTestId('wallet-receipt-export'));
+
+    expect(exportReceipts).toHaveBeenCalledWith(
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+      expect.anything(),
+    );
+    expect(screen.getByTestId('wallet-export-message')).toHaveTextContent(
+      'Saved 2 receipts to Download.',
+    );
+  });
+
+  it('says nothing when the folder picker is cancelled', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ tab: 'receipts' });
+    jest.mocked(useCards).mockReturnValue(loaded([]));
+    jest.mocked(useReceipts).mockReturnValue(loaded([receipt('r1')]));
+    exportEnds(null);
+    await renderHome();
+
+    await userEvent.setup().press(screen.getByTestId('wallet-receipt-export'));
+
+    expect(exportReceipts).toHaveBeenCalled();
+    expect(screen.queryByTestId('wallet-export-message')).not.toBeOnTheScreen();
+  });
+
+  it('says so when the ZIP could not be saved', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ tab: 'receipts' });
+    jest.mocked(useCards).mockReturnValue(loaded([]));
+    jest.mocked(useReceipts).mockReturnValue(loaded([receipt('r1')]));
+    exportEnds(null, new Error('disk full'));
+    await renderHome();
+
+    await userEvent.setup().press(screen.getByTestId('wallet-receipt-export'));
+
+    expect(screen.getByTestId('wallet-export-message')).toHaveTextContent(
+      'Could not save the receipts.',
+    );
+  });
+
+  it('cannot start a second export while one is running', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ tab: 'receipts' });
+    jest.mocked(useCards).mockReturnValue(loaded([]));
+    jest.mocked(useReceipts).mockReturnValue(loaded([receipt('r1')]));
+    jest
+      .mocked(useExportReceipts)
+      .mockReturnValue({ mutate: exportReceipts, isPending: true } as never);
+    await renderHome();
+
+    await userEvent.setup().press(screen.getByTestId('wallet-receipt-export'));
+
+    expect(exportReceipts).not.toHaveBeenCalled();
   });
 });

@@ -6,6 +6,7 @@ import { publish } from '@/lib/events';
 
 import { fetchFiscal } from './fiscal-client';
 import { walletKeys } from './queries';
+import { saveZipToPickedFolder } from './receipt-zip-file';
 import { walletReceiptItems, walletReceipts } from './schema';
 import {
   emptyReceipt,
@@ -15,6 +16,7 @@ import {
 } from '../domain/fiscal-parse';
 import { newId } from '../domain/ids';
 import { receiptPayload, repriced, type StoredItem, toStoredItem } from '../domain/receipt-events';
+import { receiptsZip, receiptsZipName } from '../domain/receipt-export';
 import { sortReceipts } from '../domain/receipt-stats';
 import { outcome } from '../domain/receipt-sync';
 
@@ -321,5 +323,20 @@ export function useRetryReceipt() {
   return useMutation({
     mutationFn: async (id: string): Promise<void> => syncReceipt(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: receiptKeys.all() }),
+  });
+}
+
+/**
+ * Every receipt in one ZIP (QR code + text each, and a CSV list), written into a folder the user
+ * picks. Resolves to null when they cancel the picker.
+ */
+export function useExportReceipts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (today: string): Promise<{ count: number; folder: string } | null> => {
+      const receipts = await queryClient.fetchQuery(receiptsQuery());
+      const saved = await saveZipToPickedFolder(receiptsZip(receipts), receiptsZipName(today));
+      return saved && { count: receipts.length, folder: saved.folder };
+    },
   });
 }
