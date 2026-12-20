@@ -2,7 +2,14 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 
 import { getDb } from '@/lib/db/client';
 import { homeApps, homeGroups } from '@/lib/db/schema';
-import { applyHomeEdit, type HomeEdit, HomeEditError, materializeHome } from '@/utils/home-edits';
+import { rollback } from '@/lib/optimistic';
+import {
+  applyHomeEdit,
+  type HomeEdit,
+  HomeEditError,
+  materializeHome,
+  withUnregistered,
+} from '@/utils/home-edits';
 import type { HomeRows } from '@/utils/home-groups';
 
 export const homeLayoutKeys = {
@@ -39,6 +46,7 @@ type GroupDefaults = readonly { id: string; name: string }[];
 export function useEditHome(modules: Modules, defaultGroups: GroupDefaults) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: [...homeLayoutKeys.all, 'write'],
     mutationFn: async (edit: HomeEdit) => {
       getDb().transaction((tx) => {
         const stored: HomeRows = {
@@ -47,16 +55,17 @@ export function useEditHome(modules: Modules, defaultGroups: GroupDefaults) {
         };
         const result = applyHomeEdit(materializeHome(modules, stored, defaultGroups), edit);
         if (!result.ok) throw new HomeEditError(result.reason);
+        const rows = withUnregistered(result.rows, stored, modules);
         tx.delete(homeApps).run();
         tx.delete(homeGroups).run();
-        if (result.rows.groups.length > 0) {
+        if (rows.groups.length > 0) {
           tx.insert(homeGroups)
-            .values([...result.rows.groups])
+            .values([...rows.groups])
             .run();
         }
-        if (result.rows.apps.length > 0) {
+        if (rows.apps.length > 0) {
           tx.insert(homeApps)
-            .values([...result.rows.apps])
+            .values([...rows.apps])
             .run();
         }
       });
@@ -71,7 +80,12 @@ export function useEditHome(modules: Modules, defaultGroups: GroupDefaults) {
       return { previous };
     },
     onError: (_error, _edit, context) => {
-      queryClient.setQueryData(homeLayoutKeys.all, context?.previous);
+      rollback(
+        queryClient,
+        homeLayoutKeys.all,
+        [...homeLayoutKeys.all, 'write'],
+        context?.previous,
+      );
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: homeLayoutKeys.all }),
   });

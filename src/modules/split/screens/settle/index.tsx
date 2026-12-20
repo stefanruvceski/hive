@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
@@ -9,6 +8,7 @@ import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { formatExact, minorToText, parseAmount } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import {
   type Group as SplitGroupRow,
@@ -148,7 +148,7 @@ function SettleForm({
       save.mutate(
         { id: payment?.id ?? null, groupId: group.id, fromId, toId, amount: minor, date, note },
         {
-          onSuccess: () => leave(() => router.back()),
+          onSuccess: () => leave(() => goBack()),
           onError: (e) => {
             release();
             setError(saveErrorText(e));
@@ -168,7 +168,7 @@ function SettleForm({
         onPress: () =>
           guard((release) =>
             remove.mutate(payment.id, {
-              onSuccess: () => leave(() => router.back()),
+              onSuccess: () => leave(() => goBack()),
               onError: () => {
                 release();
                 Alert.alert('Could not delete', 'Nothing was removed. Try again.');

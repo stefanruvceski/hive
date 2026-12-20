@@ -1,4 +1,4 @@
-import { render, screen, userEvent, within } from '@testing-library/react-native';
+import { fireEvent, render, screen, userEvent, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -309,5 +309,32 @@ describe('Customize', () => {
     expect(refetch).toHaveBeenCalled();
     // Done still closes Customize when the layout can't be read.
     expect(screen.getByRole('button', { name: 'Done' })).toBeOnTheScreen();
+  });
+});
+
+describe('Customize, a rename still being typed', () => {
+  it('is saved once when the screen closes before the field is left', async () => {
+    const view = await render(customize);
+    await fireEvent.changeText(screen.getByTestId('customize-group-money-name'), 'Cash');
+    expect(edit.mutate).not.toHaveBeenCalled();
+
+    await view.unmount();
+
+    expect(edit.mutate).toHaveBeenCalledTimes(1);
+    expect(edit.mutate).toHaveBeenCalledWith({
+      kind: 'rename-group',
+      groupId: 'money',
+      name: 'Cash',
+    });
+  });
+
+  it('goes out once although blur and end of editing both arrive', async () => {
+    await render(customize);
+    const field = screen.getByTestId('customize-group-money-name');
+    await fireEvent.changeText(field, 'Cash');
+    await fireEvent(field, 'blur');
+    await fireEvent(field, 'endEditing');
+
+    expect(edit.mutate).toHaveBeenCalledTimes(1);
   });
 });

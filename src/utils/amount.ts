@@ -85,8 +85,18 @@ export function parseRate(text: string): number | null {
 }
 
 /** The RSD value of an amount at a rate (RSD per unit), rounded to the nearest para. */
-export const toRsdMinor = (amountMinor: number, rate: number): number =>
-  Math.round(amountMinor * rate);
+export function toRsdMinor(amountMinor: number, rate: number): number {
+  const value = Math.round(amountMinor * rate);
+  // A result past 2^53 has lost its last digits; a non-finite rate gives NaN or Infinity.
+  if (!Number.isSafeInteger(value)) throw new RangeError('Amount is too large to convert.');
+  return value;
+}
+
+/** `toRsdMinor` for display while typing: null instead of a throw when the result cannot be exact. */
+export function tryRsdMinor(amountMinor: number, rate: number): number | null {
+  const value = Math.round(amountMinor * rate);
+  return Number.isSafeInteger(value) ? value : null;
+}
 
 /**
  * Splits `total` over weights so the parts add up to exactly `total` (largest remainder). A

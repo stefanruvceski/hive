@@ -60,11 +60,15 @@ type Session = Active & {
   /** The content view's top-left in the scroll view's content, and the scroll view on screen. */
   origin: Point;
   frame: Rect;
+  /** How far the scroll view can scroll: content height minus the visible frame. */
+  maxScroll: number;
 };
 
 export type DragController = {
   scrollEnabled: boolean;
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  /** Tells the controller about a scroll made in code (no onScroll event is promised for it). */
+  scrolledTo: (y: number) => void;
   active: Active | null;
   layouts: Layouts | null;
   target: DropTarget | null;
@@ -131,11 +135,13 @@ export function useDragController({
   const scale = useSharedValue(1);
   const opacity = useSharedValue(1);
 
-  const register = (zone: Zone, ref: RefObject<HostView | null>) => {
+  // One function for the screen's lifetime: every zone's effect depends on it, so a new identity
+  // would unregister and re-register every tile.
+  const [register] = useState(() => (zone: Zone, ref: RefObject<HostView | null>) => {
     const id = Symbol('zone');
     zones.current.set(id, { zone, ref });
     return () => void zones.current.delete(id);
-  };
+  });
 
   const measureZones = async (): Promise<Layouts> => {
     const root = contentRef.current;
@@ -160,12 +166,13 @@ export function useDragController({
           )
           .sort((a, b) => rowThenColumn(a.rect, b.rect)),
       }));
-    const dock = found
+    const slots = found
       .flatMap(({ zone, rect }) => (zone.type === 'dock' ? [{ slot: zone.slot, rect }] : []))
-      .sort((a, b) => a.slot - b.slot)
-      .map(({ rect }) => rect);
+      .sort((a, b) => a.slot - b.slot);
+    const dock = slots.map(({ rect }) => rect);
+    const dockSlots = slots.map(({ slot }) => slot);
     const hidden = found.find(({ zone }) => zone.type === 'hidden')?.rect ?? null;
-    return { groups, dock, hidden };
+    return { groups, dock, dockSlots, hidden };
   };
 
   /** Moves the lifted copy under the finger and finds the place it would drop on. */
@@ -228,7 +235,8 @@ export function useDragController({
         x: at.x - origin.x - rect.x,
         y: at.y - frame.y + scrollY.current - origin.y - rect.y,
       };
-      session.current = { item, rect, ghost, layouts: all, grab, origin, frame };
+      const maxScroll = Math.max(0, origin.y + rootWindow.height - frame.height);
+      session.current = { item, rect, ghost, layouts: all, grab, origin, frame, maxScroll };
       x.set(rect.x);
       y.set(rect.y);
       scale.set(reduceMotion ? 1 : withTiming(Layout.customize.drag.liftScale));
@@ -243,8 +251,9 @@ export function useDragController({
         const above = finger.current.y < s.frame.y + edge;
         const below = finger.current.y > s.frame.y + s.frame.height - edge;
         const by = above ? -scrollStep : below ? scrollStep : 0;
-        if (by !== 0) {
-          scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current + by), animated: false });
+        const next = Math.min(s.maxScroll, Math.max(0, scrollY.current + by));
+        if (next !== scrollY.current) {
+          scrollRef.current?.scrollTo({ y: next, animated: false });
         }
       }, 16);
     });
@@ -261,6 +270,10 @@ export function useDragController({
     const s = session.current;
     if (!s) return;
     const edit = apply ? dropToEdit(s.item, targetRef.current) : null;
+    // The drag is over now, not when the copy has settled: a scroll or a new press during the
+    // settle animation must not move it or drop it again.
+    session.current = null;
+    targetRef.current = null;
     stop();
     if (edit) {
       clear();
@@ -277,10 +290,14 @@ export function useDragController({
     scrollY.current = event.nativeEvent.contentOffset.y;
     follow();
   };
+  const scrolledTo = (offset: number) => {
+    scrollY.current = offset;
+  };
 
   return {
     scrollEnabled: active === null,
     onScroll,
+    scrolledTo,
     active,
     layouts,
     target,

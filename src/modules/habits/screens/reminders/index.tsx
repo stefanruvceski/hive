@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +10,7 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
+import { goBack } from '@/utils/navigation';
 
 import { requestReminderPermission } from '../../data/reminder-notifications';
 import { useReminderSettings, useSaveReminder } from '../../data/reminder-queries';
@@ -67,7 +67,7 @@ export function HabitsReminders() {
         <View style={styles.width}>
           <ScreenHeader
             title="Reminders"
-            onBack={() => router.back()}
+            onBack={() => goBack()}
             backTestID="habits-reminders-back"
             titleTestID="habits-reminders-title"
           />

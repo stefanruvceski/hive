@@ -287,8 +287,24 @@ export function appActions(view: CustomizeView<{ id: string }>, moduleId: string
   };
 }
 
+/** Trimmed and cut to the limit by characters (code points), so an emoji is never split in half. */
 function cleanName(name: string): string {
-  return name.trim().slice(0, MAX_GROUP_NAME).trim();
+  return Array.from(name.trim()).slice(0, MAX_GROUP_NAME).join('').trim();
+}
+
+/**
+ * `rows` to store, plus the stored rows of apps the registry does not list right now (a module
+ * turned off in a build, or not yet loaded): an edit elsewhere on Home must not erase where the
+ * user had put them. `materializeHome` ignores these rows until the module is back.
+ */
+export function withUnregistered(
+  rows: HomeRows,
+  stored: HomeRows,
+  modules: readonly { id: string }[],
+): HomeRows {
+  const known = new Set(modules.map((module) => module.id));
+  const kept = stored.apps.filter((row) => !known.has(row.moduleId));
+  return kept.length > 0 ? { ...rows, apps: [...rows.apps, ...kept] } : rows;
 }
 
 function indexOrNull(list: readonly string[], id: string): number | null {

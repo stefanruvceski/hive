@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
@@ -10,6 +9,7 @@ import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { formatExact, minorToText, parseAmount } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import {
   type Expense,
@@ -211,7 +211,7 @@ function ExpenseForm({
     const { draft } = built;
     guard((release) =>
       save.mutate(draft, {
-        onSuccess: () => leave(() => router.back()),
+        onSuccess: () => leave(() => goBack()),
         onError: (e) => {
           release();
           setError(saveErrorText(e));
@@ -229,7 +229,7 @@ function ExpenseForm({
         style: 'destructive',
         onPress: () =>
           remove.mutate(expense.id, {
-            onSuccess: () => leave(() => router.back()),
+            onSuccess: () => leave(() => goBack()),
             onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
           }),
       },

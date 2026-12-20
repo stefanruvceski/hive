@@ -26,6 +26,7 @@ import { useToday } from '@/hooks/use-today';
 import { defaultHomeGroups, type HiveModule, hiveModules } from '@/modules/registry';
 import { rankByUsage } from '@/utils/app-usage';
 import { arrangeHome, findGroup, type HomeGroup } from '@/utils/home-groups';
+import { goBack } from '@/utils/navigation';
 
 import { FolderApp } from './components/folder-app';
 
@@ -38,7 +39,7 @@ export function GroupFolder({ groupId }: { groupId: string }) {
   const insets = useSafeAreaInsets();
   const { data, error, isError, refetch } = useHomeLayout();
   const group = data ? findGroup(arrangeHome(hiveModules, data, defaultHomeGroups), groupId) : null;
-  const close = () => router.back();
+  const close = () => goBack();
 
   // Four states, data first (07 §1). The layout is local, so "error" means the database failed.
   let body;

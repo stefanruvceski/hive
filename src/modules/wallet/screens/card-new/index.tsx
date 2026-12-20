@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable } from 'react-native';
 
@@ -7,6 +6,7 @@ import { SaveButton } from '@/components/ui/save-button';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useThemeName } from '@/hooks/use-theme';
+import { goBack } from '@/utils/navigation';
 
 import { useCreateCard } from '../../data/queries';
 import { guess, problem } from '../../domain/barcodes';
@@ -64,7 +64,7 @@ export function WalletCardNew() {
     guard((release) =>
       create.mutate(
         { name, number, format, color, note },
-        { onSuccess: () => leave(() => router.back()), onError: release },
+        { onSuccess: () => leave(() => goBack()), onError: release },
       ),
     );
   };

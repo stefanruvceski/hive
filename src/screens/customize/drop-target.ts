@@ -13,8 +13,10 @@ export type Layouts = {
     rect: Rect;
     apps: readonly { moduleId: string; rect: Rect }[];
   }[];
-  /** One rect per Dock slot, in slot order. */
+  /** One rect per measured Dock slot, in slot order. */
   dock: readonly Rect[];
+  /** The real slot of each `dock` rect (a slot that was not measured leaves a gap); index = slot when absent. */
+  dockSlots?: readonly number[];
   hidden: Rect | null;
 };
 
@@ -67,14 +69,19 @@ export function hitTest(
 ): DropTarget | null {
   if (item.kind === 'group') return hitTestGroup(item.groupId, point, layouts);
 
-  const slot = layouts.dock.findIndex((rect) => contains(rect, point));
-  if (slot !== -1) {
+  const at = layouts.dock.findIndex((rect) => contains(rect, point));
+  if (at !== -1) {
+    const slot = layouts.dockSlots?.[at] ?? at;
     if (item.hidden) return null;
     if (!item.pinned && context.pinnedCount >= MAX_PINNED) return { kind: 'dock-full' };
     return { kind: 'dock', slot };
   }
-  if (layouts.hidden && contains(layouts.hidden, point)) return { kind: 'hidden' };
+  // Hidden onto Hidden changes nothing.
+  if (layouts.hidden && contains(layouts.hidden, point))
+    return item.hidden ? null : { kind: 'hidden' };
 
+  // A Dock app stays in the Dock or is hidden, so a group is no target for it (no indicator either).
+  if (item.fromDock) return null;
   const group = layouts.groups.find(({ rect }) => contains(rect, point));
   if (!group) return null;
   const index = group.apps
@@ -147,10 +154,11 @@ export function indicatorFor(
 ): Indicator | null {
   if (!target) return null;
   switch (target.kind) {
-    case 'dock':
-      return layouts.dock[target.slot]
-        ? { shape: 'outline', rect: layouts.dock[target.slot]! }
-        : null;
+    case 'dock': {
+      const at = layouts.dockSlots ? layouts.dockSlots.indexOf(target.slot) : target.slot;
+      const rect = layouts.dock[at];
+      return rect ? { shape: 'outline', rect } : null;
+    }
     case 'hidden':
       return layouts.hidden ? { shape: 'outline', rect: layouts.hidden } : null;
     case 'dock-full':

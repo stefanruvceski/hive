@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -7,6 +6,7 @@ import { KeyboardAvoider } from '@/components/ui/keyboard-avoider';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
+import { goBack } from '@/utils/navigation';
 
 export type ModuleScreenProps = {
   /** Prefix of the test ids: `<id>-screen`, `<id>-back`, `<id>-title`. */
@@ -31,7 +31,7 @@ export function ModuleScreen({ id, title, trailing, scrolls = true, children }: 
           <View style={styles.width}>
             <ScreenHeader
               title={title}
-              onBack={() => router.back()}
+              onBack={() => goBack()}
               backTestID={`${id}-back`}
               titleTestID={`${id}-title`}
               trailing={trailing}

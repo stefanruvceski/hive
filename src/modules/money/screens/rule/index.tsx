@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
@@ -8,6 +7,7 @@ import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { baseCurrency, currencies, minorToText, parseAmount } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import { type Category, useCategories } from '../../data/queries';
 import { type Rule, useRecurring, useSaveRule } from '../../data/recurring-queries';
@@ -157,7 +157,7 @@ function RuleForm({
           startDate: start,
         },
         {
-          onSuccess: () => leave(() => router.back()),
+          onSuccess: () => leave(() => goBack()),
           onError: () => {
             release();
             setError('Could not save. Try again.');

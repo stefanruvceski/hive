@@ -253,3 +253,32 @@ describe('sameTarget', () => {
     expect(sameTarget(null, null)).toBe(true);
   });
 });
+
+describe('drops that change nothing, and the real Dock slot', () => {
+  it('a hidden app over Hidden has no target', () => {
+    const hidden: DragItem = { kind: 'app', moduleId: 'habits', hidden: true };
+    expect(hitTest(hidden, { x: 10, y: 450 }, layouts, ctx)).toBeNull();
+    expect(hitTest(app('money'), { x: 10, y: 450 }, layouts, ctx)).toEqual({ kind: 'hidden' });
+  });
+
+  it('a Dock app over a group has no target, so no indicator is drawn', () => {
+    const docked: DragItem = { kind: 'app', moduleId: 'money', pinned: true, fromDock: true };
+    const target = hitTest(docked, { x: 10, y: 150 }, layouts, ctx);
+    expect(target).toBeNull();
+    expect(indicatorFor(docked, target, layouts, 4, 8)).toBeNull();
+  });
+
+  it('uses the slot each Dock rect belongs to when a slot was not measured', () => {
+    const gappy: Layouts = {
+      ...layouts,
+      dock: [r(0, 0, 70, 70), r(160, 0, 70, 70)],
+      dockSlots: [0, 2],
+    };
+    const target = hitTest(app('money', true), { x: 170, y: 10 }, gappy, ctx);
+    expect(target).toEqual({ kind: 'dock', slot: 2 });
+    expect(indicatorFor(app('money', true), target, gappy, 4, 8)).toEqual({
+      shape: 'outline',
+      rect: r(160, 0, 70, 70),
+    });
+  });
+});

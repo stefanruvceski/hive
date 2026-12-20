@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { type ComponentRef, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +13,7 @@ import { defaultHomeGroups, hiveModules } from '@/modules/registry';
 import { appActions, customizeView, type HomeEdit, NEW_GROUP_NAME } from '@/utils/home-edits';
 import type { HomeRows } from '@/utils/home-groups';
 import { newId } from '@/utils/ids';
+import { goBack } from '@/utils/navigation';
 
 import { ActionBar } from './components/action-bar';
 import { CustomizeHeader } from './components/customize-header';
@@ -36,7 +36,7 @@ type Props = {
 export function Customize({ focusGroup }: Props) {
   const insets = useSafeAreaInsets();
   const { data, error, isError, refetch } = useHomeLayout();
-  const close = () => router.back();
+  const close = () => goBack();
   const top = { paddingTop: insets.top + Layout.home.headerTop };
 
   // Four states, data first (07 §1). The layout is local, so "error" means the database failed.
@@ -137,10 +137,9 @@ function CustomizeContent({ rows, focusGroup, onDone }: ContentProps) {
               onLayout={(event) => {
                 if (group.id !== focusGroup || scrolled.current) return;
                 scrolled.current = true;
-                scroll.current?.scrollTo({
-                  y: Math.max(0, event.nativeEvent.layout.y - Spacing.three),
-                  animated: false,
-                });
+                const y = Math.max(0, event.nativeEvent.layout.y - Spacing.three);
+                scroll.current?.scrollTo({ y, animated: false });
+                drag.scrolledTo(y);
               }}
             />
           ))}

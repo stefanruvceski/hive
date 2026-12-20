@@ -7,6 +7,7 @@ import { SaveButton } from '@/components/ui/save-button';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Layout, Spacing } from '@/constants/theme';
 import { baseCurrency, currencies } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import {
   type Group as SplitGroupRow,
@@ -151,9 +152,7 @@ function SettingsForm({
       },
       {
         onSuccess: (savedId) =>
-          group
-            ? router.back()
-            : router.replace({ pathname: '/split/group', params: { id: savedId } }),
+          group ? goBack() : router.replace({ pathname: '/split/group', params: { id: savedId } }),
         onError: (e) => setError(saveErrorText(e)),
       },
     );
@@ -329,7 +328,7 @@ function SettingsForm({
             onPress={() =>
               archive.mutate(
                 { id: group.id, archived: !group.archivedAt },
-                { onSuccess: () => router.back() },
+                { onSuccess: () => goBack() },
               )
             }
             style={styles.tap}

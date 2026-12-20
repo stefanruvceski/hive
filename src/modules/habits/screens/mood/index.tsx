@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { type ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +13,7 @@ import { Fonts, Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useFormatDate } from '@/hooks/use-format-date';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
+import { goBack } from '@/utils/navigation';
 
 import { useMoodEntries, useSaveMood } from '../../data/mood-queries';
 import {
@@ -63,7 +63,7 @@ function MoodFrame({ trailing, children }: { trailing?: ReactNode; children: Rea
         <View style={styles.headerWrap}>
           <ScreenHeader
             title="Mood"
-            onBack={() => router.back()}
+            onBack={() => goBack()}
             backTestID="habits-mood-back"
             titleTestID="habits-mood-title"
             trailing={trailing}

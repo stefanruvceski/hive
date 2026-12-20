@@ -17,3 +17,14 @@ describe('toIsoDate', () => {
     expect(toIsoDate(new Date(2026, 0, 5, 23, 59))).toBe('2026-01-05');
   });
 });
+
+describe('formatDate, stored days and bad input', () => {
+  it('shows a stored YYYY-MM-DD day as that calendar day', () => {
+    expect(formatDate('2026-03-01')).toBe(formatDate(new Date(2026, 2, 1)));
+  });
+
+  it('returns bad input instead of throwing', () => {
+    expect(formatDate('not a date')).toBe('not a date');
+    expect(formatDate(Number.NaN)).toBe('');
+  });
+});

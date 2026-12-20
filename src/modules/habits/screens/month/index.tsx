@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -13,6 +12,7 @@ import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useFormatDate } from '@/hooks/use-format-date';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
+import { goBack } from '@/utils/navigation';
 
 import { MonthGrid } from './components/month-grid';
 import {
@@ -38,7 +38,7 @@ export function HabitsMonth() {
         <View style={styles.width}>
           <ScreenHeader
             title={monthTitle(month)}
-            onBack={() => router.back()}
+            onBack={() => goBack()}
             backTestID="habits-month-back"
             titleTestID="habits-month-title"
             titleStart={

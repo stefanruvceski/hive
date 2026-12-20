@@ -1,9 +1,9 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
+import { goBack } from '@/utils/navigation';
 
 import { type BusinessRow, useBusinesses, useSaveBusiness } from '../../data/business-queries';
 import { normalizeName } from '../../domain/categories';
@@ -60,7 +60,7 @@ function BusinessForm({ rows, id, title }: { rows: BusinessRow[]; id?: string; t
       save.mutate(
         { id: editing?.id, name: cleanName, pib: cleanPib },
         {
-          onSuccess: () => router.back(),
+          onSuccess: () => goBack(),
           onError: () => {
             release();
             setError('Could not save. Try again.');

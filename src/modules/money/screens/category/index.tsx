@@ -1,10 +1,10 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
+import { goBack } from '@/utils/navigation';
 
 import { type Category, useCategories, useSaveCategory } from '../../data/queries';
 import { type CategoryKind } from '../../data/schema';
@@ -90,7 +90,7 @@ function CategoryForm({
       save.mutate(
         { id: editing?.id, space, kind, name: clean, emoji: emoji.trim() || '🏷️' },
         {
-          onSuccess: () => router.back(),
+          onSuccess: () => goBack(),
           onError: () => {
             release();
             setError('Could not save. Try again.');

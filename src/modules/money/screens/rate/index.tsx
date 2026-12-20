@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
@@ -6,6 +5,7 @@ import { SaveButton } from '@/components/ui/save-button';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { baseCurrency, currencies, parseRate } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import { useSaveRate } from '../../data/queries';
 import { isIsoDate } from '../../domain/dates';
@@ -39,7 +39,7 @@ export function MoneyRate({ edit }: Props) {
       save.mutate(
         { currency, date, rate: parsed },
         {
-          onSuccess: () => router.back(),
+          onSuccess: () => goBack(),
           onError: () => {
             release();
             setError('Could not save. Try again.');

@@ -11,12 +11,17 @@ export function useReduceMotion(): boolean {
 
   useEffect(() => {
     let mounted = true;
+    // A change event is newer than the first read: once one arrives, a late first answer is ignored.
+    let changed = false;
     AccessibilityInfo.isReduceMotionEnabled()
       .then((enabled) => {
-        if (mounted) setReduceMotion(enabled);
+        if (mounted && !changed) setReduceMotion(enabled);
       })
       .catch((error: unknown) => console.warn('reduce-motion: could not read the setting', error));
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
+    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (enabled) => {
+      changed = true;
+      setReduceMotion(enabled);
+    });
     return () => {
       mounted = false;
       subscription.remove();

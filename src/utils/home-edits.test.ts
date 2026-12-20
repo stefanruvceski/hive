@@ -6,6 +6,7 @@ import {
   HomeEditError,
   materializeHome,
   MAX_GROUP_NAME,
+  withUnregistered,
 } from './home-edits';
 import { arrangeHome, type HomeAppRow, type HomeRows, MAX_PINNED } from './home-groups';
 
@@ -442,5 +443,32 @@ describe('applyHomeEdit — insert at a position (drag and drop, #48)', () => {
       ok: false,
       reason: 'unknown-group',
     });
+  });
+});
+
+describe('group names by character', () => {
+  it('never cuts an emoji in half at the length limit', () => {
+    const name = `${'x'.repeat(MAX_GROUP_NAME - 1)}🎵🎵`;
+    const rows = ok(base(), { kind: 'rename-group', groupId: 'money', name });
+    expect(rows.groups[0]?.name).toBe(`${'x'.repeat(MAX_GROUP_NAME - 1)}🎵`);
+  });
+});
+
+describe('withUnregistered', () => {
+  it('keeps the stored rows of apps the registry does not list right now', () => {
+    const stored: HomeRows = {
+      groups: [],
+      apps: [app('money', 'money', 0), app('away', 'creative', 3, { hidden: true })],
+    };
+    const edited = ok(materializeHome(modules, stored, defaults), {
+      kind: 'hide',
+      moduleId: 'wallet',
+    });
+
+    const rows = withUnregistered(edited, stored, modules);
+
+    expect(row(rows, 'away')).toEqual(app('away', 'creative', 3, { hidden: true }));
+    expect(rows.apps.filter((a) => a.moduleId === 'away')).toHaveLength(1);
+    expect(withUnregistered(edited, { groups: [], apps: [] }, modules)).toBe(edited);
   });
 });

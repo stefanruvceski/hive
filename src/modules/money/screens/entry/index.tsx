@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet } from 'react-native';
 
@@ -15,8 +14,9 @@ import {
   minorToText,
   parseAmount,
   parseRate,
-  toRsdMinor,
+  tryRsdMinor,
 } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import { ReceiptEntry } from './receipt-entry';
 import {
@@ -171,7 +171,7 @@ function EntryForm({
   const shownRate = rateText ?? (suggestion === null ? '' : String(suggestion));
   const minor = parseAmount(amount);
   const rate = foreign ? parseRate(shownRate) : 1;
-  const rsd = minor !== null && rate !== null ? toRsdMinor(minor, rate) : null;
+  const rsd = minor !== null && rate !== null ? tryRsdMinor(minor, rate) : null;
   const isPayout = kind === 'payout';
 
   const guard = useSubmitGuard();
@@ -205,7 +205,7 @@ function EntryForm({
           items: isPayout ? [] : keptItems,
         },
         {
-          onSuccess: () => leave(() => router.back()),
+          onSuccess: () => leave(() => goBack()),
           onError: () => {
             release();
             setError('Could not save. Try again.');
@@ -224,7 +224,7 @@ function EntryForm({
         style: 'destructive',
         onPress: () =>
           remove.mutate(entry.id, {
-            onSuccess: () => leave(() => router.back()),
+            onSuccess: () => leave(() => goBack()),
             onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
           }),
       },

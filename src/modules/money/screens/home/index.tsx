@@ -12,6 +12,7 @@ import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
 import { formatExact, formatWhole } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import { type Entry, useCategories, useEntries } from '../../data/queries';
 import { useGenerateRecurring } from '../../data/recurring-queries';
@@ -49,7 +50,7 @@ export function MoneyHome() {
           <GlassButton
             icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
             label="Back"
-            onPress={() => router.back()}
+            onPress={() => goBack()}
             testID="money-back"
           />
           <View style={styles.actions}>

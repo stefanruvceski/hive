@@ -8,6 +8,7 @@ import { ErrorState } from '@/components/ui/error-state';
 import { GlassButton } from '@/components/ui/glass-button';
 import { LoadingState } from '@/components/ui/loading-state';
 import { useThemeName } from '@/hooks/use-theme';
+import { goBack } from '@/utils/navigation';
 
 import { useFullBrightness } from './use-full-brightness';
 import { rememberDeletedCard } from '../../data/deleted-card';
@@ -49,7 +50,7 @@ export function WalletCardScreen({ id }: { id: string }) {
           remove.mutate(id, {
             onSuccess: (row) => {
               rememberDeletedCard(row);
-              router.back();
+              goBack();
             },
             onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
           }),

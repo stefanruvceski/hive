@@ -15,6 +15,7 @@ import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useThemeName } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
+import { goBack } from '@/utils/navigation';
 import { countLabel } from '@/utils/plural';
 import { firstParam } from '@/utils/route-params';
 
@@ -75,7 +76,7 @@ export function WalletHome() {
         <View style={styles.tabs}>
           <ScreenHeader
             title="Wallet"
-            onBack={() => router.back()}
+            onBack={() => goBack()}
             backTestID="wallet-back"
             titleTestID="wallet-title"
             trailing={

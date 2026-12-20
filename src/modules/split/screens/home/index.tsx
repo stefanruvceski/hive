@@ -11,6 +11,7 @@ import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { baseCurrency, currencies, formatExact } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import { type SplitState, useAddPartner, useSplitState } from '../../data/queries';
 import { saveErrorText } from '../../domain/errors';
@@ -32,7 +33,7 @@ export function SplitHome() {
           <GlassButton
             icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
             label="Back"
-            onPress={() => router.back()}
+            onPress={() => goBack()}
             testID="split-back"
           />
           {ready ? (

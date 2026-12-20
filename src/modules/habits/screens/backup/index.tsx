@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -9,6 +8,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
+import { goBack } from '@/utils/navigation';
 
 import { exportBackupFile, pickBackupText } from '../../data/backup-files';
 import { useImportBackup } from '../../data/backup-queries';
@@ -80,7 +80,7 @@ export function HabitsBackup() {
         <View style={styles.width}>
           <ScreenHeader
             title="Backup"
-            onBack={() => router.back()}
+            onBack={() => goBack()}
             backTestID="habits-backup-back"
             titleTestID="habits-backup-title"
           />

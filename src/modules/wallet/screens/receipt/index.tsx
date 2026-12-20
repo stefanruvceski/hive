@@ -12,6 +12,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { SaveButton } from '@/components/ui/save-button';
 import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { goBack } from '@/utils/navigation';
 import type { SwipeSide } from '@/utils/swipe';
 
 import { ItemRow } from './item-row';
@@ -69,7 +70,7 @@ function ReceiptView({ receipt }: { receipt: Receipt }) {
           remove.mutate(receipt.id, {
             onSuccess: (row) => {
               rememberDeletedReceipt(row);
-              router.back();
+              goBack();
             },
             onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
           }),

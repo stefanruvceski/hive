@@ -12,6 +12,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
+import { goBack } from '@/utils/navigation';
 import type { SwipeSide } from '@/utils/swipe';
 
 import { AmountSheet } from './components/amount-sheet';
@@ -76,7 +77,7 @@ export function HabitsHome() {
           <GlassButton
             icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
             label="Back"
-            onPress={() => router.back()}
+            onPress={() => goBack()}
             testID="habits-back"
           />
           <View style={styles.actions}>

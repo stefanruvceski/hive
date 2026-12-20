@@ -9,6 +9,7 @@ import {
   parseAmount,
   parseRate,
   toRsdMinor,
+  tryRsdMinor,
 } from './amount';
 
 describe('parseAmount', () => {
@@ -109,5 +110,17 @@ describe('formatExact', () => {
   it('is formatMinor for whole dinars and other currencies', () => {
     expect(formatExact(300000)).toBe('3,000 RSD');
     expect(formatExact(123450, 'EUR')).toBe('1,234.50 EUR');
+  });
+});
+
+describe('toRsdMinor at the limits', () => {
+  it('refuses a result too large to be exact, and a rate that is not a number', () => {
+    expect(() => toRsdMinor(100_000_000_000_000, 999_999)).toThrow(RangeError);
+    expect(() => toRsdMinor(100, Number.NaN)).toThrow(RangeError);
+  });
+
+  it('tryRsdMinor gives null there instead, for text shown while typing', () => {
+    expect(tryRsdMinor(100_000_000_000_000, 999_999)).toBeNull();
+    expect(tryRsdMinor(1000, 117.2)).toBe(117200);
   });
 });
