@@ -1,3 +1,4 @@
+import { getDb } from '@/lib/db/client';
 import { openTestDatabase } from '@/lib/db/testing';
 import { readQuery, runMutation } from '@/lib/db/testing/hooks';
 
@@ -16,6 +17,7 @@ import {
   useSetSimplify,
   useSplitState,
 } from './queries';
+import { splitExpenses, splitItemPeople, splitItems } from './schema';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
 
@@ -228,5 +230,44 @@ describe('Split data in SQLite', () => {
     expect(s.expenses).toEqual([]);
     await runMutation(useArchiveGroup, { id: groupId, archived: false });
     expect((await state()).groups[0]?.archivedAt).toBeNull();
+  });
+});
+
+describe('Split data at scale', () => {
+  it('keeps an item-only person in a group with more expenses than SQLite takes variables', async () => {
+    const groupId = await runMutation(useSaveGroup, group({ newNames: ['Ana', 'Bo', 'Cy'] }));
+    const { me, people } = await state();
+    const bo = people.find((p) => p.name === 'Bo')!.id;
+    const cy = people.find((p) => p.name === 'Cy')!.id;
+    const db = getDb();
+    const createdAt = '2026-12-01T10:00:00.000Z';
+    const rows = Array.from({ length: 33000 }, (_, i) => ({
+      id: `bulk-${i}`,
+      groupId,
+      title: `Coffee ${i}`,
+      amountMinor: 100,
+      currency: 'EUR',
+      rate: 1,
+      date: '2026-12-01',
+      category: 'food',
+      method: 'items' as const,
+      note: '',
+      createdAt,
+    }));
+    for (let at = 0; at < rows.length; at += 500)
+      db.insert(splitExpenses)
+        .values(rows.slice(at, at + 500))
+        .run();
+    const last = rows[rows.length - 1]!.id;
+    db.insert(splitItems)
+      .values({ id: 'it-1', expenseId: last, name: 'Cake', amountMinor: 100, position: 0 })
+      .run();
+    db.insert(splitItemPeople).values({ itemId: 'it-1', personId: cy }).run();
+
+    await runMutation(useSaveGroup, group({ id: groupId, newNames: [], memberIds: [bo] }));
+
+    // Cy only shares an item on the last of 33,000 expenses (more than the 32,766 variables SQLite
+    // takes in one statement), and still stays a member.
+    expect((await state()).groups[0]?.members).toEqual([me!.id, bo, cy]);
   });
 });

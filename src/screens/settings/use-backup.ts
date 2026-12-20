@@ -75,7 +75,7 @@ export function useBackup(folder: string | null) {
     if (!result.ok) return fail(result.reason);
     Alert.alert(
       'Replace everything in Hive?',
-      'Habits, Money (with its businesses), Split and Wallet are replaced by what is in the backup. This can’t be undone.',
+      'Habits, Money (with its businesses), Split, Wallet and the Home layout are replaced by what is in the backup. Settings stay as they are. This can’t be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {

@@ -1,7 +1,8 @@
 // The all-apps backup against a real database: every module table, restored all or nothing.
-import { sql } from 'drizzle-orm';
+import { getTableColumns, sql } from 'drizzle-orm';
 
-import { readAppBackup, replaceFromBackup } from '@/lib/backup/db';
+import { batchSize, readAppBackup, replaceFromBackup } from '@/lib/backup/db';
+import { coreEvents } from '@/lib/db/schema';
 import { openTestDatabase } from '@/lib/db/testing';
 
 import { backupTables } from './backup-tables';
@@ -93,5 +94,45 @@ describe('foreign keys', () => {
     expect(() =>
       db.insert(splitPayers).values({ expenseId: 'missing', personId: 'me', amountMinor: 1 }).run(),
     ).toThrow(/FOREIGN KEY/);
+  });
+});
+
+describe('restore and the event outbox', () => {
+  it('drops events still waiting for a consumer, so they cannot rebuild replaced rows', async () => {
+    const db = await openTestDatabase();
+    const backup = readAppBackup(backupTables);
+    db.insert(coreEvents)
+      .values({ type: 'wallet.receipt.saved', version: 1, payload: '{}', createdAt: 1 })
+      .run();
+
+    replaceFromBackup(backupTables, backup);
+
+    expect(db.select().from(coreEvents).all()).toEqual([]);
+  });
+
+  it('writes a backup larger than one batch of any table', async () => {
+    const db = await openTestDatabase();
+    const backup = readAppBackup(backupTables);
+    const people = Array.from({ length: batchSize(splitPeople) * 2 + 3 }, (_, i) => ({
+      id: `p${i}`,
+      name: `Person ${i}`,
+      isMe: false,
+      createdAt,
+    }));
+    backup.tables.split_people = people;
+
+    replaceFromBackup(backupTables, backup);
+
+    expect(db.select().from(splitPeople).all()).toHaveLength(people.length);
+  });
+});
+
+describe('batchSize', () => {
+  it('keeps every INSERT under 900 bound variables, and at least one row', () => {
+    for (const table of backupTables) {
+      const columns = Object.keys(getTableColumns(table)).length;
+      expect(batchSize(table) * columns).toBeLessThanOrEqual(900);
+      expect(batchSize(table)).toBeGreaterThanOrEqual(1);
+    }
   });
 });

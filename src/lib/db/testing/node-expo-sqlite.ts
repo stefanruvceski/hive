@@ -67,7 +67,10 @@ function statement(db: DatabaseSync, sql: string) {
 }
 
 export function openDatabaseSync(_name: string) {
+  // Foreign keys start off, as in SQLite on the phone (node:sqlite would switch them on); the app
+  // turns them on itself after the migrations (enableForeignKeys).
   const db = new DatabaseSync(':memory:');
+  db.exec('PRAGMA foreign_keys = OFF;');
   return {
     execSync: (sql: string) => db.exec(sql),
     prepareSync: (sql: string) => statement(db, sql),

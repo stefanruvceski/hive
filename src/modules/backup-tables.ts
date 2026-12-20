@@ -1,7 +1,12 @@
 // Every table that goes into the all-apps backup, parents before children (the restore clears them
 // in reverse). Like registry.ts this is the shell's list, not a module: it is the one place that
 // knows each module's tables. A new module adds its schema here (and a table test keeps this honest).
-import { coreBusinesses } from '@/lib/db/schema';
+//
+// Core tables: businesses and the Home layout (groups, app places) travel with the data. Not listed,
+// on purpose: `settings` (the backup folder is a URI only this phone can open, and the last-backup
+// time describes this phone), `home_app_usage` (a rolling 30-day open count) and the event outbox
+// (`core_events`, `core_event_cursor`: in-flight work, cleared by the restore itself).
+import { coreBusinesses, homeApps, homeGroups } from '@/lib/db/schema';
 
 import {
   habitsCompletions,
@@ -41,6 +46,8 @@ import {
 
 export const backupTables = [
   coreBusinesses,
+  homeGroups,
+  homeApps,
   habitsHabits,
   habitsCompletions,
   habitsMood,

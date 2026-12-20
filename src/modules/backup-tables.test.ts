@@ -1,5 +1,5 @@
 import { getTableName, is } from 'drizzle-orm';
-import { SQLiteTable } from 'drizzle-orm/sqlite-core';
+import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
 
 import { backupTables } from './backup-tables';
 import * as habits from './habits/data/schema';
@@ -37,5 +37,34 @@ describe('backupTables', () => {
     before('split_groups', 'split_expenses');
     before('split_expenses', 'split_payers');
     before('split_items', 'split_item_people');
+  });
+});
+
+describe('backupTables and foreign keys', () => {
+  const listed: string[] = backupTables.map((table) => getTableName(table));
+  const references = backupTables.flatMap((table) =>
+    getTableConfig(table).foreignKeys.map((key) => ({
+      child: getTableName(table),
+      parent: getTableName(key.reference().foreignTable),
+    })),
+  );
+
+  it('finds the foreign keys of the listed tables', () => {
+    expect(references.length).toBeGreaterThanOrEqual(22);
+  });
+
+  it('lists every table a listed table points at, before it', () => {
+    const position = (name: string) => listed.indexOf(name);
+    const problems = references
+      .filter(({ child, parent }) => parent !== child)
+      .filter(({ child, parent }) => position(parent) < 0 || position(parent) > position(child))
+      .map(({ child, parent }) => `${child} -> ${parent}`);
+    expect(problems).toEqual([]);
+  });
+
+  it("carries the Home layout but not this phone's settings or the event outbox", () => {
+    expect(listed).toEqual(expect.arrayContaining(['home_groups', 'home_apps']));
+    for (const name of ['settings', 'home_app_usage', 'core_events', 'core_event_cursor'])
+      expect(listed).not.toContain(name);
   });
 });

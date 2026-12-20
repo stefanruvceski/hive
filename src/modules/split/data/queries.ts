@@ -216,41 +216,35 @@ export function useSaveGroup() {
 
 /** People who paid, share, had an item or were paid in a group. */
 function usedIn(tx: DbTx, groupId: string): string[] {
+  // Subqueries, not a list of ids: a long-running group can have more expenses than SQLite takes
+  // bound variables in one statement.
   const expenseIds = tx
     .select({ id: splitExpenses.id })
     .from(splitExpenses)
-    .where(eq(splitExpenses.groupId, groupId))
-    .all()
-    .map((e) => e.id);
+    .where(eq(splitExpenses.groupId, groupId));
+  const itemIds = tx
+    .select({ id: splitItems.id })
+    .from(splitItems)
+    .where(inArray(splitItems.expenseId, expenseIds));
   const ids = new Set<string>();
-  if (expenseIds.length > 0) {
-    for (const p of tx
-      .select()
-      .from(splitPayers)
-      .where(inArray(splitPayers.expenseId, expenseIds))
-      .all())
-      ids.add(p.personId);
-    for (const s of tx
-      .select()
-      .from(splitShares)
-      .where(inArray(splitShares.expenseId, expenseIds))
-      .all())
-      ids.add(s.personId);
-    const itemIds = tx
-      .select({ id: splitItems.id })
-      .from(splitItems)
-      .where(inArray(splitItems.expenseId, expenseIds))
-      .all()
-      .map((i) => i.id);
-    if (itemIds.length > 0) {
-      for (const p of tx
-        .select()
-        .from(splitItemPeople)
-        .where(inArray(splitItemPeople.itemId, itemIds))
-        .all())
-        ids.add(p.personId);
-    }
-  }
+  for (const p of tx
+    .select({ personId: splitPayers.personId })
+    .from(splitPayers)
+    .where(inArray(splitPayers.expenseId, expenseIds))
+    .all())
+    ids.add(p.personId);
+  for (const s of tx
+    .select({ personId: splitShares.personId })
+    .from(splitShares)
+    .where(inArray(splitShares.expenseId, expenseIds))
+    .all())
+    ids.add(s.personId);
+  for (const p of tx
+    .select({ personId: splitItemPeople.personId })
+    .from(splitItemPeople)
+    .where(inArray(splitItemPeople.itemId, itemIds))
+    .all())
+    ids.add(p.personId);
   for (const p of tx.select().from(splitPayments).where(eq(splitPayments.groupId, groupId)).all()) {
     ids.add(p.fromId);
     ids.add(p.toId);
