@@ -94,11 +94,13 @@ required('EXPO_PUBLIC_API_URL', process.env.EXPO_PUBLIC_API_URL); // throws in E
 
 ## 6. Server API routes (`src/app/api/*+api.ts`)
 
+**There are no API routes today** ([ADR 0005](../decisions/0005-no-server-api-routes.md)): adding one restores `web.output: 'server'` and the web dependencies, a maintainer decision. These rules apply then.
+
 Rules live in [07 §10](07-data-state.md) (handlers, secrets, no platform extensions), [13 §8](13-security.md) (security) and [14 §7](14-errors-resilience.md) (error shape); essentials in [src/app/AGENTS.md](../../src/app/AGENTS.md). One extra trap: API routes are bundled to CJS — no ESM-only output, no dynamic imports, and avoid deps with platform binaries (e.g. `sharp`).
 
 ## 7. Platform-specific code
 
-Targets are **iOS and Android only** — there is no web UI ([ADR 0001](../decisions/0001-modules-sqlite-native-only.md)). `app.config.ts` keeps `web.output: 'server'` only so API routes work. Never add `.web.tsx` / `.web.ts` files.
+Targets are **iOS and Android only** — there is no web UI ([ADR 0001](../decisions/0001-modules-sqlite-native-only.md)). `app.config.ts` has no `web` block ([ADR 0005](../decisions/0005-no-server-api-routes.md)). Never add `.web.tsx` / `.web.ts` files.
 
 - **Small differences:** `Platform.select` / `Platform.OS` inline.
 - **Large differences:** sibling files `file.ios.tsx` / `file.android.tsx` (or one of them + a default `file.tsx`). All variants export the same name with **identical props**, so call sites stay platform-agnostic. Change them together.

@@ -29,7 +29,7 @@ Dynamic TS config exporting `({ config }: ConfigContext) => ExpoConfig`. Preserv
 - **Variants:** `APP_VARIANT` (set per EAS profile, §8) selects `name` / `bundleId` / `scheme` from the `config` record so dev, preview and production install side by side. Any per-environment value goes through this record, not scattered conditionals.
 - **Platform keys:** `ios.bundleIdentifier`, `ios.infoPlist`, `android.package`, `android.adaptiveIcon`, …; permission strings per §7.
 - **plugins:** currently `expo-router`, `expo-sqlite`, `expo-splash-screen`. Append; don't reorder (plugins run in order).
-- **Do not change** without a maintainer decision: `runtimeVersion: { policy: 'fingerprint' }` (the OTA contract, [10](10-ci-release.md)), `web.output: 'server'` (kept only so API routes work — there is no web app), `experiments.typedRoutes` and `experiments.reactCompiler` (on).
+- **Do not change** without a maintainer decision: `runtimeVersion: { policy: 'fingerprint' }` (the OTA contract, [10](10-ci-release.md)), the absence of a `web` block (no API routes, no web app — [ADR 0005](../decisions/0005-no-server-api-routes.md)), `experiments.typedRoutes` and `experiments.reactCompiler` (on).
 - `EAS_PROJECT_ID` / `EAS_OWNER` are filled by the maintainer via `eas init` — never invent them.
 - Trap: dynamic configs are not supported by automatic server deployment (`EXPO_UNSTABLE_DEPLOY_SERVER`); deploy the server manually and set `origin` on the `expo-router` plugin when needed.
 
@@ -125,4 +125,4 @@ Client env rules (`EXPO_PUBLIC_*`, static dot access, `.env` file resolution) li
 6. Secrets in `eas.json` `env`, `EXPO_PUBLIC_*`, or committed `.env` files.
 7. Hand-bumping one SDK-pinned native lib instead of the grouped SDK upgrade.
 8. Testing a newly added native lib in the old dev build and concluding it's broken.
-9. Changing `runtimeVersion`, channels, `APP_VARIANT` mapping, or `web.output` without a maintainer decision.
+9. Changing `runtimeVersion`, channels, `APP_VARIANT` mapping, or adding `web` config without a maintainer decision.

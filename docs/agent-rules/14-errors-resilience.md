@@ -84,6 +84,8 @@ Consequences for Hive:
 
 ## 7. API route error contracts (`src/app/api/*+api.ts`)
 
+**There are no API routes today** ([ADR 0005](../decisions/0005-no-server-api-routes.md)): adding one restores `web.output: 'server'` and the web dependencies, a maintainer decision. These rules apply then.
+
 Mechanics: [07 §10](07-data-state.md). Authn/authz: [13 §8](13-security.md).
 
 - ONE error shape everywhere: `{ error: { code: string; message: string } }`.

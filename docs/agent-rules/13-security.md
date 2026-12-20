@@ -80,6 +80,8 @@ The client is not a trust boundary — anyone can `curl` an API route.
 
 ## 8. API-route security (`src/app/api/*+api.ts`)
 
+**There are no API routes today** ([ADR 0005](../decisions/0005-no-server-api-routes.md)): adding one restores `web.output: 'server'` and the web dependencies, a maintainer decision. These rules apply then.
+
 Mechanics: [07 §10](07-data-state.md). Error shape: [14 §7](14-errors-resilience.md). Security on top:
 
 - **Authn + authz on every non-public route.** Verify the session server-side (signature + expiry), then ownership of _that_ resource (no IDOR: `/api/hives/[id]` checks the hive belongs to the caller). 401 unauthenticated / 403 unauthorized. PREFER a shared guard helper.

@@ -98,7 +98,7 @@ export function useCreateHabit() {
 
 ## 3. API client (remote — secondary)
 
-No feature uses a remote backend yet; `api<T>()`, `env.ts` and `src/app/api/health+api.ts` remain for future integrations (sync, imports).
+No feature uses a remote backend yet; `api<T>()` and `env.ts` remain for future integrations (sync, imports); there are no server routes ([ADR 0005](../decisions/0005-no-server-api-routes.md)).
 
 - ALWAYS `api<T>(path, init?)` from [src/lib/api.ts](../../src/lib/api.ts): rejects with `ApiNotConfiguredError` (never retried) when no API URL is set, otherwise prefixes `env.apiUrl`, sets JSON headers, applies a default 15 s timeout unless you pass a `signal`, throws `ApiError(status, message)` on non-2xx. Enforced by lint (`no-restricted-globals` fetch outside `api.ts` and `src/app/api/**`) — no exceptions in client code.
 - Remote-only UI renders only when `isApiConfigured()` is true (copy `ServerRow` in `src/screens/settings/components/app-info-card.tsx`); the app must work fully without an API URL.
@@ -160,6 +160,8 @@ Only when all hold: the state is client-only, used by 3+ unrelated screens/compo
 - Remote sync (`onlineManager` + `@react-native-community/netinfo`, queued paused mutations) is opt-in and must be proposed first; netinfo is a native dep.
 
 ## 10. Expo Router API routes (`src/app/api/*+api.ts`)
+
+**There are no API routes today** ([ADR 0005](../decisions/0005-no-server-api-routes.md)): adding one restores `web.output: 'server'` and the web dependencies, a maintainer decision. These rules apply then.
 
 Placement, input validation and the error shape: [src/app/AGENTS.md](../../src/app/AGENTS.md); authz: [13 §8](13-security.md); error contracts: [14 §7](14-errors-resilience.md).
 

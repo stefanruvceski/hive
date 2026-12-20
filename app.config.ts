@@ -21,6 +21,17 @@ const config: Record<Variant, { name: string; bundleId: string; scheme: string }
 
 const { name, bundleId, scheme } = config[variant];
 
+/**
+ * Permissions libraries add to the manifest that Hive never uses (overlay, system settings, legacy
+ * storage: files go through the system picker). The dev client keeps them for its tools.
+ */
+const blockedPermissions = [
+  'android.permission.SYSTEM_ALERT_WINDOW',
+  'android.permission.WRITE_SETTINGS',
+  'android.permission.READ_EXTERNAL_STORAGE',
+  'android.permission.WRITE_EXTERNAL_STORAGE',
+];
+
 // Filled in by `eas init` (or copy from https://expo.dev/accounts/<owner>/projects/hive).
 // Not secret — it only identifies the EAS project for builds and updates.
 const EAS_PROJECT_ID = '95d9b519-c2b3-42f1-9ac0-2041d75c0e12';
@@ -57,11 +68,8 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
       backgroundImage: './assets/images/android-icon-background.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
-    predictiveBackGestureEnabled: false,
-  },
-  web: {
-    output: 'server',
-    favicon: './assets/images/favicon.png',
+    predictiveBackGestureEnabled: true,
+    blockedPermissions: variant === 'development' ? undefined : blockedPermissions,
   },
   plugins: [
     'expo-router',
@@ -84,6 +92,16 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
         backgroundColor: '#208AEF',
         image: './assets/images/splash-icon.png',
         imageWidth: 76,
+      },
+    ],
+    // Release builds: R8 shrinks and minifies the Java/Kotlin code and drops unused resources.
+    [
+      'expo-build-properties',
+      {
+        android: {
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+        },
       },
     ],
   ],
