@@ -8,41 +8,44 @@ import { AppState, Platform } from 'react-native';
  * are ignored: a dim barcode still works.
  */
 export function useFullBrightness() {
-  // React Compiler keeps this callback stable, so it runs on focus, not on every render.
-  useFocusEffect(() => {
-    let previous: number | null = null;
-    let raised = false;
-    let active = true;
+  // A module-level function is the same object on every render, with or without React Compiler,
+  // so the effect runs on focus and blur only (an inline callback would re-run it every render).
+  useFocusEffect(brightenWhileFocused);
+}
 
-    const raise = async () => {
-      if (raised) return;
-      raised = true;
-      try {
-        previous ??= await Brightness.getBrightnessAsync();
-        if (active) await Brightness.setBrightnessAsync(1);
-      } catch {
-        previous = null;
-      }
-    };
-    const restore = async () => {
-      if (!raised) return;
-      raised = false;
-      try {
-        if (Platform.OS === 'android') await Brightness.restoreSystemBrightnessAsync();
-        else if (previous !== null) await Brightness.setBrightnessAsync(previous);
-      } catch {
-        // Nothing to restore.
-      }
-    };
+function brightenWhileFocused() {
+  let previous: number | null = null;
+  let raised = false;
+  let active = true;
 
-    void raise();
-    const subscription = AppState.addEventListener('change', (state) => {
-      void (state === 'active' ? raise() : restore());
-    });
-    return () => {
-      active = false;
-      subscription.remove();
-      void restore();
-    };
+  const raise = async () => {
+    if (raised) return;
+    raised = true;
+    try {
+      previous ??= await Brightness.getBrightnessAsync();
+      if (active) await Brightness.setBrightnessAsync(1);
+    } catch {
+      previous = null;
+    }
+  };
+  const restore = async () => {
+    if (!raised) return;
+    raised = false;
+    try {
+      if (Platform.OS === 'android') await Brightness.restoreSystemBrightnessAsync();
+      else if (previous !== null) await Brightness.setBrightnessAsync(previous);
+    } catch {
+      // Nothing to restore.
+    }
+  };
+
+  void raise();
+  const subscription = AppState.addEventListener('change', (state) => {
+    void (state === 'active' ? raise() : restore());
   });
+  return () => {
+    active = false;
+    subscription.remove();
+    void restore();
+  };
 }

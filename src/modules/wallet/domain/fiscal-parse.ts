@@ -60,8 +60,10 @@ export const emptyReceipt: ReceiptData = {
   ownerManual: false,
 };
 
-// Not preceded by a letter, digit, dot or dash: "xsuf.purs.gov.rs" is another host.
-const LINK = /(?<![\w.-])(?:https?:\/\/)?suf\.purs\.gov\.rs\/v\/?\?\S+/i;
+// The link starts the text or follows a space, quote or bracket. Anything else in front means the
+// host is only part of another address: "xsuf.purs.gov.rs" is another host, and in
+// "https://evil.example/r?suf.purs.gov.rs/v/?vl=…" it is the query of evil.example.
+const LINK = /(?<![^\s"'<(\[])(?:https?:\/\/)?suf\.purs\.gov\.rs\/v\/?\?\S+/i;
 
 /** The verification link in a scanned QR code or pasted text, as https; null when it isn't a Serbian fiscal receipt. */
 export function verificationUrl(text: string): string | null {
@@ -70,7 +72,7 @@ export function verificationUrl(text: string): string | null {
   const afterScheme = match[0].includes('://')
     ? match[0].slice(match[0].indexOf('://') + 3)
     : match[0];
-  const rest = afterScheme.replace(/["'>).,]+$/, '');
+  const rest = afterScheme.replace(/["'>)\].,]+$/, '');
   return `https://${FISCAL_HOST}${rest.slice(FISCAL_HOST.length)}`;
 }
 

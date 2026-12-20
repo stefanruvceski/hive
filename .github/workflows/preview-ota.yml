@@ -57,8 +57,13 @@ jobs:
       - name: Resolve the preview runtime (native fingerprint)
         env:
           APP_VARIANT: preview
+        # Informational only: a warning printed around the JSON, or a failed resolve, must not stop
+        # the publish below. The JSON line is picked out of the output and every step falls back.
         run: |
-          RUNTIME=$(npx expo-updates runtimeversion:resolve --platform android | tail -n 1 | jq -r .runtimeVersion)
+          set -o pipefail
+          OUT=$(npx expo-updates runtimeversion:resolve --platform android 2>/dev/null) || OUT=''
+          RUNTIME=$(printf '%s\n' "$OUT" | grep -E '^\{.*"runtimeVersion"' | tail -n 1 | jq -r '.runtimeVersion // empty' 2>/dev/null) || RUNTIME=''
+          RUNTIME=${RUNTIME:-unknown (could not resolve it; the update is still published)}
           {
             echo "### Preview OTA"
             echo "Android runtime (fingerprint): \`$RUNTIME\`"

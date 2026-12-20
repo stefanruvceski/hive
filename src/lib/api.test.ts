@@ -112,3 +112,17 @@ describe('public fetch safety', () => {
     );
   });
 });
+
+describe('public fetch, an unreadable answer address', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('is an ApiError with status 0, not a raw TypeError', async () => {
+    jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue({ ok: true, url: 'not a url', json: async () => ({}) } as Response);
+    await expect(publicJson('https://example.test/x')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 0,
+    });
+  });
+});

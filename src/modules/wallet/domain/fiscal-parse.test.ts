@@ -214,3 +214,20 @@ describe('item names and units', () => {
     expect(verificationUrl('xsuf.purs.gov.rs/v/?vl=X')).toBeNull();
   });
 });
+
+describe('verificationUrl, the host inside another address', () => {
+  it('refuses the fiscal host when it is only the path or query of another site', () => {
+    expect(verificationUrl('https://evil.example/r?suf.purs.gov.rs/v/?vl=abc')).toBeNull();
+    expect(verificationUrl('https://evil.example/suf.purs.gov.rs/v/?vl=abc')).toBeNull();
+    expect(
+      verificationUrl('https://evil.example/r?u=https://suf.purs.gov.rs/v/?vl=abc'),
+    ).toBeNull();
+  });
+
+  it('still finds the link after a space, a quote or a bracket', () => {
+    const url = 'https://suf.purs.gov.rs/v/?vl=abc';
+    expect(verificationUrl('Račun (suf.purs.gov.rs/v/?vl=abc)')).toBe(url);
+    expect(verificationUrl('"https://suf.purs.gov.rs/v/?vl=abc"')).toBe(url);
+    expect(verificationUrl('[https://suf.purs.gov.rs/v/?vl=abc]')).toBe(url);
+  });
+});

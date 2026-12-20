@@ -68,7 +68,13 @@ function secureUrl(url: string): { href: string; parsed: URL } {
 function checkResponse(response: Response, parsed: URL) {
   const label = `GET ${describe(parsed)}`;
   if (response.url) {
-    const final = new URL(response.url);
+    let final: URL;
+    try {
+      final = new URL(response.url);
+    } catch {
+      // An answer whose own address can't be read can't be shown to come from the asked host.
+      throw new ApiError(0, `${label} answered from an unreadable address`);
+    }
     if (final.protocol !== 'https:' || final.host !== parsed.host) {
       throw new ApiError(0, `${label} was redirected away`);
     }
@@ -122,6 +128,8 @@ export async function publicJson<T>(url: string, timeoutMs = DEFAULT_TIMEOUT_MS)
 /**
  * GET a public, keyless third-party URL as text (a server that answers JSON when asked, else an
  * HTML page). Same rules as `publicJson`; wrap in a data function and classify the failures.
+ * It asks for JSON on purpose: the fiscal server answers a receipt as JSON when asked, and an
+ * HTML-only server (NBS) ignores the header and sends its page anyway.
  */
 export async function publicText(url: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
   const { href, parsed } = secureUrl(url);
