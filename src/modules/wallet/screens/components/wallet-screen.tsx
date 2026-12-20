@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import type { ReactElement, ReactNode } from 'react';
+import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ScreenHeader } from '@/components/ui/screen-header';
@@ -12,11 +12,13 @@ type Props = {
   id: string;
   title: string;
   trailing?: ReactNode;
+  /** False when the body is a `WalletList`, which scrolls (and virtualizes) itself. */
+  scrolls?: boolean;
   children: ReactNode;
 };
 
 /** The frame every Wallet screen shares: wallpaper, safe areas, header and a scrolling body. */
-export function WalletScreen({ id, title, trailing, children }: Props) {
+export function WalletScreen({ id, title, trailing, scrolls = true, children }: Props) {
   const insets = useSafeAreaInsets();
   return (
     <Wallpaper style={styles.container} testID={`${id}-screen`}>
@@ -30,19 +32,58 @@ export function WalletScreen({ id, title, trailing, children }: Props) {
             trailing={trailing}
           />
         </View>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[
-            styles.width,
-            styles.content,
-            { paddingBottom: insets.bottom + Spacing.five },
-          ]}
-          testID={`${id}-content`}>
-          {children}
-        </ScrollView>
+        {scrolls ? (
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[
+              styles.width,
+              styles.content,
+              { paddingBottom: insets.bottom + Spacing.five },
+            ]}
+            testID={`${id}-content`}>
+            {children}
+          </ScrollView>
+        ) : (
+          children
+        )}
       </SafeAreaView>
     </Wallpaper>
   );
+}
+
+type ListProps<T> = {
+  /** Same as the screen's `id`: the list is its `<id>-content`. */
+  id: string;
+  /** What scrolls above the rows (filters, search, buttons). */
+  header: ReactElement;
+  data: readonly T[];
+  keyExtractor: (item: T) => string;
+  renderItem: (item: T) => ReactElement;
+};
+
+/**
+ * A growing list as the body of a `WalletScreen scrolls={false}`: only the rows on screen are
+ * rendered, with the same width, gaps and bottom inset as the scrolling body.
+ */
+export function WalletList<T>({ id, header, data, keyExtractor, renderItem }: ListProps<T>) {
+  const insets = useSafeAreaInsets();
+  return (
+    <FlatList
+      data={data}
+      keyExtractor={keyExtractor}
+      renderItem={({ item }) => renderItem(item)}
+      ListHeaderComponent={header}
+      ListHeaderComponentStyle={styles.listHeader}
+      ItemSeparatorComponent={Separator}
+      keyboardShouldPersistTaps="handled"
+      contentContainerStyle={[styles.width, { paddingBottom: insets.bottom + Spacing.five }]}
+      testID={`${id}-content`}
+    />
+  );
+}
+
+function Separator() {
+  return <View style={styles.separator} />;
 }
 
 const styles = StyleSheet.create({
@@ -54,4 +95,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Layout.screenMargin,
   },
   content: { gap: Layout.sectionGap },
+  listHeader: { gap: Layout.sectionGap, marginBottom: Spacing.two },
+  separator: { height: Spacing.two },
 });

@@ -23,6 +23,12 @@ export function getDb() {
   return instance;
 }
 
+/** Closes the connection; the next `getDb()` opens the database again. */
+export function closeDb(): void {
+  instance?.$client.closeSync();
+  instance = undefined;
+}
+
 /**
  * Turns on foreign keys (and with them every `ON DELETE CASCADE`). Called only after the
  * migrations: they run inside one transaction, where `PRAGMA foreign_keys = OFF` is ignored, so a

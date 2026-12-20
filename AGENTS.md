@@ -159,9 +159,8 @@ Typed routes are enabled; never build hrefs from untyped strings.
 ## Testing
 
 - Unit/component: Jest (`jest-expo` preset) + RNTL. Colocate `*.test.ts(x)` with the source.
-  Test behavior through `testID`/text/role queries, not implementation details. expo-sqlite has no
-  Jest implementation: mock the data hooks (`jest.mock('../../data/queries')`) and test pure
-  `domain/` logic directly.
+  Test behavior through `testID`/text/role queries, not implementation details. Screens mock their data
+  hooks; `domain/` logic is tested directly; data hooks run on in-memory SQLite (`@/lib/db/testing`).
 - Never edit, skip or delete a test to make it pass. If the spec and a test conflict, stop and
   report the conflict. Snapshots and Maestro screenshot baselines are updated by the user only.
 - E2E: Maestro flows in `.maestro/`. Add a flow when you add a user-visible feature.
