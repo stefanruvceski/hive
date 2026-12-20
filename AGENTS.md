@@ -101,7 +101,6 @@ src/
   app/          Expo Router routes ONLY. Every file here is a route. Keep them thin:
                 read params, set screen options, render a screen from src/modules or src/screens.
     <id>/       A module's routes: index.tsx (entry) + <screen>.tsx.
-    api/        Server API routes (`*+api.ts`). Run on the server, never in the bundle.
   modules/      Mini-apps. registry.ts lists them for Home. Each <id>/ has data/ (schema.ts,
                 queries.ts), screens/<name>/ and domain/ (pure logic). Never import each other.
   screens/      Shell screens only (Home launcher, Settings). Private parts in ./components/.
@@ -119,7 +118,7 @@ assets/         Images, fonts.
 
 Platform-specific code: use `Platform.select` for small differences; for larger ones create
 `file.ios.tsx` / `file.android.tsx` next to a default `file.tsx` with identical props. Web is not a
-target: no `.web.tsx` files (`web.output: 'server'` exists only for API routes). Styles live in a `StyleSheet.create` at the bottom of the component file. No separate
+target: no `.web.tsx` files and no `web` config ([ADR 0005](docs/decisions/0005-no-server-api-routes.md)). Styles live in a `StyleSheet.create` at the bottom of the component file. No separate
 `.styles.ts` files.
 
 ## Navigation
@@ -160,9 +159,8 @@ Typed routes are enabled; never build hrefs from untyped strings.
 ## Testing
 
 - Unit/component: Jest (`jest-expo` preset) + RNTL. Colocate `*.test.ts(x)` with the source.
-  Test behavior through `testID`/text/role queries, not implementation details. expo-sqlite has no
-  Jest implementation: mock the data hooks (`jest.mock('../../data/queries')`) and test pure
-  `domain/` logic directly.
+  Test behavior through `testID`/text/role queries, not implementation details. Screens mock their data
+  hooks; `domain/` logic is tested directly; data hooks run on in-memory SQLite (`@/lib/db/testing`).
 - Never edit, skip or delete a test to make it pass. If the spec and a test conflict, stop and
   report the conflict. Snapshots and Maestro screenshot baselines are updated by the user only.
 - E2E: Maestro flows in `.maestro/`. Add a flow when you add a user-visible feature.
@@ -172,7 +170,8 @@ Typed routes are enabled; never build hrefs from untyped strings.
 ## Releases (how code reaches users)
 
 - PR → GitHub Actions run CI (`ci.yml`) and publish an EAS Update preview with a QR code
-  (`preview.yml`). Reviewers open it in a development build.
+  (`preview.yml`). Reviewers open it in a development build. Every merge to `main` also
+  publishes to the `preview` channel (`preview-ota.yml`) for installed preview builds.
 - Merge to `main` → `.eas/workflows/deploy-to-production.yml` fingerprints native code. If the
   fingerprint matches an existing production build, it publishes an OTA update (minutes). If not,
   it builds and submits to both stores.

@@ -1,4 +1,4 @@
-import { integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 // Core (shell) tables. Module tables live in src/modules/<id>/data/schema.ts and are prefixed
 // with the module id (e.g. `habits_entries`) so modules never collide in the shared database.
@@ -42,17 +42,26 @@ export const homeAppUsage = sqliteTable(
     date: text('date').notNull(),
     opens: integer('opens').notNull().default(0),
   },
-  (table) => [primaryKey({ columns: [table.moduleId, table.date] })],
+  (table) => [
+    primaryKey({ columns: [table.moduleId, table.date] }),
+    // Rows past the 30-day window are deleted by date.
+    index('home_app_usage_date').on(table.date),
+  ],
 );
 
 /** Module events outbox (ADR 0003): append-only, deleted once every registered consumer has read it. */
-export const coreEvents = sqliteTable('core_events', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  type: text('type').notNull(),
-  version: integer('version').notNull(),
-  payload: text('payload').notNull(),
-  createdAt: integer('created_at').notNull(),
-});
+export const coreEvents = sqliteTable(
+  'core_events',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    type: text('type').notNull(),
+    version: integer('version').notNull(),
+    payload: text('payload').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  // Events past EVENT_MAX_AGE_MS are deleted by age.
+  (table) => [index('core_events_created_at').on(table.createdAt)],
+);
 
 /** One row per registered event consumer: the last event it handled. */
 export const coreEventCursor = sqliteTable('core_event_cursor', {

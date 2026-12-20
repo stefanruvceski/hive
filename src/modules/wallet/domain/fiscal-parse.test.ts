@@ -1,5 +1,7 @@
 import {
   buyerTinIn,
+  journalItems,
+  printedTime,
   cleanItemName,
   companyTin,
   emptyReceipt,
@@ -65,6 +67,10 @@ describe('fiscal receipts', () => {
     expect(number('2')).toBeCloseTo(2);
     expect(number('-179,98')).toBeCloseTo(-179.98);
     expect(number('abc')).toBeNull();
+    expect(number('8.200')).toBe(8200);
+    expect(number('1.234.567')).toBe(1234567);
+    expect(number('1\u00A0234,50')).toBeCloseTo(1234.5);
+    expect(number('2.5')).toBe(2.5);
   });
 
   it('reads the printed receipt', () => {
@@ -183,5 +189,45 @@ describe('item names and units', () => {
     expect(unitLabel('ltr')).toBe('L');
     expect(unitLabel('KOM')).toBe('KOM');
     expect(unitLabel(null)).toBeNull();
+  });
+
+  it('reads a printed time only when it is a real date and time', () => {
+    expect(printedTime('03.01.2023. 11:15:33')).toBe('2023-01-03T11:15:33');
+    expect(printedTime('31.02.2023. 11:15:33')).toBeNull();
+    expect(printedTime('03.13.2023. 11:15:33')).toBeNull();
+    expect(printedTime('03.01.2023. 25:15:33')).toBeNull();
+  });
+
+  it('stops the items at the totals when no dashed line comes first', () => {
+    const items = journalItems([
+      'Назив   Цена         Кол.         Укупно',
+      'HLEB (Ђ)',
+      '     89,99          2          179,98',
+      'Укупан износ:                   179,98',
+      '     1,00          1          1,00',
+    ]);
+    expect(items.map((i) => i.name)).toEqual(['HLEB']);
+  });
+
+  it('keeps the receipt id when another parameter ends in "vl"', () => {
+    expect(receiptKey('https://suf.purs.gov.rs/v/?xvl=no&vl=YES')).toBe('YES');
+    expect(verificationUrl('xsuf.purs.gov.rs/v/?vl=X')).toBeNull();
+  });
+});
+
+describe('verificationUrl, the host inside another address', () => {
+  it('refuses the fiscal host when it is only the path or query of another site', () => {
+    expect(verificationUrl('https://evil.example/r?suf.purs.gov.rs/v/?vl=abc')).toBeNull();
+    expect(verificationUrl('https://evil.example/suf.purs.gov.rs/v/?vl=abc')).toBeNull();
+    expect(
+      verificationUrl('https://evil.example/r?u=https://suf.purs.gov.rs/v/?vl=abc'),
+    ).toBeNull();
+  });
+
+  it('still finds the link after a space, a quote or a bracket', () => {
+    const url = 'https://suf.purs.gov.rs/v/?vl=abc';
+    expect(verificationUrl('Račun (suf.purs.gov.rs/v/?vl=abc)')).toBe(url);
+    expect(verificationUrl('"https://suf.purs.gov.rs/v/?vl=abc"')).toBe(url);
+    expect(verificationUrl('[https://suf.purs.gov.rs/v/?vl=abc]')).toBe(url);
   });
 });

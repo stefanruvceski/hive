@@ -1,8 +1,9 @@
 import { render, screen, userEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { useWindowDimensions } from 'react-native';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { Layout } from '@/constants/theme';
 import { useAppSettings } from '@/hooks/use-app-settings';
 import { useAppUsage, useRecordAppOpen } from '@/hooks/use-app-usage';
 import { useHomeLayout } from '@/hooks/use-home-layout';
@@ -17,7 +18,7 @@ const mockModules: HiveModule[] = [];
 // Getters, because jest.mock is hoisted above this const: a spread would read it too early.
 jest.mock('@/modules/registry', () => ({
   get defaultHomeGroups() {
-    return jest.requireActual('@/modules/registry').defaultHomeGroups;
+    return jest.requireActual('@/modules/home-groups').defaultHomeGroups;
   },
   get hiveModules() {
     return mockModules;
@@ -379,5 +380,16 @@ describe('Home, Today', () => {
 
     expect(screen.getAllByRole('button', { name: /^Today, page / })).toHaveLength(3);
     expect(screen.getByTestId('home-today-habits')).toHaveStyle({ width: 350 });
+  });
+});
+
+describe('Home, room above the Dock', () => {
+  it('adds the phone’s bottom inset beyond the Dock’s usual gap to the scroll padding', async () => {
+    mockModules.push(module('wallet', 'money', 'wallet'));
+    await render(home);
+
+    const style = StyleSheet.flatten(screen.getByTestId('home-scroll').props.contentContainerStyle);
+    // Inset 34 lifts the Dock 6 pt above its usual 28 pt gap.
+    expect(style.paddingBottom).toBe(Layout.home.scrimBottom + 6);
   });
 });

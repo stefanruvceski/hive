@@ -9,9 +9,12 @@ import { GlassSurface } from '@/components/ui/glass-surface';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { baseCurrency, currencies, formatExact } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import { type SplitState, useAddPartner, useSplitState } from '../../data/queries';
+import { saveErrorText } from '../../domain/errors';
 import { ledgerOf, myBalance, myTotals, withPeople } from '../../domain/overview';
 import { Chips, Field, Group } from '../components/fields';
 import { Gate } from '../components/gate';
@@ -30,7 +33,7 @@ export function SplitHome() {
           <GlassButton
             icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
             label="Back"
-            onPress={() => router.back()}
+            onPress={() => goBack()}
             testID="split-back"
           />
           {ready ? (
@@ -81,7 +84,8 @@ function Overview({ data }: { data: SplitState }) {
   const me = data.me;
   if (!me || data.groups.length === 0) return <FirstRun />;
   const live = data.groups.filter((g) => !g.archivedAt);
-  const archived = data.groups.length - live.length;
+  const archivedGroups = data.groups.filter((g) => g.archivedAt);
+  const archived = archivedGroups.length;
   const totals = myTotals(live, data.expenses, data.payments, me.id);
   const people = withPeople(data.groups, data.expenses, data.payments, me.id);
   const names = new Map(data.people.map((p) => [p.id, p.name]));
@@ -129,6 +133,16 @@ function Overview({ data }: { data: SplitState }) {
             {archived === 1 ? '1 archived group' : `${archived} archived groups`}
           </ThemedText>
         ) : null}
+        {/* Archived groups stay reachable: open one to see its history or unarchive it. */}
+        {archivedGroups.map((g) => (
+          <ListRow
+            key={g.id}
+            title={g.name}
+            subtitle="Archived"
+            onPress={() => openGroup(g.id)}
+            testID={`split-group-${g.id}`}
+          />
+        ))}
       </Group>
       {others.length > 0 ? (
         <Group title="People">
@@ -170,15 +184,21 @@ function FirstRun() {
   const [name, setName] = useState('');
   const [currency, setCurrency] = useState<string>(baseCurrency);
   const [error, setError] = useState<string | null>(null);
+  const guard = useSubmitGuard();
   const start = () => {
     if (!name.trim()) return setError('Enter their name.');
     setError(null);
-    add.mutate(
-      { name, currency },
-      {
-        onSuccess: (id) => openGroup(id),
-        onError: (e) => setError(e instanceof Error ? e.message : 'Could not save.'),
-      },
+    guard((release) =>
+      add.mutate(
+        { name, currency },
+        {
+          onSuccess: (id) => openGroup(id),
+          onError: (e) => {
+            release();
+            setError(saveErrorText(e));
+          },
+        },
+      ),
     );
   };
   return (

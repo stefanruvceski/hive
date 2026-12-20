@@ -6,6 +6,7 @@ import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth } from '@/constants/theme';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 
 import { useArchiveHabit, useHabits, useUpdateHabit } from '../../data/queries';
 import { isMeasurable } from '../../domain/goal';
@@ -21,15 +22,20 @@ export function HabitsEdit({ id }: { id: string }) {
   const habit = habits.data?.find((item) => item.id === id);
   const schedule = scheduleOf(habit ?? {});
 
+  const guard = useSubmitGuard();
   const archiveHabit = () =>
-    archive.mutate(id, {
-      onSuccess: () => router.dismissTo('/habits'),
-      onError: () =>
-        Alert.alert("Couldn't archive", 'The habit was not archived. Please try again.', [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Try again', onPress: archiveHabit },
-        ]),
-    });
+    guard((release) =>
+      archive.mutate(id, {
+        onSuccess: () => router.dismissTo('/habits'),
+        onError: () => {
+          release();
+          Alert.alert("Couldn't archive", 'The habit was not archived. Please try again.', [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Try again', onPress: archiveHabit },
+          ]);
+        },
+      }),
+    );
   const confirmArchive = () =>
     Alert.alert(
       'Archive habit?',
@@ -63,7 +69,9 @@ export function HabitsEdit({ id }: { id: string }) {
   }
 
   return (
+    // Keyed by id: opening another habit on the same screen starts a fresh form.
     <HabitForm
+      key={id}
       testID="habits-edit"
       title="Edit habit"
       initial={{

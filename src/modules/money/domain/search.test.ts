@@ -54,6 +54,15 @@ describe('filterEntries', () => {
   });
 });
 
+describe('filterEntries in either script', () => {
+  it('finds a note whatever the script and diacritics of the query', () => {
+    const entries = [entry({ id: 'a', note: 'Ćevapi kod Željka' })];
+    for (const query of ['cevapi', 'ЋЕВАПИ', 'zeljk']) {
+      expect(filterEntries(entries, [], names, { ...emptyFilter, query })).toHaveLength(1);
+    }
+  });
+});
+
 describe('toCsv', () => {
   it('writes a header, one row per entry and quotes what needs it', () => {
     const csv = toCsv(
@@ -105,5 +114,12 @@ describe('toCsv', () => {
     expect(rows[0]).toContain(',Fuel,Diesel,');
     const rsd = rows.map((row) => Number(row.split(',')[8]));
     expect(rsd[0]! + rsd[1]!).toBeCloseTo(1, 5);
+  });
+
+  it('defuses a note a spreadsheet would run as a formula, but keeps negative numbers', () => {
+    const csv = toCsv([entry({ id: 'x', note: '=HYPERLINK("http://evil")' })], [], names);
+    const row = csv.trim().split('\r\n')[1]!;
+    expect(row).toContain(`"'=HYPERLINK(""http://evil"")"`);
+    expect(row).not.toContain(",'5.00,");
   });
 });

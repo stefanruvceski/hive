@@ -1,4 +1,11 @@
-import { type DragItem, dropToEdit, hitTest, indicatorFor, type Layouts } from './drop-target';
+import {
+  type DragItem,
+  dropToEdit,
+  hitTest,
+  indicatorFor,
+  type Layouts,
+  sameTarget,
+} from './drop-target';
 
 const r = (x: number, y: number, width = 80, height = 80) => ({ x, y, width, height });
 
@@ -228,5 +235,50 @@ describe('indicatorFor', () => {
     ).toEqual({ shape: 'bar', rect: { x: 0, y: 428, width: 320, height: 4 } });
     expect(indicatorFor(app('x'), null, layouts, bar, gap)).toBeNull();
     expect(indicatorFor(app('x'), { kind: 'dock-full' }, layouts, bar, gap)).toBeNull();
+  });
+});
+
+describe('sameTarget', () => {
+  it('compares targets by place, not by object', () => {
+    expect(sameTarget({ kind: 'dock', slot: 1 }, { kind: 'dock', slot: 1 })).toBe(true);
+    expect(sameTarget({ kind: 'dock', slot: 1 }, { kind: 'dock', slot: 2 })).toBe(false);
+    expect(
+      sameTarget(
+        { kind: 'group', groupId: 'a', index: 0 },
+        { kind: 'group', groupId: 'b', index: 0 },
+      ),
+    ).toBe(false);
+    expect(sameTarget({ kind: 'hidden' }, { kind: 'hidden' })).toBe(true);
+    expect(sameTarget({ kind: 'hidden' }, null)).toBe(false);
+    expect(sameTarget(null, null)).toBe(true);
+  });
+});
+
+describe('drops that change nothing, and the real Dock slot', () => {
+  it('a hidden app over Hidden has no target', () => {
+    const hidden: DragItem = { kind: 'app', moduleId: 'habits', hidden: true };
+    expect(hitTest(hidden, { x: 10, y: 450 }, layouts, ctx)).toBeNull();
+    expect(hitTest(app('money'), { x: 10, y: 450 }, layouts, ctx)).toEqual({ kind: 'hidden' });
+  });
+
+  it('a Dock app over a group has no target, so no indicator is drawn', () => {
+    const docked: DragItem = { kind: 'app', moduleId: 'money', pinned: true, fromDock: true };
+    const target = hitTest(docked, { x: 10, y: 150 }, layouts, ctx);
+    expect(target).toBeNull();
+    expect(indicatorFor(docked, target, layouts, 4, 8)).toBeNull();
+  });
+
+  it('uses the slot each Dock rect belongs to when a slot was not measured', () => {
+    const gappy: Layouts = {
+      ...layouts,
+      dock: [r(0, 0, 70, 70), r(160, 0, 70, 70)],
+      dockSlots: [0, 2],
+    };
+    const target = hitTest(app('money', true), { x: 170, y: 10 }, gappy, ctx);
+    expect(target).toEqual({ kind: 'dock', slot: 2 });
+    expect(indicatorFor(app('money', true), target, gappy, 4, 8)).toEqual({
+      shape: 'outline',
+      rect: r(160, 0, 70, 70),
+    });
   });
 });

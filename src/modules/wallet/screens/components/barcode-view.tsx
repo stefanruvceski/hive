@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import Svg, { Rect } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
 import { BarcodeColors, Spacing } from '@/constants/theme';
@@ -27,36 +27,33 @@ function runs(cells: readonly boolean[]): [number, number][] {
   return out;
 }
 
+/** A filled w×h box at (x, y) as path commands. */
+const box = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h${-w}z`;
+
+/**
+ * Every dark run as one path: a QR code is hundreds of runs, and one native shape draws far
+ * faster than hundreds of `Rect` views.
+ */
 function Drawing({ code }: { code: BarcodeModules }) {
   if (code.kind === 'bars') {
     const width = code.modules.length + 2 * QUIET;
     const bars = runs([...code.modules].map((m) => m === '1'));
+    const d = bars.map(([x, w]) => box(x + QUIET, 0, w, BAR_HEIGHT)).join('');
     return (
       <Svg viewBox={`0 0 ${width} ${BAR_HEIGHT}`} style={styles.bars} preserveAspectRatio="none">
-        {bars.map(([x, w]) => (
-          <Rect
-            key={x}
-            x={x + QUIET}
-            y={0}
-            width={w}
-            height={BAR_HEIGHT}
-            fill={BarcodeColors.ink}
-          />
-        ))}
+        <Path d={d} fill={BarcodeColors.ink} testID="barcode-path" />
       </Svg>
     );
   }
   const side = code.size + 2 * 4;
-  const rects: { key: string; x: number; y: number; w: number }[] = [];
+  let d = '';
   for (let row = 0; row < code.size; row += 1) {
     const line = code.cells.slice(row * code.size, (row + 1) * code.size);
-    for (const [x, w] of runs(line)) rects.push({ key: `${row}-${x}`, x: x + 4, y: row + 4, w });
+    for (const [x, w] of runs(line)) d += box(x + 4, row + 4, w, 1);
   }
   return (
     <Svg viewBox={`0 0 ${side} ${side}`} style={styles.grid}>
-      {rects.map((r) => (
-        <Rect key={r.key} x={r.x} y={r.y} width={r.w} height={1} fill={BarcodeColors.ink} />
-      ))}
+      <Path d={d} fill={BarcodeColors.ink} testID="barcode-path" />
     </Svg>
   );
 }

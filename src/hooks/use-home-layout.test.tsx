@@ -63,7 +63,10 @@ const defaults = [
 function setup(tables: Tables, options?: { failWrites?: boolean }) {
   jest.mocked(getDb).mockReturnValue(fakeDb(tables, options) as never);
   const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } },
+    defaultOptions: {
+      queries: { retry: false, gcTime: Infinity },
+      mutations: { retry: false, gcTime: Infinity },
+    },
   });
   // Every version of the layout the cache held, to see the optimistic step and the rollback.
   const seen: unknown[] = [];

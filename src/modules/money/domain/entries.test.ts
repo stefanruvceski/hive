@@ -80,4 +80,19 @@ describe('spendingByCategory', () => {
     expect([...spent.values()].reduce((a, b) => a + b, 0)).toBe(1000);
     expect(spent.get('food')).toBe(334);
   });
+
+  it('shares equally when the items add up to nothing, so the entry is still counted', () => {
+    const spent = spendingByCategory(
+      [entry({ id: 'a', amountRsdMinor: 1000, categoryId: null })],
+      [
+        { entryId: 'a', amountMinor: 500, categoryId: 'food' },
+        { entryId: 'a', amountMinor: -500, categoryId: 'home' },
+      ],
+    );
+
+    expect([...spent]).toEqual([
+      ['food', 500],
+      ['home', 500],
+    ]);
+  });
 });

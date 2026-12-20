@@ -125,7 +125,8 @@ function AppsLayout({ groups, pinned, today: todayApps, headerHeight, dockBottom
           styles.content,
           {
             paddingTop: headerHeight + Layout.home.sectionGap,
-            paddingBottom: Layout.home.scrimBottom,
+            // Room for the Dock where the phone's own bottom inset lifts it above its usual place.
+            paddingBottom: Layout.home.scrimBottom + Math.max(0, dockBottom - Layout.dock.bottom),
           },
         ]}
         testID="home-scroll">

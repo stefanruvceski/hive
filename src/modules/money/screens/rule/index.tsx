@@ -1,11 +1,13 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { baseCurrency, currencies, minorToText, parseAmount } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import { type Category, useCategories } from '../../data/queries';
 import { type Rule, useRecurring, useSaveRule } from '../../data/recurring-queries';
@@ -23,6 +25,12 @@ const kindOptions = [
   { value: 'expense', label: 'Expense' },
   { value: 'income', label: 'Income' },
 ] as const;
+/** 1 (Monday) to 7 (Sunday) for a `YYYY-MM-DD` day. */
+function isoWeekday(iso: string): number {
+  const [year = 0, month = 1, date = 1] = iso.split('-').map(Number);
+  return ((new Date(year, month - 1, date).getDay() + 6) % 7) + 1;
+}
+
 const frequencyOptions = [
   { value: 'monthly', label: 'Monthly' },
   { value: 'weekly', label: 'Weekly' },
@@ -45,8 +53,19 @@ export function MoneyRule({ id }: { id?: string }) {
       </MoneyScreen>
     );
   }
+  if (id && !rule) {
+    return (
+      <MoneyScreen id="money-rule" title={title}>
+        <ThemedText role="alert" testID="money-rule-missing">
+          This rule no longer exists.
+        </ThemedText>
+      </MoneyScreen>
+    );
+  }
+  // Keyed by id: opening another rule on the same screen starts a fresh form.
   return (
     <RuleForm
+      key={id ?? 'new'}
       title={title}
       rule={rule}
       categories={categories.data ?? []}
@@ -71,6 +90,7 @@ function RuleForm({
 }) {
   const today = useToday();
   const save = useSaveRule();
+  const guard = useSubmitGuard();
   const [kind, setKind] = useState<CategoryKind>(rule?.kind ?? 'expense');
   const [amount, setAmount] = useState(rule ? minorToText(rule.amountMinor) : '');
   const [currency, setCurrency] = useState(rule?.currency ?? baseCurrency);
@@ -82,8 +102,29 @@ function RuleForm({
   const [owner, setOwner] = useState(startOwner);
   const space = spaceOfOwner(owner);
   const [error, setError] = useState<string | null>(null);
+  const leave = useConfirmDiscard({
+    kind,
+    amount,
+    currency,
+    categoryId,
+    note,
+    frequency,
+    day,
+    start,
+    owner,
+  });
 
-  const choices = categories.filter((c) => c.space === space && c.kind === kind && !c.archivedAt);
+  // An archived category the rule already uses stays choosable while editing it.
+  const choices = categories.filter(
+    (c) => c.space === space && c.kind === kind && (!c.archivedAt || c.id === rule?.categoryId),
+  );
+
+  const changeFrequency = (next: Frequency) => {
+    setFrequency(next);
+    const current = Number(day);
+    if (next === 'weekly' && !(Number.isInteger(current) && current >= 1 && current <= 7))
+      setDay(String(isoWeekday(today)));
+  };
   const chosen = choices.some((c) => c.id === categoryId) ? categoryId : null;
 
   const submit = () => {
@@ -100,21 +141,29 @@ function RuleForm({
       );
     if (!isIsoDate(start)) return setError('Enter the start date as YYYY-MM-DD.');
     setError(null);
-    save.mutate(
-      {
-        id: rule?.id,
-        space,
-        businessId: owner === 'private' ? null : owner,
-        kind,
-        amountMinor: minor,
-        currency,
-        categoryId: chosen,
-        note,
-        frequency,
-        day: dayNumber,
-        startDate: start,
-      },
-      { onSuccess: () => router.back() },
+    guard((release) =>
+      save.mutate(
+        {
+          id: rule?.id,
+          space,
+          businessId: owner === 'private' ? null : owner,
+          kind,
+          amountMinor: minor,
+          currency,
+          categoryId: chosen,
+          note,
+          frequency,
+          day: dayNumber,
+          startDate: start,
+        },
+        {
+          onSuccess: () => leave(() => goBack()),
+          onError: () => {
+            release();
+            setError('Could not save. Try again.');
+          },
+        },
+      ),
     );
   };
 
@@ -171,7 +220,7 @@ function RuleForm({
         <SegmentedControl
           options={frequencyOptions}
           value={frequency}
-          onChange={setFrequency}
+          onChange={changeFrequency}
           label="Frequency"
           testID="money-rule-frequency"
         />

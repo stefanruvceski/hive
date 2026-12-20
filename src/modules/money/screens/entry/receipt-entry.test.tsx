@@ -5,7 +5,12 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ReceiptEntry } from './receipt-entry';
 import { entry, metrics } from '../test-data';
 
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  // The unsaved-changes guard (useConfirmDiscard) has its own test.
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: jest.fn(),
+  router: { push: jest.fn(), back: jest.fn() },
+}));
 
 describe('ReceiptEntry', () => {
   it('is read-only and opens the receipt it came from', async () => {

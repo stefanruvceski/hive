@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 
@@ -6,8 +5,11 @@ import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Layout, Spacing } from '@/constants/theme';
+import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { formatExact, minorToText, parseAmount } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import {
   type Expense,
@@ -32,6 +34,9 @@ import { DateField } from '../components/date-field';
 import { Chips, Field, Group, MultiChips } from '../components/fields';
 import { Gate } from '../components/gate';
 import { SplitScreen } from '../components/split-screen';
+import { ItemsEditor } from './components/items-editor';
+import { PersonInput } from './components/person-input';
+import { saveErrorText } from '../../domain/errors';
 
 const methodLabels: Record<SplitMethod, string> = {
   equal: 'Equally',
@@ -144,6 +149,20 @@ function ExpenseForm({
       [],
   );
   const [error, setError] = useState<string | null>(null);
+  const leave = useConfirmDiscard({
+    groupId,
+    what,
+    amountText,
+    date,
+    category,
+    note,
+    payer,
+    several,
+    method,
+    checked: [...checked],
+    inputs,
+    items,
+  });
 
   const name = (pid: string) =>
     pid === me ? 'You' : (people.find((p) => p.id === pid)?.name ?? '?');
@@ -185,13 +204,20 @@ function ExpenseForm({
   const built = build();
   const preview = 'draft' in built ? shares(built.draft, members) : null;
 
+  const guard = useSubmitGuard();
   const submit = () => {
     if ('error' in built) return setError(built.error);
     setError(null);
-    save.mutate(built.draft, {
-      onSuccess: () => router.back(),
-      onError: (e) => setError(e instanceof Error ? e.message : 'Could not save.'),
-    });
+    const { draft } = built;
+    guard((release) =>
+      save.mutate(draft, {
+        onSuccess: () => leave(() => goBack()),
+        onError: (e) => {
+          release();
+          setError(saveErrorText(e));
+        },
+      }),
+    );
   };
 
   const confirmDelete = () => {
@@ -201,7 +227,11 @@ function ExpenseForm({
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => remove.mutate(expense.id, { onSuccess: () => router.back() }),
+        onPress: () =>
+          remove.mutate(expense.id, {
+            onSuccess: () => leave(() => goBack()),
+            onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
+          }),
       },
     ]);
   };
@@ -333,6 +363,7 @@ function ExpenseForm({
               value={inputs[m] ?? ''}
               onChange={(t) => setInput(m, t)}
               unit={unit}
+              signed={method === 'adjust'}
               testID={`split-expense-value-${m}`}
             />
           ))
@@ -378,120 +409,9 @@ function ExpenseForm({
   );
 }
 
-function PersonInput({
-  name,
-  value,
-  onChange,
-  unit,
-  testID,
-}: {
-  name: string;
-  value: string;
-  onChange: (text: string) => void;
-  unit: string;
-  testID: string;
-}) {
-  return (
-    <View style={styles.amountRow}>
-      <ThemedText style={styles.name} numberOfLines={1}>
-        {name}
-      </ThemedText>
-      <View style={styles.flex}>
-        <Field
-          label={`${name}, ${unit}`}
-          value={value}
-          onChangeText={onChange}
-          placeholder="0"
-          keyboardType="numbers-and-punctuation"
-          testID={testID}
-        />
-      </View>
-      <ThemedText themeColor="textTertiary">{unit}</ThemedText>
-    </View>
-  );
-}
-
-type ItemDraft = { name: string; amount: string; people: string[] };
-
-function ItemsEditor({
-  items,
-  onChange,
-  options,
-  currency,
-}: {
-  items: ItemDraft[];
-  onChange: (items: ItemDraft[]) => void;
-  options: { value: string; label: string }[];
-  currency: string;
-}) {
-  const update = (i: number, patch: Partial<ItemDraft>) =>
-    onChange(items.map((item, j) => (j === i ? { ...item, ...patch } : item)));
-  return (
-    <View style={styles.items}>
-      {items.map((item, i) => (
-        <View key={i} style={styles.item} testID={`split-item-${i}`}>
-          <View style={styles.amountRow}>
-            <View style={styles.flex}>
-              <Field
-                label={`Item ${i + 1} name`}
-                value={item.name}
-                onChangeText={(name) => update(i, { name })}
-                placeholder="Item"
-                testID={`split-item-${i}-name`}
-              />
-            </View>
-            <View style={styles.itemAmount}>
-              <Field
-                label={`Item ${i + 1} amount`}
-                value={item.amount}
-                onChangeText={(amount) => update(i, { amount })}
-                placeholder="0.00"
-                keyboardType="decimal-pad"
-                testID={`split-item-${i}-amount`}
-              />
-            </View>
-            <ThemedText themeColor="textTertiary">{currency}</ThemedText>
-            <Pressable
-              role="button"
-              aria-label={`Remove item ${i + 1}`}
-              onPress={() => onChange(items.filter((_, j) => j !== i))}
-              testID={`split-item-${i}-remove`}
-              style={styles.remove}>
-              <ThemedText themeColor="danger">✕</ThemedText>
-            </Pressable>
-          </View>
-          <MultiChips
-            options={options}
-            value={item.people}
-            onToggle={(pid) =>
-              update(i, {
-                people: item.people.includes(pid)
-                  ? item.people.filter((p) => p !== pid)
-                  : [...item.people, pid],
-              })
-            }
-            idPrefix={`split-item-${i}-person`}
-          />
-        </View>
-      ))}
-      <Pressable
-        role="button"
-        aria-label="Add item"
-        onPress={() =>
-          onChange([...items, { name: '', amount: '', people: options.map((o) => o.value) }])
-        }
-        testID="split-item-add"
-        style={styles.addItem}>
-        <ThemedText themeColor="accentText">+ Add item</ThemedText>
-      </Pressable>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   amountRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  name: { width: 96 },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -503,16 +423,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: Layout.minTouch,
   },
-  items: { gap: Spacing.three },
-  item: { gap: Spacing.one },
-  itemAmount: { width: 96 },
-  remove: {
-    minWidth: Layout.minTouchAndroid,
-    minHeight: Layout.minTouchAndroid,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addItem: { minHeight: Layout.minTouchAndroid, justifyContent: 'center' },
   delete: {
     minHeight: Layout.minTouchAndroid,
     alignItems: 'center',

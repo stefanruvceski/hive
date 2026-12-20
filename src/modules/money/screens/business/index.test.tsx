@@ -84,3 +84,21 @@ describe('MoneyBusiness', () => {
     );
   });
 });
+
+describe('MoneyBusiness, edge cases', () => {
+  it('says so when the business no longer exists', async () => {
+    await renderScreen('gone');
+    expect(screen.getByTestId('money-business-missing')).toBeOnTheScreen();
+  });
+
+  it('shows an error when saving fails, and saves once per tap', async () => {
+    save.mockImplementation((_b: unknown, o: { onError: () => void }) => o.onError());
+    await renderScreen('b1');
+    const user = userEvent.setup();
+
+    await user.press(screen.getByTestId('money-business-save'));
+    expect(screen.getByTestId('money-business-error')).toHaveTextContent(/Could not save/);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(router.back).not.toHaveBeenCalled();
+  });
+});

@@ -7,7 +7,13 @@ import { WalletCardNew } from './index';
 import { useCreateCard } from '../../data/queries';
 
 jest.mock('../../data/queries');
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  // The unsaved-changes guard (useConfirmDiscard) has its own test.
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: jest.fn(),
+  router: { push: jest.fn(), back: jest.fn() },
+}));
 
 const mockPermission = jest.fn();
 const mockScan = jest.fn(() => ({ type: 'ean13', data: '4006381333931' }));

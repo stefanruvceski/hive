@@ -1,19 +1,13 @@
 import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { Fonts, Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { normalizeDecimal } from '@/utils/amount';
 
 import { TextButton } from './text-button';
 import { amountStep, formatAmount } from '../../../domain/goal';
@@ -45,7 +39,7 @@ export function AmountSheet({
 }: Props) {
   const theme = useTheme();
   const [text, setText] = useState(amount === undefined ? '' : String(amount));
-  const value = text.trim() === '' ? Number.NaN : Number(text.replace(',', '.'));
+  const value = text.trim() === '' ? Number.NaN : Number(normalizeDecimal(text));
   const valid = Number.isFinite(value) && value >= 0;
   const step = amountStep(target);
   const change = (delta: number) =>
@@ -53,76 +47,79 @@ export function AmountSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.container}>
+      <KeyboardAvoidingView behavior="padding" style={styles.container}>
         {/* The backdrop is the screen's own background, dimmed: no color literal. */}
         <Pressable
+          role="button"
           aria-label="Close"
           onPress={onClose}
           testID="habits-amount-backdrop"
           style={[StyleSheet.absoluteFill, { backgroundColor: theme.background, opacity: 0.6 }]}
         />
-        <GlassSurface
-          kind="glass"
-          radius={Layout.radius.sheet}
-          style={styles.sheet}
-          testID="habits-amount-sheet">
-          <ThemedText type="headline" role="heading" numberOfLines={1}>
-            {title}
-          </ThemedText>
-          <ThemedText type="footnote" themeColor="textSecondary">
-            Target: {formatAmount(target, unit)}
-          </ThemedText>
-          <View style={styles.row}>
-            <StepButton
-              label="Less"
-              glyph="−"
-              onPress={() => change(-step)}
-              testID="habits-amount-minus"
-            />
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              placeholder="0"
-              placeholderTextColor={theme.textQuaternary}
-              selectionColor={theme.accent}
-              cursorColor={theme.accent}
-              aria-label="Amount"
-              keyboardType="decimal-pad"
-              style={[styles.input, { color: theme.text, borderColor: theme.controlBorder }]}
-              testID="habits-amount-input"
-            />
-            <StepButton
-              label="More"
-              glyph="+"
-              onPress={() => change(step)}
-              testID="habits-amount-plus"
-            />
-          </View>
-          {unit ? (
-            <ThemedText type="footnote" themeColor="textSecondary" style={styles.unit}>
-              {unit}
+        {/* Above the Android navigation bar and the iOS home indicator. */}
+        <SafeAreaView edges={['bottom']}>
+          <GlassSurface
+            kind="glass"
+            radius={Layout.radius.sheet}
+            style={styles.sheet}
+            testID="habits-amount-sheet">
+            <ThemedText type="headline" role="heading" numberOfLines={1}>
+              {title}
             </ThemedText>
-          ) : null}
-          <PrimaryButton
-            label="Save"
-            onPress={() => onSave(value)}
-            disabled={!valid}
-            testID="habits-amount-save"
-          />
-          <View style={styles.actions}>
-            <TextButton label="Cancel" onPress={onClose} testID="habits-amount-cancel" />
-            {amount !== undefined && (
-              <TextButton
-                label="Clear"
-                destructive
-                onPress={onClear}
-                testID="habits-amount-clear"
+            <ThemedText type="footnote" themeColor="textSecondary">
+              Target: {formatAmount(target, unit)}
+            </ThemedText>
+            <View style={styles.row}>
+              <StepButton
+                label="Less"
+                glyph="−"
+                onPress={() => change(-step)}
+                testID="habits-amount-minus"
               />
-            )}
-          </View>
-        </GlassSurface>
+              <TextInput
+                value={text}
+                onChangeText={setText}
+                placeholder="0"
+                placeholderTextColor={theme.textQuaternary}
+                selectionColor={theme.accent}
+                cursorColor={theme.accent}
+                aria-label="Amount"
+                keyboardType="decimal-pad"
+                style={[styles.input, { color: theme.text, borderColor: theme.controlBorder }]}
+                maxLength={10}
+                testID="habits-amount-input"
+              />
+              <StepButton
+                label="More"
+                glyph="+"
+                onPress={() => change(step)}
+                testID="habits-amount-plus"
+              />
+            </View>
+            {unit ? (
+              <ThemedText type="footnote" themeColor="textSecondary" style={styles.unit}>
+                {unit}
+              </ThemedText>
+            ) : null}
+            <PrimaryButton
+              label="Save"
+              onPress={() => onSave(value)}
+              disabled={!valid}
+              testID="habits-amount-save"
+            />
+            <View style={styles.actions}>
+              <TextButton label="Cancel" onPress={onClose} testID="habits-amount-cancel" />
+              {amount !== undefined && (
+                <TextButton
+                  label="Clear"
+                  destructive
+                  onPress={onClear}
+                  testID="habits-amount-clear"
+                />
+              )}
+            </View>
+          </GlassSurface>
+        </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>
   );

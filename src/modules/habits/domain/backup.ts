@@ -74,6 +74,24 @@ const specs: Record<Exclude<keyof Backup, 'app' | 'version' | 'exportedAt'>, Spe
   reminders: { timeOfDay: part, enabled: 'boolean', hour: 'number', minute: 'number' },
 };
 
+/** Whole-number columns that only make sense within a range (inclusive). */
+const ranges: Partial<Record<keyof typeof specs, Record<string, [number, number]>>> = {
+  reminders: { hour: [0, 23], minute: [0, 59] },
+  mood: { mood: [1, 5], motivation: [1, 5] },
+};
+
+/** Each table's primary key: two rows with the same key would fail the import halfway. */
+const primaryKeys: Record<keyof typeof specs, string[]> = {
+  habits: ['id'],
+  completions: ['habitId', 'date'],
+  todos: ['id'],
+  mood: ['date'],
+  reminders: ['timeOfDay'],
+};
+
+const unique = (keys: unknown[][]) =>
+  new Set(keys.map((key) => JSON.stringify(key))).size === keys.length;
+
 const isRecord = (value: unknown): value is Row =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -101,7 +119,13 @@ export function parseBackup(text: string): BackupResult {
   } catch {
     return { ok: false, reason: 'This file is not a Hive backup.' };
   }
-  if (!isRecord(data) || data.app !== backupApp || typeof data.version !== 'number') {
+  if (
+    !isRecord(data) ||
+    data.app !== backupApp ||
+    typeof data.version !== 'number' ||
+    !Number.isInteger(data.version) ||
+    data.version < 1
+  ) {
     return { ok: false, reason: 'This file is not a Hive backup.' };
   }
   if (data.version > backupVersion) {
@@ -119,7 +143,22 @@ export function parseBackup(text: string): BackupResult {
     tables[name] = rows;
   }
   const habitIds = new Set((tables.habits ?? []).map((row) => row.id));
-  if (!(tables.completions ?? []).every((row) => habitIds.has(row.habitId))) {
+  if (
+    !(tables.completions ?? []).every((row) => habitIds.has(row.habitId)) ||
+    !Object.entries(ranges).every(([name, columns]) =>
+      (tables[name as keyof typeof specs] ?? []).every((row) =>
+        Object.entries(columns).every(([column, [min, max]]) => {
+          const value = row[column];
+          return (
+            typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+          );
+        }),
+      ),
+    ) ||
+    !Object.entries(primaryKeys).every(([name, columns]) =>
+      unique((tables[name as keyof typeof specs] ?? []).map((row) => columns.map((c) => row[c]))),
+    )
+  ) {
     return { ok: false, reason: 'This backup is damaged and was not imported.' };
   }
   // Every column was checked against `specs`, which mirrors the tables.

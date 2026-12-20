@@ -88,3 +88,27 @@ describe('HabitsBackup', () => {
     expect(importNow).not.toHaveBeenCalled();
   });
 });
+
+describe('HabitsBackup, quick second taps', () => {
+  it('opens the share sheet and the file picker once while they are still open', async () => {
+    let finishExport: () => void = () => {};
+    jest.mocked(exportBackupFile).mockReturnValue(
+      new Promise<void>((resolve) => {
+        finishExport = resolve;
+      }),
+    );
+    jest.mocked(pickBackupText).mockResolvedValue(null);
+    await renderScreen();
+    const user = userEvent.setup();
+
+    await user.press(screen.getByTestId('habits-backup-export'));
+    await user.press(screen.getByTestId('habits-backup-export'));
+    await user.press(screen.getByTestId('habits-backup-import'));
+    expect(exportBackupFile).toHaveBeenCalledTimes(1);
+    expect(pickBackupText).not.toHaveBeenCalled();
+
+    finishExport();
+    await user.press(screen.getByTestId('habits-backup-import'));
+    expect(pickBackupText).toHaveBeenCalledTimes(1);
+  });
+});

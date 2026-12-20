@@ -18,7 +18,10 @@ type FieldProps = Pick<
 > & { label: string; testID: string };
 
 /** A labelled single-line field in a glass row. */
-export function Field({ label, testID, ...rest }: FieldProps) {
+/** Longest text a field takes unless the caller sets its own `maxLength`. */
+const FIELD_MAX_LENGTH = 200;
+
+export function Field({ label, testID, maxLength = FIELD_MAX_LENGTH, ...rest }: FieldProps) {
   const theme = useTheme();
   return (
     <View style={styles.block}>
@@ -31,6 +34,7 @@ export function Field({ label, testID, ...rest }: FieldProps) {
           placeholderTextColor={theme.textQuaternary}
           selectionColor={theme.accent}
           testID={testID}
+          maxLength={maxLength}
           style={[styles.input, { color: theme.text }]}
           {...rest}
         />

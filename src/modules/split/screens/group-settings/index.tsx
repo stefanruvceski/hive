@@ -7,6 +7,7 @@ import { SaveButton } from '@/components/ui/save-button';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Layout, Spacing } from '@/constants/theme';
 import { baseCurrency, currencies } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import {
   type Group as SplitGroupRow,
@@ -17,6 +18,7 @@ import {
   useSplitState,
 } from '../../data/queries';
 import { type GroupKind, groupKinds } from '../../data/schema';
+import { saveErrorText } from '../../domain/errors';
 import { inputsToValues, parseDefault, valuesToInputs } from '../../domain/expense-form';
 import { Chips, Field, Group, MultiChips } from '../components/fields';
 import { Gate } from '../components/gate';
@@ -51,9 +53,18 @@ export function SplitGroupSettings({ id }: { id?: string }) {
     );
   }
   const group = id ? data.groups.find((g) => g.id === id) : undefined;
-  const used = new Set(
-    data.expenses.filter((e) => e.groupId === id).flatMap((e) => Object.keys(e.paidBy)),
-  );
+  // Anyone an expense or payment of this group names stays in it: removing them would orphan
+  // what they paid, owe or received.
+  const used = new Set([
+    ...data.expenses
+      .filter((e) => e.groupId === id)
+      .flatMap((e) => [
+        ...Object.keys(e.paidBy),
+        ...Object.keys(e.values),
+        ...e.items.flatMap((item) => item.people),
+      ]),
+    ...data.payments.filter((p) => p.groupId === id).flatMap((p) => [p.fromId, p.toId]),
+  ]);
   return (
     <SettingsForm
       title={title}
@@ -141,10 +152,8 @@ function SettingsForm({
       },
       {
         onSuccess: (savedId) =>
-          group
-            ? router.back()
-            : router.replace({ pathname: '/split/group', params: { id: savedId } }),
-        onError: (e) => setError(e instanceof Error ? e.message : 'Could not save.'),
+          group ? goBack() : router.replace({ pathname: '/split/group', params: { id: savedId } }),
+        onError: (e) => setError(saveErrorText(e)),
       },
     );
   };
@@ -159,7 +168,11 @@ function SettingsForm({
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: () => remove.mutate(group.id, { onSuccess: () => router.dismissTo('/split') }),
+          onPress: () =>
+            remove.mutate(group.id, {
+              onSuccess: () => router.dismissTo('/split'),
+              onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
+            }),
         },
       ],
     );
@@ -206,11 +219,14 @@ function SettingsForm({
       </Group>
       <Group title="People">
         <ThemedText type="footnote" themeColor="textTertiary">
-          You are always in your groups. People with expenses here stay in.
+          You are always in your groups. People with expenses or payments here stay in.
         </ThemedText>
         {others.length > 0 ? (
           <MultiChips
-            options={others.map((p) => ({ value: p.id, label: p.name }))}
+            options={others.map((p) => ({
+              value: p.id,
+              label: locked.has(p.id) && memberIds.includes(p.id) ? `${p.name} 🔒` : p.name,
+            }))}
             value={memberIds}
             onToggle={(pid) => {
               if (locked.has(pid) && memberIds.includes(pid)) return;
@@ -312,7 +328,7 @@ function SettingsForm({
             onPress={() =>
               archive.mutate(
                 { id: group.id, archived: !group.archivedAt },
-                { onSuccess: () => router.back() },
+                { onSuccess: () => goBack() },
               )
             }
             style={styles.tap}

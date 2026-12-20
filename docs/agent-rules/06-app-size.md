@@ -54,7 +54,7 @@
 - Keep R8 and resource shrinking on for release; a stripped-code crash gets a targeted keep rule (`expo-build-properties` `extraProguardRules`), never shrinking off.
 - Since RN 0.73 native libs are stored uncompressed: the local `.apk` is larger but Play download size is unchanged and launch is faster. **NEVER** set `useLegacyPackaging: true` to "fix" it.
 - Keep Hermes (default); never switch to JSC to "save size".
-- Optional: since all images go through `expo-image` (Glide), RN's GIF/WebP decoders can be disabled — `["expo-build-properties", { "android": { "gifEnabled": false, "webpEnabled": false } }]`. `expo-build-properties` is not installed; adding it is a native change (08).
+- Optional: since all images go through `expo-image` (Glide), RN's GIF/WebP decoders can be disabled — `["expo-build-properties", { "android": { "gifEnabled": false, "webpEnabled": false } }]`. `expo-build-properties` is installed (R8 + resource shrinking on, [ADR 0005](../decisions/0005-no-server-api-routes.md)); changing its options is a native change (08).
 
 ## iOS binary
 

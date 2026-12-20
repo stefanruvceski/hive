@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { type ReactElement, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -25,7 +25,7 @@ import { formatAmount } from '../../domain/receipt-stats';
 import { TextButton } from '../components/text-button';
 import { TextField } from '../components/text-field';
 import { rowLines, useStackedRow } from '../components/use-stacked-row';
-import { WalletScreen } from '../components/wallet-screen';
+import { WalletList, WalletScreen } from '../components/wallet-screen';
 
 type View_ = 'products' | 'shops';
 const views = [
@@ -37,6 +37,23 @@ const views = [
 export function WalletPrices() {
   const { data, error, isError, refetch } = usePriceBook();
   const [view, setView] = useState<View_>('products');
+  const viewPicker = (
+    <SegmentedControl
+      label="Prices view"
+      options={views}
+      value={view}
+      onChange={setView}
+      testID="wallet-prices-view"
+    />
+  );
+  // Products can run into the hundreds, so they are a virtualized list with the controls on top.
+  if (data && data.products.length > 0 && view === 'products') {
+    return (
+      <WalletScreen id="wallet-prices" title="Prices" scrolls={false}>
+        <Products book={data} viewPicker={viewPicker} />
+      </WalletScreen>
+    );
+  }
   return (
     <WalletScreen id="wallet-prices" title="Prices">
       {data ? (
@@ -48,14 +65,8 @@ export function WalletPrices() {
           />
         ) : (
           <>
-            <SegmentedControl
-              label="Prices view"
-              options={views}
-              value={view}
-              onChange={setView}
-              testID="wallet-prices-view"
-            />
-            {view === 'products' ? <Products book={data} /> : <Shops book={data} />}
+            {viewPicker}
+            <Shops book={data} />
           </>
         )
       ) : isError ? (
@@ -75,7 +86,7 @@ function usePicks() {
   return { picked, toggle, clear: () => setPicked([]) };
 }
 
-function Products({ book }: { book: PriceBook }) {
+function Products({ book, viewPicker }: { book: PriceBook; viewPicker: ReactElement }) {
   const stacked = useStackedRow();
   const lines = rowLines(stacked);
   const [query, setQuery] = useState('');
@@ -84,8 +95,9 @@ function Products({ book }: { book: PriceBook }) {
   const merge = useMergeProducts();
   const shown = searchProducts(book.products, query);
   const [a, b] = picked;
-  return (
+  const header = (
     <View style={styles.list}>
+      {viewPicker}
       <TextField
         label="Search products"
         placeholder="Search products"
@@ -121,7 +133,15 @@ function Products({ book }: { book: PriceBook }) {
           No product matches &ldquo;{query}&rdquo;.
         </ThemedText>
       ) : null}
-      {shown.map((p) => {
+    </View>
+  );
+  return (
+    <WalletList
+      id="wallet-prices"
+      header={header}
+      data={shown}
+      keyExtractor={(p) => p.key}
+      renderItem={(p) => {
         const cheapest = p.shops[0];
         const chosen = picked.includes(p.key);
         return (
@@ -138,6 +158,7 @@ function Products({ book }: { book: PriceBook }) {
             }>
             <GlassSurface
               kind="glass"
+              blur={false}
               radius={Layout.radius.row}
               style={[styles.row, stacked && styles.stacked]}>
               <View style={stacked ? undefined : styles.texts}>
@@ -159,8 +180,8 @@ function Products({ book }: { book: PriceBook }) {
             </GlassSurface>
           </Pressable>
         );
-      })}
-    </View>
+      }}
+    />
   );
 }
 

@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 
 import { getDb } from '@/lib/db/client';
 import { settings } from '@/lib/db/schema';
+import { rollback } from '@/lib/optimistic';
 import {
   type AppSettings,
   applySettingChange,
@@ -30,6 +31,7 @@ export function useAppSettings() {
 export function useSetAppSetting() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: [...appSettingsKeys.all, 'write'],
     mutationFn: async (change: SettingChange) => {
       const row = toSettingRow(change);
       getDb()
@@ -47,7 +49,12 @@ export function useSetAppSetting() {
       return { previous };
     },
     onError: (_error, _change, context) => {
-      queryClient.setQueryData(appSettingsKeys.all, context?.previous);
+      rollback(
+        queryClient,
+        appSettingsKeys.all,
+        [...appSettingsKeys.all, 'write'],
+        context?.previous,
+      );
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: appSettingsKeys.all }),
   });

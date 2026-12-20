@@ -1,6 +1,7 @@
 import {
   api,
   ApiError,
+  BlockedUrlError,
   ApiNotConfiguredError,
   isApiConfigured,
   publicJson,
@@ -57,5 +58,71 @@ describe('publicText', () => {
   it('rejects with ApiError on a bad status', async () => {
     jest.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, status: 404 } as Response);
     await expect(publicText('https://example.test/x')).rejects.toMatchObject({ status: 404 });
+  });
+});
+
+describe('public fetch safety', () => {
+  afterEach(() => jest.restoreAllMocks());
+  const headers = (length?: number) =>
+    ({
+      get: (name: string) => (name === 'content-length' && length ? String(length) : null),
+    }) as Headers;
+
+  it('upgrades http to https and refuses other schemes', async () => {
+    const spy = jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue({ ok: true, text: async () => 'ok' } as Response);
+    await publicText('http://suf.purs.gov.rs/v/?vl=X');
+    expect(spy).toHaveBeenCalledWith('https://suf.purs.gov.rs/v/?vl=X', expect.anything());
+    await expect(publicText('file:///etc/passwd')).rejects.toBeInstanceOf(BlockedUrlError);
+    await expect(publicText('not a url')).rejects.toBeInstanceOf(BlockedUrlError);
+  });
+
+  it('refuses a redirect to another host', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      url: 'https://evil.test/x',
+      text: async () => 'ok',
+    } as Response);
+    await expect(publicText('https://suf.purs.gov.rs/v/?vl=X')).rejects.toMatchObject({
+      status: 0,
+    });
+  });
+
+  it('refuses an answer over the size limit, by header or by body', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      headers: headers(600 * 1024),
+      json: async () => ({}),
+    } as Response);
+    await expect(publicJson('https://kurs.resenje.org/api/v1/rates/today')).rejects.toBeInstanceOf(
+      ApiError,
+    );
+    jest.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      text: async () => 'x'.repeat(2 * 1024 * 1024 + 1),
+    } as Response);
+    await expect(publicText('https://suf.purs.gov.rs/v/?vl=X')).rejects.toBeInstanceOf(ApiError);
+  });
+
+  it('keeps the query string out of error messages', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, status: 500 } as Response);
+    await expect(publicText('https://suf.purs.gov.rs/v/?vl=SECRET')).rejects.toThrow(
+      'GET https://suf.purs.gov.rs/v/ failed',
+    );
+  });
+});
+
+describe('public fetch, an unreadable answer address', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('is an ApiError with status 0, not a raw TypeError', async () => {
+    jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue({ ok: true, url: 'not a url', json: async () => ({}) } as Response);
+    await expect(publicJson('https://example.test/x')).rejects.toMatchObject({
+      name: 'ApiError',
+      status: 0,
+    });
   });
 });

@@ -4,6 +4,7 @@ const { RuleTester } = require('eslint');
 
 const noColorLiterals = require('./no-color-literals');
 const noCrossModuleImports = require('./no-cross-module-imports');
+const noUnsafeNativeCalls = require('./no-unsafe-native-calls');
 const requireTestId = require('./require-testid');
 
 const ruleTester = new RuleTester({
@@ -36,6 +37,26 @@ ruleTester.run('no-color-literals', noColorLiterals, {
       errors: [{ messageId: 'literal' }],
     },
     { code: "const s = { borderColor: 'black' };", errors: [{ messageId: 'literal' }] },
+    { code: '<Icon tintColor="white" />', errors: [{ messageId: 'literal' }] },
+    { code: '<View style={{ color: `#fff` }} />', errors: [{ messageId: 'literal' }] },
+    { code: 'const c = `rgba(0,0,0,${alpha})`;', errors: [{ messageId: 'literal' }] },
+  ],
+});
+
+ruleTester.run('no-unsafe-native-calls', noUnsafeNativeCalls, {
+  valid: [
+    'cancelScheduledNotificationAsync(id);',
+    'usePanGesture({ onUpdate: (e) => x.set(e.translationX) });',
+    { code: 'usePanGesture({ runOnJS: true });', options: [{ allowRunOnJS: true }] },
+  ],
+  invalid: [
+    { code: 'cancelAllScheduledNotificationsAsync();', errors: [{ messageId: 'cancelAll' }] },
+    {
+      code: "import { cancelAllScheduledNotificationsAsync } from 'expo-notifications';",
+      languageOptions: { sourceType: 'module' },
+      errors: [{ messageId: 'cancelAll' }, { messageId: 'cancelAll' }],
+    },
+    { code: 'usePanGesture({ runOnJS: true });', errors: [{ messageId: 'runOnJS' }] },
   ],
 });
 

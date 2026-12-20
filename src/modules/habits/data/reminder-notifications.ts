@@ -2,8 +2,9 @@
 // scheduling the planned reminders (domain/reminders.ts decides what and when).
 import {
   AndroidImportance,
-  cancelAllScheduledNotificationsAsync,
+  cancelScheduledNotificationAsync,
   DEFAULT_ACTION_IDENTIFIER,
+  getAllScheduledNotificationsAsync,
   getPermissionsAsync,
   requestPermissionsAsync,
   scheduleNotificationAsync,
@@ -53,13 +54,16 @@ export async function requestReminderPermission(): Promise<boolean> {
 // Syncs never overlap: each waits for the one before it.
 let queue: Promise<void> = Promise.resolve();
 
-/** Replaces every scheduled reminder with `planned`. */
+/** Replaces every scheduled Habits reminder with `planned`; other notifications are left alone. */
 export function scheduleReminders(planned: readonly PlannedReminder[]): Promise<void> {
   queue = queue
     .catch(() => undefined)
     .then(async () => {
       await ensureChannel();
-      await cancelAllScheduledNotificationsAsync();
+      for (const request of await getAllScheduledNotificationsAsync()) {
+        if (isReminderData(request.content.data))
+          await cancelScheduledNotificationAsync(request.identifier);
+      }
       for (const { id, at, title, body } of planned) {
         await scheduleNotificationAsync({
           identifier: id,

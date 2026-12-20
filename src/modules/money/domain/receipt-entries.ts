@@ -3,6 +3,7 @@
 // Tested in receipt-entries.test.ts.
 
 import type { HiveEvent } from '@/lib/events';
+import { isFuelName } from '@/utils/fuel';
 
 import type { Space } from '../data/schema';
 
@@ -34,6 +35,24 @@ export function receiptIdOf(sourceRef: string | null): string | null {
   return match?.[1] ?? null;
 }
 
+/**
+ * The Belgrade calendar day of a receipt time. Printed times are already Belgrade local
+ * (`YYYY-MM-DDTHH:mm:ss`); a time with a zone (`…Z`, `+01:00`) is converted first.
+ */
+export function belgradeDate(issuedAt: string): string {
+  if (!/(Z|[+-]\d{2}:?\d{2})$/.test(issuedAt)) return issuedAt.slice(0, 10);
+  const time = new Date(issuedAt);
+  if (Number.isNaN(time.getTime())) return issuedAt.slice(0, 10);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Belgrade',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(time);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 /** What the entries of a receipt event should be: all of its lines, or none after a delete. */
 export function planEvent(event: HiveEvent): ReceiptPlan {
   if (event.type === 'receipt.deleted') return { receiptId: event.payload.receiptId, entries: [] };
@@ -42,10 +61,12 @@ export function planEvent(event: HiveEvent): ReceiptPlan {
   const refund = p.refund ?? p.total < 0;
   return {
     receiptId: p.receiptId,
-    entries: p.items.map((item, line) => ({
-      sourceRef: sourceRefOf(p.receiptId, line),
+    // The line number the receipt gave the item (older events: its index), so deleting a line
+    // never moves another line's entry.
+    entries: p.items.map((item, index) => ({
+      sourceRef: sourceRefOf(p.receiptId, item.line ?? index),
       amountMinor: refund ? -Math.abs(item.total) : item.total,
-      date: p.issuedAt.slice(0, 10),
+      date: belgradeDate(p.issuedAt),
       note: p.shop,
       pib: p.pib,
       shop: p.shop,
@@ -70,9 +91,6 @@ export function reconcile(
 
 const FUEL = /\b(NIS|NAFTNA|LUKOIL|OMV|MOL|CORAL|GAZPROM|EKO)\b/i;
 const GROCERY = /\b(LIDL|MAXI|DELHAIZE|IDEA|MERCATOR|RODA|UNIVEREXPORT|TEMPO|METRO|AMAN)\b/i;
-// Fuel as a line is called (Money keeps its own rules; Wallet has its own).
-const FUEL_ITEM =
-  /\b(DIZEL|DIESEL|BENZIN|BMB|TNG|LPG|AUTO ?GAS|CNG|GORIVO|EVRO ?(DIZEL|PREMI\w+|\d{2,3})|EURO ?(DIESEL|\d{2,3})|PREMIJUM|G-DRIVE|V-POWER|MAXXMOTION|ULTIMATE)\b/i;
 // Companies known by the shop's PIB (the first thing a receipt is matched on).
 const KNOWN_PIBS: Readonly<Record<string, 'fuel' | 'grocery'>> = { '104052135': 'fuel' };
 
@@ -98,5 +116,5 @@ export function categoryNameForEntry(
   if (known === 'grocery') return food;
   const byShop = categoryNameFor(`${e.company ?? ''} ${e.shop}`, space);
   if (byShop !== 'Other') return byShop;
-  return FUEL_ITEM.test(e.name) ? fuel : 'Other';
+  return isFuelName(e.name) ? fuel : 'Other';
 }

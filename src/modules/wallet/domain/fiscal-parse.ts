@@ -60,7 +60,10 @@ export const emptyReceipt: ReceiptData = {
   ownerManual: false,
 };
 
-const LINK = /(?:https?:\/\/)?suf\.purs\.gov\.rs\/v\/?\?\S+/i;
+// The link starts the text or follows a space, quote or bracket. Anything else in front means the
+// host is only part of another address: "xsuf.purs.gov.rs" is another host, and in
+// "https://evil.example/r?suf.purs.gov.rs/v/?vl=…" it is the query of evil.example.
+const LINK = /(?<![^\s"'<(\[])(?:https?:\/\/)?suf\.purs\.gov\.rs\/v\/?\?\S+/i;
 
 /** The verification link in a scanned QR code or pasted text, as https; null when it isn't a Serbian fiscal receipt. */
 export function verificationUrl(text: string): string | null {
@@ -69,21 +72,26 @@ export function verificationUrl(text: string): string | null {
   const afterScheme = match[0].includes('://')
     ? match[0].slice(match[0].indexOf('://') + 3)
     : match[0];
-  const rest = afterScheme.replace(/["'>).,]+$/, '');
+  const rest = afterScheme.replace(/["'>)\].,]+$/, '');
   return `https://${FISCAL_HOST}${rest.slice(FISCAL_HOST.length)}`;
 }
 
 /** The receipt's id inside the link (the `vl` value), used to spot the same receipt scanned twice. */
 export function receiptKey(url: string): string {
-  const afterVl = url.includes('vl=') ? url.slice(url.indexOf('vl=') + 3) : url;
-  const [id = ''] = afterVl.split('&');
+  // The `vl` parameter itself, not any "…vl=" inside another one.
+  const vl = /[?&]vl=([^&#]*)/.exec(url);
+  const id = vl ? (vl[1] ?? '') : url;
   return id.replace(/%2B/gi, '+').replace(/%2F/gi, '/').replace(/%3D/gi, '=');
 }
 
-/** "8.200,00" → 8200; "40,000" → 40; "1" → 1. Comma is the decimal mark when there is one. */
+/**
+ * "8.200,00" → 8200; "40,000" → 40; "8.200" → 8200; "1" → 1. Comma is the decimal mark when there
+ * is one; without a comma, dots between groups of three digits separate thousands.
+ */
 export function number(s: string): number | null {
-  const t = s.trim().replace(/ /g, '');
-  const normalized = t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t;
+  const t = s.trim().replace(/[\s\u00A0\u202F]/g, '');
+  const thousands = /^[-+]?\d{1,3}(\.\d{3})+$/.test(t);
+  const normalized = t.includes(',') || thousands ? t.replace(/\./g, '').replace(',', '.') : t;
   if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(normalized)) return null;
   return Number(normalized);
 }
@@ -180,7 +188,17 @@ export function printedTime(s: string): string | null {
     s.trim().replace(/\s+/g, ' '),
   );
   if (!m) return null;
-  return `${m[3]}-${pad(Number(m[2]))}-${pad(Number(m[1]))}T${pad(Number(m[4]))}:${m[5]}:${m[6]}`;
+  const [day, month, year, hour, minute, second] = m.slice(1).map(Number) as number[];
+  const valid =
+    month! >= 1 &&
+    month! <= 12 &&
+    day! >= 1 &&
+    day! <= new Date(Date.UTC(year!, month!, 0)).getUTCDate() &&
+    hour! <= 23 &&
+    minute! <= 59 &&
+    second! <= 59;
+  if (!valid) return null;
+  return `${m[3]}-${pad(month!)}-${pad(day!)}T${pad(hour!)}:${m[5]}:${m[6]}`;
 }
 
 // ---------------------------------------------------------------- buyer
@@ -245,7 +263,9 @@ export function journalItems(lines: readonly string[]): ReceiptItemData[] {
   let name = '';
   for (const l of lines.slice(start + 1)) {
     const t = l.trim();
-    if (t.startsWith('---') || t.startsWith('===')) break;
+    if (t.startsWith('---') || t.startsWith('===') || t.startsWith('***')) break;
+    // Some shops print the totals or the tax table without a dashed line before them.
+    if (/^(Укупно|Ukupno|Укупан износ|Ukupan iznos)\s*:/i.test(t) || /^(ПДВ|PDV)\b/i.test(t)) break;
     if (t === '') continue;
     const m = ITEM_NUMBERS.exec(l);
     if (m && name !== '') {
@@ -336,10 +356,14 @@ export function parseJournal(base: ReceiptData, journal: string): ReceiptData {
 
 // ---------------------------------------------------------------- the HTML page
 
+/** A character reference as text: astral characters (emoji) whole, invalid numbers as U+FFFD. */
+const codePoint = (n: number): string =>
+  Number.isInteger(n) && n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '\uFFFD';
+
 function unescapeHtml(s: string): string {
   return s
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
-    .replace(/&#(\d+);/g, (_, d: string) => String.fromCharCode(parseInt(d, 10)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h: string) => codePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d: string) => codePoint(parseInt(d, 10)))
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&lt;/g, '<')

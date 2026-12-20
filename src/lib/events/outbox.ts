@@ -41,6 +41,7 @@ export function consumeEvents<TTx>(
   consumer: string,
   handler: (event: HiveEvent, tx: TTx) => void,
   now = Date.now(),
+  expected: readonly string[] = [],
 ): number {
   let handled = 0;
   for (;;) {
@@ -60,7 +61,7 @@ export function consumeEvents<TTx>(
     });
     if (count < BATCH) break;
   }
-  prune(store, now);
+  prune(store, now, expected);
   return handled;
 }
 
@@ -70,24 +71,36 @@ export function consumeEvents<TTx>(
  * import before it commits to one.
  */
 export function pendingEvents<TTx>(store: EventStore<TTx>, consumer: string): HiveEvent[] {
-  const events: HiveEvent[] = [];
-  let after = store.cursor(consumer) ?? 0;
-  for (;;) {
-    const batch = store.readAfter(after, BATCH);
-    for (const stored of batch) {
-      const event = parseEvent(stored);
-      if (event) events.push(event);
+  // One transaction, so a prune or a publish between batches cannot skip or split events.
+  return store.transaction((tx) => {
+    const events: HiveEvent[] = [];
+    let after = tx.cursor(consumer) ?? 0;
+    for (;;) {
+      const batch = tx.readAfter(after, BATCH);
+      for (const stored of batch) {
+        const event = parseEvent(stored);
+        if (event) events.push(event);
+      }
+      after = batch.at(-1)?.id ?? after;
+      if (batch.length < BATCH) return events;
     }
-    after = batch.at(-1)?.id ?? after;
-    if (batch.length < BATCH) return events;
-  }
+  });
 }
 
-/** Deletes events everyone has read, and events older than 90 days. */
-export function prune<TTx>(store: EventStore<TTx>, now = Date.now()) {
+/**
+ * Deletes events every registered consumer has read, and events older than 90 days. While a
+ * consumer in `expected` has not registered yet (e.g. it waits for the user to opt in), only the
+ * age limit deletes, so that consumer still gets everything kept when it registers.
+ */
+export function prune<TTx>(
+  store: EventStore<TTx>,
+  now = Date.now(),
+  expected: readonly string[] = [],
+) {
   store.transaction((tx) => {
+    const everyoneRegistered = expected.every((consumer) => tx.cursor(consumer) !== null);
     const min = tx.minCursor();
-    if (min !== null) tx.deleteUpTo(min);
+    if (min !== null && everyoneRegistered) tx.deleteUpTo(min);
     tx.deleteOlderThan(now - EVENT_MAX_AGE_MS);
   });
 }

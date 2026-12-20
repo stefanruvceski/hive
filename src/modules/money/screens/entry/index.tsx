@@ -1,10 +1,11 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Pressable, StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import {
   baseCurrency,
@@ -13,8 +14,9 @@ import {
   minorToText,
   parseAmount,
   parseRate,
-  toRsdMinor,
+  tryRsdMinor,
 } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
 import { ReceiptEntry } from './receipt-entry';
 import {
@@ -138,6 +140,17 @@ function EntryForm({
     entry?.businessId ?? (startOwner === 'private' ? (live[0]?.id ?? null) : startOwner),
   );
   const space = spaceOfOwner(owner);
+  const leave = useConfirmDiscard({
+    kind,
+    amount,
+    currency,
+    rateText,
+    date,
+    note,
+    categoryId,
+    owner,
+    from,
+  });
 
   const choices = categories.filter(
     (category) =>
@@ -158,9 +171,10 @@ function EntryForm({
   const shownRate = rateText ?? (suggestion === null ? '' : String(suggestion));
   const minor = parseAmount(amount);
   const rate = foreign ? parseRate(shownRate) : 1;
-  const rsd = minor !== null && rate !== null ? toRsdMinor(minor, rate) : null;
+  const rsd = minor !== null && rate !== null ? tryRsdMinor(minor, rate) : null;
   const isPayout = kind === 'payout';
 
+  const guard = useSubmitGuard();
   const submit = () => {
     if (minor === null) return setError('Enter an amount greater than zero.');
     if (rate === null) return setError('Enter the exchange rate for this currency.');
@@ -175,21 +189,29 @@ function EntryForm({
       return setError('Choose a category.');
     }
     setError(null);
-    save.mutate(
-      {
-        id: entry?.id,
-        space: isPayout ? 'business' : space,
-        businessId: isPayout ? from : owner === 'private' ? null : owner,
-        kind,
-        amountMinor: minor,
-        currency,
-        rate,
-        date,
-        note,
-        categoryId: isPayout ? null : chosenCategory,
-        items: isPayout ? [] : keptItems,
-      },
-      { onSuccess: () => router.back(), onError: () => setError('Could not save. Try again.') },
+    guard((release) =>
+      save.mutate(
+        {
+          id: entry?.id,
+          space: isPayout ? 'business' : space,
+          businessId: isPayout ? from : owner === 'private' ? null : owner,
+          kind,
+          amountMinor: minor,
+          currency,
+          rate,
+          date,
+          note,
+          categoryId: isPayout ? null : chosenCategory,
+          items: isPayout ? [] : keptItems,
+        },
+        {
+          onSuccess: () => leave(() => goBack()),
+          onError: () => {
+            release();
+            setError('Could not save. Try again.');
+          },
+        },
+      ),
     );
   };
 
@@ -200,7 +222,11 @@ function EntryForm({
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => remove.mutate(entry.id, { onSuccess: () => router.back() }),
+        onPress: () =>
+          remove.mutate(entry.id, {
+            onSuccess: () => leave(() => goBack()),
+            onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
+          }),
       },
     ]);
   };

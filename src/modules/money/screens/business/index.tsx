@@ -1,8 +1,9 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
+import { goBack } from '@/utils/navigation';
 
 import { type BusinessRow, useBusinesses, useSaveBusiness } from '../../data/business-queries';
 import { normalizeName } from '../../domain/categories';
@@ -25,11 +26,22 @@ export function MoneyBusiness({ id }: { id?: string }) {
       </MoneyScreen>
     );
   }
-  return <BusinessForm rows={businesses.data} id={id} title={title} />;
+  if (id && !businesses.data.some((row) => row.id === id)) {
+    return (
+      <MoneyScreen id="money-business" title={title}>
+        <ThemedText role="alert" testID="money-business-missing">
+          This business no longer exists.
+        </ThemedText>
+      </MoneyScreen>
+    );
+  }
+  // Keyed by id: opening another business on the same screen starts a fresh form.
+  return <BusinessForm key={id ?? 'new'} rows={businesses.data} id={id} title={title} />;
 }
 
 function BusinessForm({ rows, id, title }: { rows: BusinessRow[]; id?: string; title: string }) {
   const save = useSaveBusiness();
+  const guard = useSubmitGuard();
   const editing = rows.find((row) => row.id === id) ?? null;
   const [name, setName] = useState(editing?.name ?? '');
   const [pib, setPib] = useState(editing?.pib ?? '');
@@ -44,9 +56,17 @@ function BusinessForm({ rows, id, title }: { rows: BusinessRow[]; id?: string; t
     const same = rows.find((row) => row.pib === cleanPib && row.id !== editing?.id);
     if (same) return setError(`This PIB is already ${same.name}.`);
     setError(null);
-    save.mutate(
-      { id: editing?.id, name: cleanName, pib: cleanPib },
-      { onSuccess: () => router.back() },
+    guard((release) =>
+      save.mutate(
+        { id: editing?.id, name: cleanName, pib: cleanPib },
+        {
+          onSuccess: () => goBack(),
+          onError: () => {
+            release();
+            setError('Could not save. Try again.');
+          },
+        },
+      ),
     );
   };
 

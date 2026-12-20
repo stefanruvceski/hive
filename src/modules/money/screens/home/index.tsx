@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
@@ -12,12 +12,13 @@ import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
 import { formatExact, formatWhole } from '@/utils/amount';
+import { goBack } from '@/utils/navigation';
 
-import { type Category, type Entry, useCategories, useEntries } from '../../data/queries';
+import { type Entry, useCategories, useEntries } from '../../data/queries';
 import { useGenerateRecurring } from '../../data/recurring-queries';
 import { monthLabel, monthOf, shiftMonth } from '../../domain/dates';
 import { groupByDay, totalsOf } from '../../domain/entries';
-import { categoryLabel, inView, type Business } from '../../domain/owners';
+import { categoryLabel, inView } from '../../domain/owners';
 import { receiptIdOf } from '../../domain/receipt-entries';
 import { Gate } from '../components/gate';
 import { ReceiptImport } from '../components/receipt-import';
@@ -49,7 +50,7 @@ export function MoneyHome() {
           <GlassButton
             icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
             label="Back"
-            onPress={() => router.back()}
+            onPress={() => goBack()}
             testID="money-back"
           />
           <View style={styles.actions}>
@@ -93,36 +94,47 @@ function MoneyContent({ today }: { today: string }) {
   const scope = useMoneyView();
   const [month, setMonth] = useState(monthOf(today));
 
-  return (
-    <ScrollView
-      contentContainerStyle={[
-        styles.width,
-        styles.content,
-        { paddingBottom: insets.bottom + Spacing.five },
-      ]}
-      testID="money-content">
-      <ThemedText type="title" role="heading" testID="money-title">
-        Money
-      </ThemedText>
-      <ReceiptImport />
-      <ViewChips view={scope.view} businesses={scope.live} onChange={scope.setView} />
-      <MonthSwitcher
-        month={month}
-        onPrevious={() => setMonth(shiftMonth(month, -1))}
-        onNext={month < monthOf(today) ? () => setMonth(shiftMonth(month, 1)) : undefined}
-      />
-      <Gate queries={[entries, categories, ...scope.queries]} id="money">
-        <Month
-          entries={(entries.data ?? []).filter(
-            (entry) => inView(entry, scope.view) && monthOf(entry.date) === month,
-          )}
-          categories={categories.data ?? []}
-          businesses={scope.businesses}
-          showOwner={scope.view === 'all' && scope.live.length > 0}
-        />
-      </Gate>
-    </ScrollView>
+  const monthEntries = (entries.data ?? []).filter(
+    (entry) => inView(entry, scope.view) && monthOf(entry.date) === month,
   );
+  const ready = [entries, categories, ...scope.queries].every((query) => query.data !== undefined);
+  const showOwner = scope.view === 'all' && scope.live.length > 0;
+  const names = new Map((categories.data ?? []).map((c) => [c.id, categoryLabel(c, showOwner)]));
+  const owners = new Map(scope.businesses.map((b) => [b.id, b.name]));
+  // Day by day, only the days on screen are rendered: a busy month is hundreds of rows.
+  return (
+    <FlatList
+      data={ready ? groupByDay(monthEntries) : []}
+      keyExtractor={(day) => day.date}
+      renderItem={({ item }) => (
+        <Day day={item} names={names} owners={owners} showOwner={showOwner} />
+      )}
+      ListHeaderComponent={
+        <View style={styles.listHeader}>
+          <ThemedText type="title" role="heading" testID="money-title">
+            Money
+          </ThemedText>
+          <ReceiptImport />
+          <ViewChips view={scope.view} businesses={scope.live} onChange={scope.setView} />
+          <MonthSwitcher
+            month={month}
+            onPrevious={() => setMonth(shiftMonth(month, -1))}
+            onNext={month < monthOf(today) ? () => setMonth(shiftMonth(month, 1)) : undefined}
+          />
+          <Gate queries={[entries, categories, ...scope.queries]} id="money">
+            <MonthSummary entries={monthEntries} />
+          </Gate>
+        </View>
+      }
+      ItemSeparatorComponent={DayGap}
+      contentContainerStyle={[styles.width, { paddingBottom: insets.bottom + Spacing.five }]}
+      testID="money-content"
+    />
+  );
+}
+
+function DayGap() {
+  return <View style={styles.dayGap} />;
 }
 
 function MonthSwitcher({
@@ -172,19 +184,8 @@ function Arrow({
   );
 }
 
-function Month({
-  entries,
-  categories,
-  businesses,
-  showOwner,
-}: {
-  entries: Entry[];
-  categories: Category[];
-  businesses: Business[];
-  showOwner: boolean;
-}) {
-  const names = new Map(categories.map((c) => [c.id, categoryLabel(c, showOwner)]));
-  const owners = new Map(businesses.map((b) => [b.id, b.name]));
+/** The month's totals, or the empty state when nothing was added in it. */
+function MonthSummary({ entries }: { entries: Entry[] }) {
   if (entries.length === 0) {
     return (
       <EmptyState
@@ -199,48 +200,59 @@ function Month({
   }
   const totals = totalsOf(entries);
   return (
-    <>
-      <GlassSurface
-        kind="glass"
-        radius={Layout.radius.row}
-        style={styles.totals}
-        testID="money-totals">
-        <View style={styles.totalsRow}>
-          <Total label="Income" value={totals.income} testID="money-total-income" />
-          <Total label="Spent" value={totals.expense} testID="money-total-expense" />
-          <Total label="Balance" value={totals.balance} testID="money-total-balance" />
-        </View>
-        <ThemedText
-          type="footnote"
-          themeColor="textTertiary"
-          style={styles.note}
-          testID="money-totals-note">
-          Totals in RSD
-        </ThemedText>
+    <GlassSurface
+      kind="glass"
+      radius={Layout.radius.row}
+      style={styles.totals}
+      testID="money-totals">
+      <View style={styles.totalsRow}>
+        <Total label="Income" value={totals.income} testID="money-total-income" />
+        <Total label="Spent" value={totals.expense} testID="money-total-expense" />
+        <Total label="Balance" value={totals.balance} testID="money-total-balance" />
+      </View>
+      <ThemedText
+        type="footnote"
+        themeColor="textTertiary"
+        style={styles.note}
+        testID="money-totals-note">
+        Totals in RSD
+      </ThemedText>
+    </GlassSurface>
+  );
+}
+
+function Day({
+  day,
+  names,
+  owners,
+  showOwner,
+}: {
+  day: { date: string; entries: Entry[] };
+  names: Map<string, string>;
+  owners: Map<string, string>;
+  showOwner: boolean;
+}) {
+  return (
+    <View style={styles.day} testID={`money-day-${day.date}`}>
+      <ThemedText type="listHeader">{day.date}</ThemedText>
+      <GlassSurface kind="glass" blur={false} radius={Layout.radius.row} style={styles.rows}>
+        {day.entries.map((entry) => (
+          <EntryRow
+            key={entry.id}
+            entry={entry}
+            names={names}
+            owner={
+              showOwner
+                ? entry.space === 'private'
+                  ? 'Private'
+                  : (owners.get(entry.businessId ?? '') ?? 'Business')
+                : null
+            }
+            source={owners.get(entry.businessId ?? '') ?? 'Business'}
+          />
+        ))}
       </GlassSurface>
-      {groupByDay(entries).map((day) => (
-        <View key={day.date} style={styles.day} testID={`money-day-${day.date}`}>
-          <ThemedText type="listHeader">{day.date}</ThemedText>
-          <GlassSurface kind="glass" radius={Layout.radius.row} style={styles.rows}>
-            {day.entries.map((entry) => (
-              <EntryRow
-                key={entry.id}
-                entry={entry}
-                names={names}
-                owner={
-                  showOwner
-                    ? entry.space === 'private'
-                      ? 'Private'
-                      : (owners.get(entry.businessId ?? '') ?? 'Business')
-                    : null
-                }
-                source={owners.get(entry.businessId ?? '') ?? 'Business'}
-              />
-            ))}
-          </GlassSurface>
-        </View>
-      ))}
-    </>
+    </View>
   );
 }
 
@@ -322,7 +334,8 @@ const styles = StyleSheet.create({
   },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   actions: { flexDirection: 'row', gap: Spacing.two },
-  content: { gap: Layout.sectionGap },
+  listHeader: { gap: Layout.sectionGap, marginBottom: Layout.sectionGap },
+  dayGap: { height: Layout.sectionGap },
   switcher: {
     flexDirection: 'row',
     alignItems: 'center',

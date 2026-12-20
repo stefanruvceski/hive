@@ -22,6 +22,7 @@ import {
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
+  cancelAnimation,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
@@ -193,6 +194,13 @@ export function useListDragController({
   };
 
   useEffect(() => stop, []);
+  // Leaving the screen mid-drag also stops the lift and settle animations.
+  useEffect(
+    () => () => {
+      for (const value of [x, y, scale, opacity]) cancelAnimation(value);
+    },
+    [x, y, scale, opacity],
+  );
 
   const begin: ListDrag['begin'] = (key, source, ghost, at) => {
     finger.current = at;

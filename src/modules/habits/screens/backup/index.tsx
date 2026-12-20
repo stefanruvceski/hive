@@ -1,5 +1,4 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -9,6 +8,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
+import { goBack } from '@/utils/navigation';
 
 import { exportBackupFile, pickBackupText } from '../../data/backup-files';
 import { useImportBackup } from '../../data/backup-queries';
@@ -21,24 +21,38 @@ export function HabitsBackup() {
   const insets = useSafeAreaInsets();
   const importBackup = useImportBackup();
   const [status, setStatus] = useState<Status>(null);
+  // A second tap while the share sheet, the file picker or an import is still open does nothing.
+  const inFlight = useRef(false);
 
   const exportData = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setStatus(null);
     try {
       await exportBackupFile();
     } catch {
       setStatus({ kind: 'error', text: "Couldn't export. Please try again." });
+    } finally {
+      inFlight.current = false;
     }
   };
 
-  const replaceWith = (backup: Parameters<typeof importBackup.mutate>[0]) =>
+  const replaceWith = (backup: Parameters<typeof importBackup.mutate>[0]) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     importBackup.mutate(backup, {
       onSuccess: () =>
         setStatus({ kind: 'done', text: 'Imported. Your Habits data was replaced.' }),
       onError: () => setStatus({ kind: 'error', text: "Couldn't import. Nothing was changed." }),
+      onSettled: () => {
+        inFlight.current = false;
+      },
     });
+  };
 
   const importData = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setStatus(null);
     try {
       const text = await pickBackupText();
@@ -55,6 +69,8 @@ export function HabitsBackup() {
       );
     } catch {
       setStatus({ kind: 'error', text: "Couldn't read that file." });
+    } finally {
+      inFlight.current = false;
     }
   };
 
@@ -64,7 +80,7 @@ export function HabitsBackup() {
         <View style={styles.width}>
           <ScreenHeader
             title="Backup"
-            onBack={() => router.back()}
+            onBack={() => goBack()}
             backTestID="habits-backup-back"
             titleTestID="habits-backup-title"
           />

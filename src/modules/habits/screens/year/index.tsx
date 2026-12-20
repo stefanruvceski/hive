@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +12,7 @@ import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useThemeName } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
+import { goBack } from '@/utils/navigation';
 
 import { HabitFilter } from './habit-filter';
 import { YearHeatmap } from './heatmap';
@@ -36,7 +36,7 @@ export function HabitsYear() {
         <View style={styles.width}>
           <ScreenHeader
             title="Year"
-            onBack={() => router.back()}
+            onBack={() => goBack()}
             backTestID="habits-year-back"
             titleTestID="habits-year-title"
           />

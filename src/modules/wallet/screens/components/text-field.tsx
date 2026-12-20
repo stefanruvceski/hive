@@ -25,6 +25,7 @@ export function TextField({ label, value, onChangeText, placeholder, testID }: P
         value={value}
         onChangeText={onChangeText}
         autoCorrect={false}
+        maxLength={200}
         testID={testID}
         style={[styles.input, { color: theme.text }]}
       />

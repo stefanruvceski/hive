@@ -34,6 +34,7 @@ graph LR
 - [security.yml](../../.github/workflows/security.yml) — `pnpm audit --prod --audit-level=high`, OSV-Scanner on `pnpm-lock.yaml`, gitleaks. Also weekly on a schedule.
 - [fingerprint.yml](../../.github/workflows/fingerprint.yml) — labels the PR `fingerprint:changed` (merge ⇒ store build) or `fingerprint:compatible` (merge ⇒ OTA). This label is the authoritative "requires store release" signal; don't guess.
 - [preview.yml](../../.github/workflows/preview.yml) — EAS Update preview (`APP_VARIANT=development`) + QR comment. Reviewers open it in a **development build**; no native build is made, so a PR adding native code won't work in its preview — say so in the PR.
+- [preview-ota.yml](../../.github/workflows/preview-ota.yml) — on every push to `main`, `APP_VARIANT=preview eas update --channel preview --auto`. Installed preview builds with the same native fingerprint pick it up; after a native change none match until a new preview build is installed.
 - [copilot-setup-steps.yml](../../.github/workflows/copilot-setup-steps.yml) — environment for the Copilot cloud agent.
 
 **Branch protection** — [.github/rulesets/main.json](../../.github/rulesets/main.json) (applied manually via `gh api`, see its [README](../../.github/rulesets/README.md)): PR-only, squash merges, linear history, code-owner review, last-push approval by a human; required checks = the CI job and the three security jobs. Keep check names in sync with job `name:` fields when renaming. [CODEOWNERS](../../.github/CODEOWNERS) covers the guardrail paths.

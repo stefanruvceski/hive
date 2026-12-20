@@ -60,6 +60,11 @@ export function TodaySection({ modules, onOpen }: Props) {
           const next = pageAt(event.nativeEvent.contentOffset.x, layout);
           if (next !== current) setPage(next);
         }}
+        // When the pages change (rotation, text size, a widget added or removed) the strip goes
+        // back to the page the dots show, instead of resting between two.
+        onContentSizeChange={() =>
+          strip.current?.scrollTo({ x: layout.snapOffsets[current] ?? 0, animated: false })
+        }
         contentContainerStyle={[
           styles.strip,
           {

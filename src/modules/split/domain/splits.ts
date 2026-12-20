@@ -1,6 +1,8 @@
 // Pure Split logic: who owes what on one expense. Amounts are integer minor units and the parts
 // always add up to the whole exactly. Tested in splits.test.ts.
 
+import { allocate as allocateAmount } from '@/utils/amount';
+
 import type { SplitMethod } from '../data/schema';
 
 export type ExpenseItem = { name: string; amount: number; people: readonly string[] };
@@ -25,24 +27,14 @@ export type Shares = Record<string, number>;
  * the rounding leftovers go to the biggest fractions (ties: listed order). Zero/negative weights get nothing.
  */
 export function allocate(total: number, weights: readonly (readonly [string, number])[]): Shares {
+  // One largest-remainder implementation for the whole app (utils/amount); Split keys it by person.
   const positive = weights.filter(([, w]) => w > 0);
-  const sum = positive.reduce((s, [, w]) => s + w, 0);
-  if (positive.length === 0 || sum <= 0) return {};
-  const sign = total < 0 ? -1 : 1;
-  const abs = Math.abs(total);
-  const raw = positive.map(([id, w]) => ({ id, value: (abs * w) / sum }));
-  const out: Shares = {};
-  for (const { id, value } of raw) out[id] = Math.floor(value);
-  let left = abs - raw.reduce((s, { id }) => s + (out[id] ?? 0), 0);
-  const order = raw
-    .map((r, index) => ({ ...r, index, frac: r.value - Math.floor(r.value) }))
-    .sort((a, b) => b.frac - a.frac || a.index - b.index);
-  for (let i = 0; left > 0 && order.length > 0; i++, left--) {
-    const id = order[i % order.length]?.id;
-    if (id !== undefined) out[id] = (out[id] ?? 0) + 1;
-  }
-  if (sign < 0) for (const id of Object.keys(out)) out[id] = -(out[id] ?? 0);
-  return out;
+  if (positive.length === 0) return {};
+  const parts = allocateAmount(
+    total,
+    positive.map(([, w]) => w),
+  );
+  return Object.fromEntries(positive.map(([id], i) => [id, parts[i] ?? 0]));
 }
 
 const sumOf = (values: Iterable<number>): number => {
@@ -110,12 +102,26 @@ export const groupAmount = (e: Pick<ExpenseLike, 'amount' | 'rate'>): number =>
   e.rate === 1 ? e.amount : Math.round(e.amount * e.rate);
 
 /**
- * `parts` (in the expense's currency) in the group's currency. The converted total is re-shared by
- * the same proportions, so the parts still add up to it exactly.
+ * `parts` (in the expense's currency) in the group's currency. Each part is converted at the rate
+ * and the rounding is settled by largest remainder, so the parts add up to the converted total
+ * exactly; negative parts (a discount, an "Adjust −") stay negative.
  */
 export function converted(e: Pick<ExpenseLike, 'amount' | 'rate'>, parts: Shares): Shares {
   if (e.rate === 1) return parts;
-  return allocate(groupAmount(e), Object.entries(parts));
+  const entries = Object.entries(parts);
+  const exact = entries.map(([id, v]) => ({ id, value: v * e.rate }));
+  const target = Math.round(sumOf(entries.map(([, v]) => v)) * e.rate);
+  const out: Shares = {};
+  for (const { id, value } of exact) out[id] = Math.floor(value);
+  let left = target - sumOf(Object.values(out));
+  const order = exact
+    .map((x, index) => ({ ...x, index, frac: x.value - Math.floor(x.value) }))
+    .sort((a, b) => b.frac - a.frac || a.index - b.index);
+  for (let i = 0; left > 0 && order.length > 0; i++, left--) {
+    const id = order[i % order.length]?.id;
+    if (id !== undefined) out[id] = (out[id] ?? 0) + 1;
+  }
+  return out;
 }
 
 const formatPlain = (minor: number): string => {
@@ -148,12 +154,14 @@ export function problem(
         : `The amounts add up to ${formatPlain(sum)}, not ${formatPlain(e.amount)}.`;
     }
     case 'percent': {
+      if (Object.values(e.values).some((v) => v < 0)) return 'A percentage cannot be negative.';
       const sum = total(e.values);
       return Math.abs(sum - 100) <= 0.01
         ? null
         : `The percentages add up to ${Number(sum.toFixed(2))}, not 100.`;
     }
     case 'shares':
+      if (Object.values(e.values).some((v) => v < 0)) return 'A share cannot be negative.';
       return Object.values(e.values).some((v) => v > 0) ? null : 'Give someone a share.';
     case 'adjust':
       if (Object.keys(e.values).length === 0) return 'Pick who shares it.';

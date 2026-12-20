@@ -21,6 +21,17 @@ const config: Record<Variant, { name: string; bundleId: string; scheme: string }
 
 const { name, bundleId, scheme } = config[variant];
 
+/**
+ * Permissions libraries add to the manifest that Hive never uses (overlay, system settings, legacy
+ * storage: files go through the system picker). The dev client keeps them for its tools.
+ */
+const blockedPermissions = [
+  'android.permission.SYSTEM_ALERT_WINDOW',
+  'android.permission.WRITE_SETTINGS',
+  'android.permission.READ_EXTERNAL_STORAGE',
+  'android.permission.WRITE_EXTERNAL_STORAGE',
+];
+
 // Filled in by `eas init` (or copy from https://expo.dev/accounts/<owner>/projects/hive).
 // Not secret — it only identifies the EAS project for builds and updates.
 const EAS_PROJECT_ID = '95d9b519-c2b3-42f1-9ac0-2041d75c0e12';
@@ -39,7 +50,15 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
   // Fingerprint-based runtime version: EAS Update only targets builds with identical native code.
   // https://docs.expo.dev/eas-update/runtime-versions/#fingerprint-runtime-version-policy
   runtimeVersion: { policy: 'fingerprint' },
-  updates: EAS_PROJECT_ID ? { url: `https://u.expo.dev/${EAS_PROJECT_ID}` } : undefined,
+  updates: EAS_PROJECT_ID
+    ? {
+        url: `https://u.expo.dev/${EAS_PROJECT_ID}`,
+        // Check on every launch but never wait for the network: the cached bundle starts at once
+        // and a downloaded update applies on the next launch.
+        checkAutomatically: 'ON_LOAD',
+        fallbackToCacheTimeout: 0,
+      }
+    : undefined,
   ios: {
     bundleIdentifier: bundleId,
     // TODO: restore './assets/expo.icon' (Icon Composer file) once it is copied from the original
@@ -57,11 +76,11 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
       backgroundImage: './assets/images/android-icon-background.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
-    predictiveBackGestureEnabled: false,
-  },
-  web: {
-    output: 'server',
-    favicon: './assets/images/favicon.png',
+    predictiveBackGestureEnabled: true,
+    // Hive's data stays on the phone unless the user exports it: no silent Android cloud backup
+    // of hive.db (the in-app backup is the way to move data).
+    allowBackup: false,
+    blockedPermissions: variant === 'development' ? undefined : blockedPermissions,
   },
   plugins: [
     'expo-router',
@@ -81,9 +100,25 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#208AEF',
+        // The app's own background (Colors.light/dark.background), so launch blends into Home.
+        backgroundColor: '#EEF2F5',
         image: './assets/images/splash-icon.png',
         imageWidth: 76,
+        dark: { backgroundColor: '#0A0F1C' },
+      },
+    ],
+    // Release builds: R8 shrinks and minifies the Java/Kotlin code and drops unused resources.
+    [
+      'expo-build-properties',
+      {
+        android: {
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+          // Worklets are looked up by name from native code; R8 must not rename or drop them.
+          extraProguardRules: '-keep class com.swmansion.worklets.** { *; }',
+          // https only outside development (the dev client loads Metro over http on the LAN).
+          usesCleartextTraffic: variant === 'development',
+        },
       },
     ],
   ],

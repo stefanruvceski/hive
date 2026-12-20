@@ -16,7 +16,7 @@ import {
 } from '../domain/fiscal-parse';
 import { newId } from '../domain/ids';
 import { receiptPayload, repriced, type StoredItem, toStoredItem } from '../domain/receipt-events';
-import { receiptsZip, receiptsZipName } from '../domain/receipt-export';
+import { receiptsZipAsync, receiptsZipName } from '../domain/receipt-export';
 import { sortReceipts } from '../domain/receipt-stats';
 import { outcome } from '../domain/receipt-sync';
 
@@ -39,6 +39,7 @@ const toStored = (i: ItemRow): StoredItem => ({
   total: i.total,
   unit: i.unit,
   vat: i.vat,
+  position: i.position,
 });
 
 function load(id: string): Receipt | null {
@@ -335,7 +336,10 @@ export function useExportReceipts() {
   return useMutation({
     mutationFn: async (today: string): Promise<{ count: number; folder: string } | null> => {
       const receipts = await queryClient.fetchQuery(receiptsQuery());
-      const saved = await saveZipToPickedFolder(receiptsZip(receipts), receiptsZipName(today));
+      const saved = await saveZipToPickedFolder(
+        await receiptsZipAsync(receipts),
+        receiptsZipName(today),
+      );
       return saved && { count: receipts.length, folder: saved.folder };
     },
   });

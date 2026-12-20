@@ -92,7 +92,7 @@ return <Animated.View entering={reduceMotion ? undefined : FadeIn}>…</Animated
 ### Android
 
 - **Back MUST always do the right thing** (hardware, gesture, predictive). Custom interception never swallows back and still lets the user leave; unsaved-changes guards show a dialog, not a dead end.
-- `app.config.ts` sets `android.predictiveBackGestureEnabled: false` (template default). Turning it on is a native change ⇒ store release ([08 §5](08-native-config.md#5-native-change-detection--build-not-ota)) and requires testing every custom back handler.
+- `app.config.ts` sets `android.predictiveBackGestureEnabled: true` ([ADR 0005](../decisions/0005-no-server-api-routes.md)). Changing it is a native change ⇒ store release ([08 §5](08-native-config.md#5-native-change-detection--build-not-ota)); a new custom back handler (`BackHandler`, `usePreventRemove`) must be tested with the predictive gesture.
 - Touch feedback: `Pressable` `android_ripple` (bounded) on Android surfaces. Material controls via `@expo/ui`; no iOS-style switches/segmented controls on Android.
 - Edge-to-edge is the default: pad with insets, never assume a status bar height; verify with 3-button and gesture nav.
 

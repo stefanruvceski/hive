@@ -92,7 +92,7 @@ router.push({ pathname: '/users/[id]', params: { user: JSON.stringify(user) } })
 ### Root layout (`src/app/_layout.tsx`)
 
 - The app bootstrap: `GestureHandlerRootView` → `QueryClientProvider` → `ThemeProvider`, plus splash-screen control and `<StatusBar style="auto" />`. Keep this order; global providers go here and nowhere else. Its error-boundary exports are owned by [14 §1](14-errors-resilience.md).
-- Before rendering it runs `useMigrations(getDb(), migrations)` and keeps the splash up until done; a migration error throws to the root ErrorBoundary ([07 §8](07-data-state.md)).
+- Before rendering it runs `useDatabaseReady()` (migrations, then foreign keys on) and keeps the splash up until done; a migration error throws to the root ErrorBoundary ([07 §8](07-data-state.md)).
 - It renders a plain `<Stack />`. Routes set their own options with `<Stack.Screen options />` (Home: `headerShown: false`; every other screen shows the native header with its title).
 
 ### No tabs

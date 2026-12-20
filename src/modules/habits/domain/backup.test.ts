@@ -83,3 +83,45 @@ describe('backupFileName', () => {
     expect(backupFileName(new Date(2026, 10, 3))).toBe('hive-habits-2026-11-03.json');
   });
 });
+
+describe('backup, values out of range', () => {
+  const damaged = { ok: false, reason: 'This backup is damaged and was not imported.' };
+  const notBackup = { ok: false, reason: 'This file is not a Hive backup.' };
+
+  it('refuses a version that is not a whole number from 1 up', () => {
+    for (const version of [0, -1, 0.5, Number.NaN]) {
+      expect(parseBackup(file({ version }))).toEqual(notBackup);
+    }
+  });
+
+  it('refuses a reminder time or a mood score that cannot be', () => {
+    const reminder = tables.reminders[0]!;
+    const mood = tables.mood[0]!;
+    for (const reminders of [
+      [{ ...reminder, hour: 24 }],
+      [{ ...reminder, hour: -1 }],
+      [{ ...reminder, minute: 60 }],
+      [{ ...reminder, minute: 1.5 }],
+    ])
+      expect(parseBackup(file({ reminders }))).toEqual(damaged);
+    for (const row of [
+      { ...mood, mood: 0 },
+      { ...mood, mood: 6 },
+      { ...mood, motivation: 0 },
+    ])
+      expect(parseBackup(file({ mood: [row] }))).toEqual(damaged);
+  });
+
+  it('refuses two rows with the same key, which would fail halfway through the import', () => {
+    const todo = tables.todos[0]!;
+    const completion = tables.completions[0]!;
+    expect(parseBackup(file({ habits: [habit, habit] }))).toEqual(damaged);
+    expect(parseBackup(file({ todos: [todo, { ...todo, title: 'Again' }] }))).toEqual(damaged);
+    expect(parseBackup(file({ completions: [completion, { ...completion, amount: 2 }] }))).toEqual(
+      damaged,
+    );
+    expect(parseBackup(file({ reminders: [tables.reminders[0], tables.reminders[0]] }))).toEqual(
+      damaged,
+    );
+  });
+});

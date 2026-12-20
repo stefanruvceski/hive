@@ -1,5 +1,7 @@
 import { type BarcodeType, CameraView, useCameraPermissions } from 'expo-camera';
-import { Linking, StyleSheet, View } from 'react-native';
+import { useIsFocused } from 'expo-router';
+import { useRef, useSyncExternalStore } from 'react';
+import { AppState, Linking, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
@@ -15,9 +17,34 @@ type Props = {
   onClose: () => void;
 };
 
-/** The camera for scanning a card. Without permission the user can still type the number. */
+/** The same code read again within this time is the same scan, not a new one. */
+const REPEAT_MS = 1500;
+
+const subscribeAppState = (onChange: () => void) => {
+  const subscription = AppState.addEventListener('change', onChange);
+  return () => subscription.remove();
+};
+// Paused only when the app is known to be away (`currentState` can be unknown at start).
+const appIsActive = () =>
+  AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
+
+/**
+ * The camera for scanning a card. Without permission the user can still type the number. The
+ * camera runs only while the screen is focused and the app is in front, and a code is reported
+ * once even though the scanner reads it on every frame.
+ */
 export function CardScanner({ barcodeTypes = scannerTypes, onScanned, onClose }: Props) {
   const [permission, requestPermission] = useCameraPermissions();
+  const focused = useIsFocused();
+  const active = useSyncExternalStore(subscribeAppState, appIsActive);
+  const last = useRef<{ data: string; at: number } | null>(null);
+
+  const report = (data: string, type: string) => {
+    const now = Date.now();
+    if (last.current && last.current.data === data && now - last.current.at < REPEAT_MS) return;
+    last.current = { data, at: now };
+    onScanned(data, fromScanner(type));
+  };
 
   if (!permission) return <View style={styles.box} testID="wallet-scanner-loading" />;
 
@@ -42,12 +69,16 @@ export function CardScanner({ barcodeTypes = scannerTypes, onScanned, onClose }:
 
   return (
     <View style={styles.box} testID="wallet-scanner">
-      <CameraView
-        style={styles.camera}
-        facing="back"
-        barcodeScannerSettings={{ barcodeTypes: [...barcodeTypes] }}
-        onBarcodeScanned={({ data, type }) => onScanned(data, fromScanner(type))}
-      />
+      {focused && active ? (
+        <CameraView
+          style={styles.camera}
+          facing="back"
+          barcodeScannerSettings={{ barcodeTypes: [...barcodeTypes] }}
+          onBarcodeScanned={({ data, type }) => report(data, type)}
+        />
+      ) : (
+        <View style={styles.camera} testID="wallet-scanner-paused" />
+      )}
       <PrimaryButton label="Type it in" onPress={onClose} testID="wallet-scanner-close" />
     </View>
   );

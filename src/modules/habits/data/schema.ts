@@ -1,4 +1,4 @@
-import { integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 // Habits tables. Every table name starts with `habits_` so modules never collide in hive.db.
 // After changing this file run `pnpm db:generate` and commit the new migration (07 §8).
@@ -58,7 +58,11 @@ export const habitsCompletions = sqliteTable(
     /** What a measurable habit was given that day; null is a plain "done". */
     amount: real('amount'),
   },
-  (table) => [primaryKey({ columns: [table.habitId, table.date] })],
+  (table) => [
+    primaryKey({ columns: [table.habitId, table.date] }),
+    // Month and year views read every habit's completions for a date range.
+    index('habits_completions_date').on(table.date),
+  ],
 );
 
 /** One mood and motivation entry per local day (1–5 each, optional note). */
@@ -73,21 +77,26 @@ export const habitsMood = sqliteTable('habits_mood', {
 });
 
 /** One-off tasks for a day, shown with the habits in the part of the day they are placed in. */
-export const habitsTodos = sqliteTable('habits_todos', {
-  id: text('id').primaryKey(),
-  title: text('title').notNull(),
-  /** Local ISO date (`YYYY-MM-DD`) the task is for. */
-  date: text('date').notNull(),
-  timeOfDay: text('time_of_day', { enum: timesOfDay }).notNull().default('anytime'),
-  done: integer('done', { mode: 'boolean' }).notNull().default(false),
-  /** ISO timestamp it was done at. */
-  doneAt: text('done_at'),
-  /** Unused: the star was dropped before release. Kept so the column stays in migration 0012. */
-  priority: integer('priority', { mode: 'boolean' }).notNull().default(false),
-  position: integer('position').notNull(),
-  /** Local ISO date the task was added. */
-  createdAt: text('created_at').notNull(),
-});
+export const habitsTodos = sqliteTable(
+  'habits_todos',
+  {
+    id: text('id').primaryKey(),
+    title: text('title').notNull(),
+    /** Local ISO date (`YYYY-MM-DD`) the task is for. */
+    date: text('date').notNull(),
+    timeOfDay: text('time_of_day', { enum: timesOfDay }).notNull().default('anytime'),
+    done: integer('done', { mode: 'boolean' }).notNull().default(false),
+    /** ISO timestamp it was done at. */
+    doneAt: text('done_at'),
+    /** Unused: the star was dropped before release. Kept so the column stays in migration 0012. */
+    priority: integer('priority', { mode: 'boolean' }).notNull().default(false),
+    position: integer('position').notNull(),
+    /** Local ISO date the task was added. */
+    createdAt: text('created_at').notNull(),
+  },
+  // Today's list reads the open to-dos and the ones for today.
+  (table) => [index('habits_todos_done_date').on(table.done, table.date)],
+);
 
 /** One reminder per part of the day: when to remind, and whether it is on. No row = off. */
 export const habitsReminders = sqliteTable('habits_reminders', {

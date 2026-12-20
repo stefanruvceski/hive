@@ -61,3 +61,22 @@ describe('SplitPerson', () => {
     expect(screen.getByTestId('split-person-missing')).toBeOnTheScreen();
   });
 });
+
+describe('SplitPerson, quick second taps', () => {
+  it('renames once until the first save settles, then allows another', async () => {
+    let settle: (() => void) | undefined;
+    rename.mockImplementation((_v: unknown, o: { onSettled: () => void }) => {
+      settle = o.onSettled;
+    });
+    jest.mocked(useSplitState).mockReturnValue(loaded(state()));
+    await renderScreen();
+    const user = userEvent.setup();
+
+    await user.press(screen.getByTestId('split-person-save'));
+    await user.press(screen.getByTestId('split-person-save'));
+    expect(rename).toHaveBeenCalledTimes(1);
+    settle?.();
+    await user.press(screen.getByTestId('split-person-save'));
+    expect(rename).toHaveBeenCalledTimes(2);
+  });
+});

@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { Fragment, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,6 +12,7 @@ import { SwipeRow } from '@/components/ui/swipe-row';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { goBack } from '@/utils/navigation';
 import { type SwipeSide } from '@/utils/swipe';
 
 import { type Habit, useArchivedHabits, useDeleteHabit, useRestoreHabit } from '../../data/queries';
@@ -54,7 +54,7 @@ export function HabitsArchived() {
         <View style={styles.width}>
           <ScreenHeader
             title="Archived habits"
-            onBack={() => router.back()}
+            onBack={() => goBack()}
             backTestID="habits-archived-back"
             titleTestID="habits-archived-title"
           />

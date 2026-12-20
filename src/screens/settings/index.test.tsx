@@ -197,6 +197,17 @@ describe('Settings preferences', () => {
     expect(screen.getByTestId('settings-backup-last')).toHaveTextContent('05.11.2026 09:07');
   });
 
+  it('shows a folder whose name is not valid percent-encoding as it is', async () => {
+    mockSettings({
+      data: { ...defaultAppSettings, backupFolder: 'content://tree/primary%3ABack%E0%A4' },
+      isPending: false,
+      isError: false,
+    });
+    await renderSettings();
+
+    expect(screen.getByTestId('settings-backup-folder')).toHaveTextContent('primary%3ABack%E0%A4');
+  });
+
   it('asks for a folder on the first Back Up Now, writes the backup there and notes the time', async () => {
     jest.mocked(files.pickBackupFolder).mockResolvedValue({ uri: 'file:///b/', name: 'b' });
     jest.mocked(files.writeBackupToFolder).mockResolvedValue();
@@ -257,6 +268,8 @@ describe('Settings preferences', () => {
     await userEvent.setup().press(screen.getByTestId('settings-backup-share'));
 
     expect(files.shareBackup).toHaveBeenCalledWith(expect.any(String), expect.any(Date));
+    // The sheet closes on cancel too, so a share is not a confirmed backup.
+    expect(mutate).not.toHaveBeenCalledWith(expect.objectContaining({ key: 'lastBackup' }));
   });
 
   it('asks before replacing everything with a file, and refuses a file that is not a backup', async () => {

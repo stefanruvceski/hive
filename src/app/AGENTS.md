@@ -9,11 +9,8 @@ Every file here is an Expo Router route. Read [docs/agent-rules/02-navigation.md
 - **Typed routes.** Absolute hrefs only; dynamic routes use `{ pathname: '/users/[id]', params: { id } }`. Params are strings — pass ids, never objects.
 - **Deep links are untrusted input.** Validate every `useLocalSearchParams()` value before using it; never navigate to, open or fetch a URL taken from a param ([13 §4](../../docs/agent-rules/13-security.md)).
 - **No web routes.** iOS + Android only — never add `.web.tsx`; a platform route (`foo.ios.tsx`) needs a universal `foo.tsx`, and splitting in `src/components/` is preferred.
-- **`_layout.tsx` is the app bootstrap.** Global providers go here and nowhere else. It runs the database migrations (`useMigrations(getDb(), migrations)`) and keeps the splash up until they finish. Anything it imports (and everything that imports) is evaluated in every bundle — check new imports for module-level side effects and required env vars ([review-lessons L-001](../../docs/agent-rules/review-lessons.md)).
+- **`_layout.tsx` is the app bootstrap.** Global providers go here and nowhere else. It runs the database migrations, then switches foreign keys on (`useDatabaseReady()`), and keeps the splash up until they finish. Anything it imports (and everything that imports) is evaluated in every bundle — check new imports for module-level side effects and required env vars ([review-lessons L-001](../../docs/agent-rules/review-lessons.md)).
 
-## api/ — server routes (`*+api.ts`)
+## api/ — none
 
-- Run on the server only; export `GET`/`POST`/… handlers. Never import them (or anything holding a secret) from client code. Kept for future remote integrations; `app.config.ts` keeps `web.output: 'server'` only for them.
-- The only place in `src/` allowed to read non-`EXPO_PUBLIC_` env vars and call `fetch` directly.
-- Validate every input (body, query, params) and return 400 on bad input; authorize per resource, not just "logged in" ([13 §7–8](../../docs/agent-rules/13-security.md)).
-- Errors use one shape — `{ error: { code, message } }` with a correct status — and never leak stack traces or env values ([14 §7](../../docs/agent-rules/14-errors-resilience.md)).
+There are no server routes ([ADR 0005](../../docs/decisions/0005-no-server-api-routes.md)). Adding one restores `web.output: 'server'` and the web dependencies — a maintainer decision; the rules are in [07 §10](../../docs/agent-rules/07-data-state.md).

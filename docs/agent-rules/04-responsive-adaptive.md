@@ -76,6 +76,7 @@ const insets = useSafeAreaInsets();
   <ScrollView keyboardShouldPersistTaps="handled" …>
 ```
 
+- In this app use [`KeyboardAvoider`](../../src/components/ui/keyboard-avoider.tsx) (`behavior="padding"` on both platforms): Android draws edge-to-edge, so the window no longer resizes for the keyboard and `'height'`/`undefined` leaves inputs hidden. Bottom sheets in a `Modal` pad themselves the same way and wrap their surface in `SafeAreaView edges={['bottom']}`.
 - Exactly one `KeyboardAvoidingView` per screen, wrapping the whole screen body — not individual inputs.
 - **MUST** set `keyboardShouldPersistTaps="handled"` on scroll views with inputs (otherwise the submit button needs two taps); consider `keyboardDismissMode="on-drag"` for long forms.
 - When `KeyboardAvoidingView` misbehaves on complex forms, the sanctioned upgrade is `react-native-keyboard-controller` (native dep ⇒ store release, 08). Never hand-roll keyboard listeners or hardcode keyboard heights.

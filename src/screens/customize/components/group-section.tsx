@@ -1,5 +1,5 @@
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { type LayoutChangeEvent, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -172,20 +172,40 @@ function NameField({
   const theme = useTheme();
   // Null while not editing, so the field follows the saved name (and a rolled-back save).
   const [draft, setDraft] = useState<string | null>(null);
+  // The rename still owed if the screen closes (Done) before the field reports the end of editing.
+  const pending = useRef<(() => void) | null>(null);
 
+  // End of editing, blur and closing the screen can all arrive; the rename goes out once.
   const save = () => {
-    const name = (draft ?? group.name).trim();
+    const commit = pending.current;
+    pending.current = null;
     setDraft(null);
-    if (name && name !== group.name) {
-      onEdit({ kind: 'rename-group', groupId: group.id, name });
-    }
+    commit?.();
   };
+
+  const change = (text: string) => {
+    setDraft(text);
+    const name = text.trim();
+    pending.current =
+      name && name !== group.name
+        ? () => onEdit({ kind: 'rename-group', groupId: group.id, name })
+        : null;
+  };
+
+  useEffect(
+    () => () => {
+      pending.current?.();
+      pending.current = null;
+    },
+    [],
+  );
 
   return (
     <TextInput
       value={draft ?? group.name}
-      onChangeText={setDraft}
+      onChangeText={change}
       onEndEditing={save}
+      onBlur={save}
       maxLength={MAX_GROUP_NAME}
       aria-label="Group name"
       autoCapitalize="sentences"

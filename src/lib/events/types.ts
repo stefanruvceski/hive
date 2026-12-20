@@ -57,16 +57,56 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-/** A stored row as a known event, or null for an unknown type/version (consumers skip those). */
+const isString = (value: unknown): value is string => typeof value === 'string';
+const isNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+const isOptional = (value: unknown, check: (v: unknown) => boolean) =>
+  value === undefined || value === null || check(value);
+
+function isItem(value: unknown): value is ReceiptEventItem {
+  return (
+    isRecord(value) &&
+    isString(value.name) &&
+    isNumber(value.quantity) &&
+    isNumber(value.unitPrice) &&
+    isNumber(value.total) &&
+    isOptional(value.vatLabel, isString) &&
+    isOptional(value.line, isNumber)
+  );
+}
+
+function isReceipt(payload: Record<string, unknown>): payload is ReceiptPayloadV1 {
+  return (
+    isString(payload.receiptId) &&
+    isString(payload.sourceRef) &&
+    isString(payload.shop) &&
+    isOptional(payload.pib, isString) &&
+    isNumber(payload.total) &&
+    isString(payload.currency) &&
+    isString(payload.issuedAt) &&
+    Array.isArray(payload.items) &&
+    payload.items.every(isItem) &&
+    isOptional(payload.shopPib, isString) &&
+    isOptional(payload.company, isString) &&
+    isOptional(payload.refund, (v) => typeof v === 'boolean')
+  );
+}
+
+/**
+ * A stored row as a known event, or null for an unknown type/version or a payload that does not
+ * have the shape its type promises (consumers skip those instead of crashing on them).
+ */
 export function parseEvent(stored: StoredEvent): HiveEvent | null {
   const { payload } = stored;
   if (!isRecord(payload) || payload.version !== 1 || stored.version !== 1) return null;
   switch (stored.type) {
     case 'receipt.scanned':
     case 'receipt.updated':
-      return { type: stored.type, payload: payload as ReceiptPayloadV1 };
+      return isReceipt(payload) ? { type: stored.type, payload } : null;
     case 'receipt.deleted':
-      return { type: 'receipt.deleted', payload: payload as ReceiptDeletedPayloadV1 };
+      return isString(payload.receiptId) && isString(payload.sourceRef)
+        ? { type: 'receipt.deleted', payload: payload as ReceiptDeletedPayloadV1 }
+        : null;
     default:
       return null;
   }

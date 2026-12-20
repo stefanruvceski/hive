@@ -1,5 +1,4 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Alert, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,6 +10,7 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
+import { goBack } from '@/utils/navigation';
 
 import { requestReminderPermission } from '../../data/reminder-notifications';
 import { useReminderSettings, useSaveReminder } from '../../data/reminder-queries';
@@ -38,17 +38,26 @@ export function HabitsReminders() {
         ]),
     });
 
+  // While the permission prompt is up, another tap on a switch waits for it instead of asking twice.
+  const asking = useRef(false);
+
   const toggle = async (setting: ReminderSetting) => {
+    if (asking.current) return;
     if (setting.enabled) {
       setDenied(false);
       return save({ ...setting, enabled: false });
     }
     // Turning one on is what asks for permission.
-    if (await requestReminderPermission()) {
-      setDenied(false);
-      save({ ...setting, enabled: true });
-    } else {
-      setDenied(true);
+    asking.current = true;
+    try {
+      if (await requestReminderPermission()) {
+        setDenied(false);
+        save({ ...setting, enabled: true });
+      } else {
+        setDenied(true);
+      }
+    } finally {
+      asking.current = false;
     }
   };
 
@@ -58,7 +67,7 @@ export function HabitsReminders() {
         <View style={styles.width}>
           <ScreenHeader
             title="Reminders"
-            onBack={() => router.back()}
+            onBack={() => goBack()}
             backTestID="habits-reminders-back"
             titleTestID="habits-reminders-title"
           />

@@ -28,6 +28,25 @@ const payload = (over: Partial<ReceiptPayloadV1> = {}): ReceiptPayloadV1 => ({
 const scanned = (p: ReceiptPayloadV1): HiveEvent => ({ type: 'receipt.scanned', payload: p });
 
 describe('receipt entries', () => {
+  it('keys entries by the receipt line, so deleting a line does not move the others', () => {
+    const plan = planEvent(
+      scanned(
+        payload({
+          items: [
+            { line: 1, name: 'HLEB', quantity: 1, unitPrice: 10000, total: 10000, vatLabel: null },
+          ],
+        }),
+      ),
+    );
+    expect(plan.entries.map((e) => e.sourceRef)).toEqual([sourceRefOf('r1', 1)]);
+  });
+
+  it('takes the Belgrade day of a time with a zone', () => {
+    const plan = planEvent(scanned(payload({ issuedAt: '2026-10-24T23:30:00Z' })));
+    expect(plan.entries[0]?.date).toBe('2026-10-25');
+    expect(planEvent(scanned(payload())).entries[0]?.date).toBe('2026-10-25');
+  });
+
   it('makes one expense per item, dated by the receipt, with the shop as note', () => {
     const plan = planEvent(scanned(payload()));
     expect(plan).toEqual({

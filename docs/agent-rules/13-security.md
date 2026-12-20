@@ -40,6 +40,8 @@ The storage decision table is in [07 §8](07-data-state.md). Security facts on t
 - `https://` everywhere. Never add ATS exceptions or `usesCleartextTraffic` to "make it work" — fix the endpoint.
 - All client HTTP goes through `api<T>()` in [src/lib/api.ts](../../src/lib/api.ts) — the one choke point for auth headers. `fetch` elsewhere: **(lint)**.
 - Sensitive data goes in headers (`Authorization`) or POST bodies, never query strings (URLs land in server logs, proxies, analytics, browser history).
+- `publicJson`/`publicText` enforce the rest for keyless third-party calls: http is upgraded to https, a redirect to another host and an answer over the host's size limit (`MAX_BYTES_BY_HOST`, 2 MB default) are refused, and error messages drop the query string. Release builds set `usesCleartextTraffic: false` and `allowBackup: false` (app.config.ts).
+- CSV exports defuse formula cells (`=`, `+`, `-`, `@`, tab, CR first get a leading `'`); ZIP entry names are built from sanitized parts only (no Zip Slip).
 - **Certificate pinning:** not implemented, deliberately. A rotated server cert would brick networking in every shipped binary until a store release. Do NOT add it unilaterally — it's a native change ([08 §5](08-native-config.md)) and needs an owner for rotation.
 
 ## 4. Deep links & incoming URLs
@@ -47,7 +49,7 @@ The storage decision table is in [07 §8](07-data-state.md). Security facts on t
 Custom schemes have no registry — any app can claim `hive://`. Treat every inbound URL and param as attacker-controlled.
 
 - NEVER send or accept tokens, session IDs, or PII in deep links.
-- Validate every `useLocalSearchParams()` value (shape/allowlist; params are `string | string[]`) before use. Never interpolate raw params into URLs, queries, or `router` hrefs.
+- Validate every `useLocalSearchParams()` value (shape/allowlist; params are `string | string[]`) before use. Routes read each one through [`firstParam()`](../../src/utils/route-params.ts) (first of a repeated key, undefined when empty or over 200 chars). Never interpolate raw params into URLs, queries, or `router` hrefs.
 - NEVER `router.push(params.next)` / `Linking.openURL(params.url)` / fetch a param URL. Allowlist exact destinations.
 
 ```tsx
@@ -79,6 +81,8 @@ The client is not a trust boundary — anyone can `curl` an API route.
 - Encode on output (`encodeURIComponent`, framework escaping); never build SQL/shell/HTML by concatenating user input.
 
 ## 8. API-route security (`src/app/api/*+api.ts`)
+
+**There are no API routes today** ([ADR 0005](../decisions/0005-no-server-api-routes.md)): adding one restores `web.output: 'server'` and the web dependencies, a maintainer decision. These rules apply then.
 
 Mechanics: [07 §10](07-data-state.md). Error shape: [14 §7](14-errors-resilience.md). Security on top:
 

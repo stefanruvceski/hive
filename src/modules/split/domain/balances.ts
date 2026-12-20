@@ -1,7 +1,7 @@
 // Pure Split logic: balances and who pays whom. Everything is in the group's currency, minor units.
 // Tested in balances.test.ts.
 
-import { converted, type ExpenseLike, shares } from './splits';
+import { allocate, converted, type ExpenseLike, shares } from './splits';
 
 export type PaymentLike = { fromId: string; toId: string; amount: number };
 export type Debt = { fromId: string; toId: string; amount: number };
@@ -33,6 +33,8 @@ export function net(g: Omit<GroupLedger, 'simplify'>): Map<string, number> {
 /**
  * Who owes whom without simplifying: on each expense every sharer owes the payers in proportion to
  * what they paid; each pair is then netted (A→B 30 and B→A 10 is A→B 20). Settle-ups reduce the pair.
+ * Shares are divided among the payers in whole minor units, so every person's debts add up to
+ * exactly their `net()` balance.
  */
 export function pairwise(g: Omit<GroupLedger, 'simplify'>): Debt[] {
   const owe = new Map<string, number>();
@@ -47,9 +49,19 @@ export function pairwise(g: Omit<GroupLedger, 'simplify'>): Debt[] {
     const paid = converted(e, e.paidBy);
     const paidTotal = Object.values(paid).reduce((s, v) => s + v, 0);
     if (paidTotal <= 0) continue;
-    for (const [who, share] of Object.entries(converted(e, shares(e, g.members)))) {
-      for (const [payer, p] of Object.entries(paid)) owes(who, payer, (share * p) / paidTotal);
-    }
+    // Each sharer's part is divided over what the payers are still owed, and the last sharer takes
+    // exactly what is left: every payer then gets back exactly what they paid.
+    const left = new Map(Object.entries(paid));
+    const sharers = Object.entries(converted(e, shares(e, g.members)));
+    const leftTotal = () => [...left.values()].reduce((s, v) => s + v, 0);
+    sharers.forEach(([who, share], index) => {
+      const last = index === sharers.length - 1 && leftTotal() === share;
+      const parts = last ? Object.fromEntries(left) : allocate(share, [...left]);
+      for (const [payer, part] of Object.entries(parts)) {
+        owes(who, payer, part);
+        left.set(payer, (left.get(payer) ?? 0) - part);
+      }
+    });
   }
   for (const p of g.payments) owes(p.toId, p.fromId, p.amount);
   const list = [...people];
@@ -58,7 +70,7 @@ export function pairwise(g: Omit<GroupLedger, 'simplify'>): Debt[] {
     for (let j = i + 1; j < list.length; j++) {
       const a = list[i] as string;
       const b = list[j] as string;
-      const v = Math.round((owe.get(key(a, b)) ?? 0) - (owe.get(key(b, a)) ?? 0));
+      const v = (owe.get(key(a, b)) ?? 0) - (owe.get(key(b, a)) ?? 0);
       if (v > 0) out.push({ fromId: a, toId: b, amount: v });
       else if (v < 0) out.push({ fromId: b, toId: a, amount: -v });
     }
@@ -102,4 +114,9 @@ export function withMe(list: readonly Debt[], me: string): Map<string, number> {
     else if (d.fromId === me) add(out, d.toId, -d.amount);
   }
   return out;
+}
+
+/** What `fromId` owes `toId` right now, as the group's debts say (0 if nothing). */
+export function owedBetween(g: GroupLedger, fromId: string, toId: string): number {
+  return debts(g).find((d) => d.fromId === fromId && d.toId === toId)?.amount ?? 0;
 }

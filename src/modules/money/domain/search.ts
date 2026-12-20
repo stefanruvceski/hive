@@ -1,6 +1,7 @@
 // Pure Money logic: searching, filtering and CSV export of entries. Tested in search.test.ts.
 
-import { minorToText } from '@/utils/amount';
+import { allocate, minorToText } from '@/utils/amount';
+import { normalizeSearch } from '@/utils/search-text';
 
 import type { EntryLike } from './entries';
 import type { EntryKind } from '../data/schema';
@@ -46,7 +47,7 @@ export function filterEntries<T extends SearchEntry>(
   categoryNames: ReadonlyMap<string, string>,
   filter: Filter,
 ): T[] {
-  const needle = filter.query.trim().toLowerCase();
+  const needle = normalizeSearch(filter.query);
   const itemsOf = new Map<string, SearchItem[]>();
   for (const item of items) itemsOf.set(item.entryId, [...(itemsOf.get(item.entryId) ?? []), item]);
   return entries.filter((entry) => {
@@ -67,11 +68,20 @@ export function filterEntries<T extends SearchEntry>(
       entry.categoryId ? (categoryNames.get(entry.categoryId) ?? '') : '',
       ...parts.flatMap((part) => [part.name, categoryNames.get(part.categoryId) ?? '']),
     ];
-    return haystack.some((text) => text.toLowerCase().includes(needle));
+    return haystack.some((text) => normalizeSearch(text).includes(needle));
   });
 }
 
-const quote = (cell: string) => (/[",\r\n;]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell);
+/**
+ * A text cell a spreadsheet would run as a formula ("=", "+", "-", "@", tab, CR first) gets a
+ * leading apostrophe; plain numbers such as "-12.50" stay numbers.
+ */
+const defuse = (cell: string) =>
+  /^[=+\-@\t\r]/.test(cell) && !/^-?\d+(\.\d+)?$/.test(cell) ? `'${cell}` : cell;
+const quote = (raw: string) => {
+  const cell = defuse(raw);
+  return /[",\r\n;]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+};
 
 export const csvHeader = [
   'date',
@@ -120,12 +130,13 @@ export function toCsv(
       rows.push(base(category, '', entry.amountMinor, entry.amountRsdMinor));
       continue;
     }
-    const sum = parts.reduce((acc, part) => acc + part.amountMinor, 0);
-    let rsdLeft = entry.amountRsdMinor;
+    // The RSD parts add up to the entry's RSD amount exactly (largest remainder).
+    const rsdParts = allocate(
+      entry.amountRsdMinor,
+      parts.map((part) => part.amountMinor),
+    );
     parts.forEach((part, index) => {
-      const last = index === parts.length - 1;
-      const rsd = last ? rsdLeft : Math.round((entry.amountRsdMinor * part.amountMinor) / sum);
-      rsdLeft -= rsd;
+      const rsd = rsdParts[index] ?? 0;
       rows.push(base(categoryNames.get(part.categoryId) ?? '', part.name, part.amountMinor, rsd));
     });
   }

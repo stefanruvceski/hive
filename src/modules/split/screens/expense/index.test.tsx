@@ -6,7 +6,12 @@ import { useDeleteExpense, useSaveExpense, useSplitState } from '../../data/quer
 import { expense, group, loaded, metrics, mutation, pending, state } from '../test-data';
 
 jest.mock('../../data/queries');
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  // The unsaved-changes guard (useConfirmDiscard) has its own test.
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: jest.fn(),
+  router: { push: jest.fn(), back: jest.fn() },
+}));
 jest.mock('@/hooks/use-today', () => ({ useToday: () => '2026-12-20' }));
 
 const save = jest.fn();

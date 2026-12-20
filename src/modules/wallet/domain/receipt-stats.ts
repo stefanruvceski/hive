@@ -1,3 +1,7 @@
+import { formatPrinted } from '@/utils/amount';
+import { isFuelName } from '@/utils/fuel';
+import { normalizeSearch } from '@/utils/search-text';
+
 import type { AliasGroup } from './aliases';
 import { latin } from './fiscal-parse';
 import { shopOf } from './shop-brands';
@@ -24,10 +28,7 @@ export type StatsReceipt = {
 
 export type Fuel = { liters: number; pricePerLiter: number; amount: number; name: string };
 
-const FUEL =
-  /\b(DIZEL|DIESEL|BENZIN|BMB|TNG|LPG|AUTOGAS|AUTO GAS|CNG|GORIVO|EVRO ?(DIZEL|PREMIUM|PREMIJUM|95|98|100)|EURO ?(DIESEL|95|98|100)|G-DRIVE|Q ?MAX|MAXXMOTION|ULTIMATE|V-POWER)\b/;
-
-export const isFuel = (item: StatsItem) => FUEL.test((latin(item.name) ?? item.name).toUpperCase());
+export const isFuel = (item: StatsItem) => isFuelName(latin(item.name) ?? item.name);
 
 /** The fuel on a receipt (all fuel lines together), or null when there is none. */
 export function fuel(r: Pick<StatsReceipt, 'items'>): Fuel | null {
@@ -82,7 +83,7 @@ export function searchReceipts<T extends StatsReceipt & { tin?: string | null }>
   query: string,
   groups: readonly AliasGroup[] = [],
 ): T[] {
-  const q = (latin(query) ?? query).trim().toLowerCase();
+  const q = normalizeSearch(query);
   if (q === '') return [...rs];
   return rs.filter((r) =>
     [
@@ -95,17 +96,12 @@ export function searchReceipts<T extends StatsReceipt & { tin?: string | null }>
       r.note,
       r.invoiceNumber,
       ...r.items.map((i) => i.name),
-    ].some((field) => field !== null && field.toLowerCase().includes(q)),
+    ].some((field) => field !== null && normalizeSearch(field).includes(q)),
   );
 }
 
-/** "8.379,98" from minor units (Serbian grouping). */
-export function formatAmount(minor: number): string {
-  const negative = minor < 0;
-  const abs = Math.abs(Math.round(minor));
-  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${negative ? '-' : ''}${whole},${String(abs % 100).padStart(2, '0')}`;
-}
+/** "8.379,98" from minor units: receipts show amounts as the tax office prints them. */
+export const formatAmount = formatPrinted;
 
 /** "40,00 L" */
 export const formatLiters = (liters: number) => `${formatAmount(Math.round(liters * 100))} L`;

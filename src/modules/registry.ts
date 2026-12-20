@@ -5,18 +5,12 @@ import type { AppTint } from '@/constants/theme';
 import type { HomeSummaryResult } from '@/utils/home-summary';
 
 import { useHabitsHomeSummary } from './habits/data/home-summary';
+import { type DefaultHomeGroupId } from './home-groups';
 import { useMoneyHomeSummary } from './money/data/home-summary';
 import { useSplitHomeSummary } from './split/data/home-summary';
 import { useWalletHomeSummary } from './wallet/data/home-summary';
 
-/** The groups Home starts with (docs/design/canvas/Main.dc.html). Users rename and reorder them (#31). */
-export const defaultHomeGroups = [
-  { id: 'money', name: 'Money' },
-  { id: 'body-mind', name: 'Body & mind' },
-  { id: 'creative', name: 'Creative' },
-] as const;
-
-export type DefaultHomeGroupId = (typeof defaultHomeGroups)[number]['id'];
+export { type DefaultHomeGroupId, defaultHomeGroups } from './home-groups';
 
 /** A mini-app inside Hive (Health, Habits, Money…). Scaffold one with `pnpm new:module <id>`. */
 export type HiveModule = {

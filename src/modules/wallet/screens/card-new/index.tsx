@@ -1,10 +1,12 @@
-import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
+import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useThemeName } from '@/hooks/use-theme';
+import { goBack } from '@/utils/navigation';
 
 import { useCreateCard } from '../../data/queries';
 import { guess, problem } from '../../domain/barcodes';
@@ -44,6 +46,7 @@ export function WalletCardNew() {
   // to type, or when a scan did not tell which program the card is.
   const [typing, setTyping] = useState(false);
   const [scanned, setScanned] = useState(false);
+  const leave = useConfirmDiscard({ number, chosen, name, color, note });
   const showNumber = typing;
   const showName = typing || (scanned && recognised === null);
   // A scan tells the barcode type, and a known program brings its own colors; ask only for the rest.
@@ -55,9 +58,15 @@ export function WalletCardNew() {
   const suggestions = suggestBrands(name).filter((b) => b.name !== name.trim());
   const canSave = name.trim().length > 0 && number.trim().length > 0 && !issue && !create.isPending;
 
+  const guard = useSubmitGuard();
   const save = () => {
     if (!canSave) return;
-    create.mutate({ name, number, format, color, note }, { onSuccess: () => router.back() });
+    guard((release) =>
+      create.mutate(
+        { name, number, format, color, note },
+        { onSuccess: () => leave(() => goBack()), onError: release },
+      ),
+    );
   };
 
   return (

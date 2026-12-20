@@ -1,5 +1,4 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { useMigrations } from 'drizzle-orm/expo-sqlite/migrator';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -10,9 +9,8 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { AppearanceGate } from '@/components/appearance-gate';
 import { ErrorFallback } from '@/components/error-fallback';
 import { Colors } from '@/constants/theme';
+import { useDatabaseReady } from '@/hooks/use-database-ready';
 import { useThemeName } from '@/hooks/use-theme';
-import { getDb } from '@/lib/db/client';
-import migrations from '@/lib/db/migrations/migrations';
 import { queryClient } from '@/lib/query-client';
 import { HabitsReminderSync } from '@/modules/habits/screens/reminders/reminder-sync';
 import { customizeOptions } from '@/screens/customize/customize-options';
@@ -29,8 +27,8 @@ export { ErrorFallback as ErrorBoundary };
 
 export default function RootLayout() {
   const scheme = useThemeName();
-  // Every module's tables are migrated before any screen renders (docs/agent-rules/07 §8).
-  const { success, error } = useMigrations(getDb(), migrations);
+  // Every module's tables are migrated (then foreign keys switched on) before any screen renders.
+  const { success, error } = useDatabaseReady();
 
   useEffect(() => {
     // On success `AppearanceGate` hides the splash once the saved appearance is applied.
@@ -52,7 +50,8 @@ export default function RootLayout() {
               <Stack.Screen name="group/[id]" options={groupFolderOptions(scheme)} />
               <Stack.Screen name="customize" options={customizeOptions(scheme)} />
             </Stack>
-            <StatusBar style="auto" />
+            {/* Follows the in-app appearance, not the system one. */}
+            <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
           </ThemeProvider>
         </AppearanceGate>
       </QueryClientProvider>

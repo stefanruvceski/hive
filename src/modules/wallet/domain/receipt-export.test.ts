@@ -5,6 +5,7 @@ import {
   exportFileBase,
   receiptsCsv,
   receiptsZip,
+  receiptsZipAsync,
   receiptsZipName,
   receiptText,
 } from './receipt-export';
@@ -75,6 +76,21 @@ describe('receiptText', () => {
   });
 });
 
+describe('exportFileBase safety', () => {
+  it('keeps path characters out of the name (Zip Slip)', () => {
+    const r = receipt('../../x', { time: '2026-10-25T1/:0' });
+    const name = exportFileBase(r, new Set());
+    expect(name).not.toMatch(/[/\\]|\.\./);
+  });
+});
+
+describe('receiptsCsv defusing', () => {
+  it('prefixes a formula-like note with an apostrophe', () => {
+    const csv = receiptsCsv([{ file: 'a', receipt: receipt('r1', { note: '+cmd|calc' }) }]);
+    expect(csv).toContain(",'+cmd|calc,");
+  });
+});
+
 describe('receiptsCsv', () => {
   it('has a header, one row per receipt and quotes what needs it', () => {
     const csv = receiptsCsv([
@@ -120,5 +136,13 @@ describe('receiptsZip', () => {
   it('is just the CSV header when there are no receipts', () => {
     const files = unzipSync(receiptsZip([]));
     expect(Object.keys(files)).toEqual(['receipts.csv']);
+  });
+});
+
+describe('receiptsZipAsync', () => {
+  it('builds the same files as receiptsZip, yielding between batches', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => receipt(`r${i}`));
+    const names = (zip: Uint8Array) => Object.keys(unzipSync(zip)).sort();
+    expect(names(await receiptsZipAsync(many))).toEqual(names(receiptsZip(many)));
   });
 });

@@ -15,7 +15,9 @@ import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useThemeName } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
+import { goBack } from '@/utils/navigation';
 import { countLabel } from '@/utils/plural';
+import { firstParam } from '@/utils/route-params';
 
 import { ReceiptsTab } from './receipts-tab';
 import { rememberDeletedCard, useDeletedCard } from '../../data/deleted-card';
@@ -38,12 +40,12 @@ const tabs = [
 
 /** Wallet's entry screen: loyalty cards and fiscal receipts, under the same header as the detail screens. */
 export function WalletHome() {
-  const params = useLocalSearchParams<{ tab?: string; pib?: string; scan?: string }>();
-  const [tab, setTab] = useState<Tab>(params.tab === 'receipts' ? 'receipts' : 'cards');
+  const params = useLocalSearchParams();
+  const [tab, setTab] = useState<Tab>(firstParam(params.tab) === 'receipts' ? 'receipts' : 'cards');
   // "scan=1" opens the camera at once (from a card: scan the loyalty card, then the receipt).
-  const [scanning, setScanning] = useState(params.scan === '1');
+  const [scanning, setScanning] = useState(firstParam(params.scan) === '1');
   // The company whose receipts are shown (from the receipt screen); cleared with "Show all".
-  const [pib, setPib] = useState<string | undefined>(params.pib);
+  const [pib, setPib] = useState<string | undefined>(firstParam(params.pib));
   const deletedCard = useDeletedCard();
   const deletedReceipt = useDeletedReceipt();
   const restoreCard = useRestoreCard();
@@ -74,7 +76,7 @@ export function WalletHome() {
         <View style={styles.tabs}>
           <ScreenHeader
             title="Wallet"
-            onBack={() => router.back()}
+            onBack={() => goBack()}
             backTestID="wallet-back"
             titleTestID="wallet-title"
             trailing={

@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { and, eq, isNull, like } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { useEffect } from 'react';
 
 import { businessKeys, ensureBusiness } from '@/hooks/use-businesses';
@@ -39,11 +39,14 @@ function categoryFor(tx: DbTx, space: Space, name: string): string | null {
   return (byName(name) ?? byName('Other') ?? live[0])?.id ?? null;
 }
 
+/** `text` for a LIKE pattern with `ESCAPE '\'`: its `%` and `_` match only themselves. */
+const escapeLike = (text: string) => text.replace(/[\\%_]/g, '\\$&');
+
 function write(tx: DbTx, receiptId: string, entries: readonly ReceiptEntry[]) {
   const existing = tx
     .select({ id: moneyEntries.id, sourceRef: moneyEntries.sourceRef })
     .from(moneyEntries)
-    .where(like(moneyEntries.sourceRef, `wallet:${receiptId}:%`))
+    .where(sql`${moneyEntries.sourceRef} LIKE ${`wallet:${escapeLike(receiptId)}:%`} ESCAPE '\\'`)
     .all();
   const { upsert, remove } = reconcile(existing, entries);
   for (const id of remove) {

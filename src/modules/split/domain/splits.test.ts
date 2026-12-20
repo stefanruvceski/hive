@@ -123,6 +123,13 @@ describe('currency conversion', () => {
     expect(groupAmount(e)).toBe(117_367);
   });
 
+  it('keeps a negative part negative (an adjustment below zero)', () => {
+    const e = { amount: 1000, rate: 117.5 };
+    const parts = converted(e, { a: 1500, b: -500 });
+    expect(parts).toEqual({ a: 176_250, b: -58_750 });
+    expect(total(parts)).toBe(groupAmount(e));
+  });
+
   it('leaves same-currency parts alone', () => {
     expect(converted({ amount: 10, rate: 1 }, { a: 10 })).toEqual({ a: 10 });
   });
@@ -131,6 +138,15 @@ describe('currency conversion', () => {
 describe('problem', () => {
   it('accepts a valid expense', () => {
     expect(problem(expense(), ['a', 'b'])).toBeNull();
+  });
+
+  it('refuses negative percentages and shares', () => {
+    expect(problem(expense({ method: 'percent', values: { a: 120, b: -20 } }), ['a', 'b'])).toBe(
+      'A percentage cannot be negative.',
+    );
+    expect(problem(expense({ method: 'shares', values: { a: 2, b: -1 } }), ['a', 'b'])).toBe(
+      'A share cannot be negative.',
+    );
   });
 
   it('needs a title, an amount and a payer that adds up', () => {

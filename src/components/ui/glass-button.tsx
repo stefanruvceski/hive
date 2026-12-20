@@ -3,7 +3,7 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { Pressable, StyleSheet } from 'react-native';
 
 import { GlassSurface } from '@/components/ui/glass-surface';
-import { Layout } from '@/constants/theme';
+import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 type Props = {
@@ -31,6 +31,8 @@ export function GlassButton({ icon, label, onPress, disabled, testID }: Props) {
       testID={testID}
       aria-disabled={disabled}
       onPress={disabled ? undefined : onPress}
+      // 44 pt visible; the slop takes the touch target past Android's 48 dp.
+      hitSlop={Spacing.one}
       style={[styles.button, disabled && styles.disabled]}>
       {({ pressed }) => {
         const glyph = (

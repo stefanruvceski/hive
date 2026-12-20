@@ -1,4 +1,3 @@
-import { router } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,6 +11,7 @@ import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useAppSettings, useSetAppSetting } from '@/hooks/use-app-settings';
 import { type Appearance, type DateFormat, formatDateExample } from '@/utils/app-settings';
+import { goBack } from '@/utils/navigation';
 
 import { AppInfoCard } from './components/app-info-card';
 import { SettingsGroup } from './components/settings-group';
@@ -42,7 +42,7 @@ export function Settings() {
         <View style={styles.headerWrap}>
           <ScreenHeader
             title="Settings"
-            onBack={() => router.back()}
+            onBack={() => goBack()}
             backTestID="settings-back"
             titleTestID="settings-title"
           />
@@ -131,9 +131,15 @@ function Preferences() {
   );
 }
 
-/** The folder's name from its URI: `file:///…/Backups/` → `Backups`. */
-const folderName = (uri: string) =>
-  decodeURIComponent(uri.replace(/\/+$/, '').split(/[/:]/).pop() ?? '') || 'Chosen';
+/** The folder's name from its URI: `file:///…/Backups/` → `Backups`; a malformed escape shows as is. */
+const folderName = (uri: string) => {
+  const last = uri.replace(/\/+$/, '').split(/[/:]/).pop() ?? '';
+  try {
+    return decodeURIComponent(last) || 'Chosen';
+  } catch {
+    return last || 'Chosen';
+  }
+};
 
 const lastBackupText = (iso: string | null, format: DateFormat) => {
   const at = iso === null ? null : new Date(iso);

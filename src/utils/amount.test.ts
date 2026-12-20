@@ -5,9 +5,11 @@ import {
   formatMinor,
   formatWhole,
   minorToText,
+  normalizeDecimal,
   parseAmount,
   parseRate,
   toRsdMinor,
+  tryRsdMinor,
 } from './amount';
 
 describe('parseAmount', () => {
@@ -24,8 +26,28 @@ describe('parseAmount', () => {
     }
   });
 
+  it('reads Serbian thousands and spaces', () => {
+    expect(parseAmount('1.234,56')).toBe(123456);
+    expect(parseAmount('1.234.567')).toBe(123456700);
+    expect(parseAmount('1\u00A0234,5')).toBe(123450);
+    expect(parseRate('117,25')).toBe(117.25);
+  });
+
   it('refuses an amount beyond the limit', () => {
     expect(parseAmount('9999999999999')).toBeNull();
+  });
+});
+
+describe('normalizeDecimal', () => {
+  it.each([
+    ['12,5', '12.5'],
+    ['1.234,56', '1234.56'],
+    ['−3,20', '-3.20'],
+    ['1.234', '1.234'],
+    ['1,2,3', '1,2,3'],
+    [' 1 000 ', '1000'],
+  ])('%s -> %s', (text, expected) => {
+    expect(normalizeDecimal(text)).toBe(expected);
   });
 });
 
@@ -73,6 +95,10 @@ describe('allocate', () => {
     expect(allocate(100, [0, 0])).toEqual([0, 0]);
     expect(allocate(100, [])).toEqual([]);
   });
+
+  it('keeps the sign of a negative total', () => {
+    expect(allocate(-100, [1, 1, 1])).toEqual([-34, -33, -33]);
+  });
 });
 
 describe('formatExact', () => {
@@ -84,5 +110,17 @@ describe('formatExact', () => {
   it('is formatMinor for whole dinars and other currencies', () => {
     expect(formatExact(300000)).toBe('3,000 RSD');
     expect(formatExact(123450, 'EUR')).toBe('1,234.50 EUR');
+  });
+});
+
+describe('toRsdMinor at the limits', () => {
+  it('refuses a result too large to be exact, and a rate that is not a number', () => {
+    expect(() => toRsdMinor(100_000_000_000_000, 999_999)).toThrow(RangeError);
+    expect(() => toRsdMinor(100, Number.NaN)).toThrow(RangeError);
+  });
+
+  it('tryRsdMinor gives null there instead, for text shown while typing', () => {
+    expect(tryRsdMinor(100_000_000_000_000, 999_999)).toBeNull();
+    expect(tryRsdMinor(1000, 117.2)).toBe(117200);
   });
 });

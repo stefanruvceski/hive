@@ -12,6 +12,7 @@ const local = {
     'require-testid': require('./eslint/rules/require-testid'),
     'no-color-literals': require('./eslint/rules/no-color-literals'),
     'no-cross-module-imports': require('./eslint/rules/no-cross-module-imports'),
+    'no-unsafe-native-calls': require('./eslint/rules/no-unsafe-native-calls'),
   },
 };
 
@@ -175,7 +176,17 @@ module.exports = defineConfig([
       ],
       'local/require-testid': 'error',
       'local/no-cross-module-imports': 'error',
+      'local/no-unsafe-native-calls': 'error',
     },
+  },
+  {
+    // The two long-press drags still drive React state (drag context, list order) from the
+    // gesture, so they run on JS until that state moves to shared values. No new exceptions.
+    files: [
+      'src/screens/customize/components/draggable.tsx',
+      'src/modules/habits/screens/home/drag/drag-row.tsx',
+    ],
+    rules: { 'local/no-unsafe-native-calls': ['error', { allowRunOnJS: true }] },
   },
   {
     // Network access has exactly one home (docs/agent-rules/07 §3).

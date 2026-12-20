@@ -24,35 +24,42 @@ export const walletCards = sqliteTable('wallet_cards', {
  * `pending` and filled in from the tax office; `source_key` (the `vl` of the link) is unique so
  * the same receipt scanned twice is one row.
  */
-export const walletReceipts = sqliteTable('wallet_receipts', {
-  id: text('id').primaryKey(),
-  url: text('url').notNull(),
-  sourceKey: text('source_key').notNull().unique(),
-  /** `pending` | `ok` | `failed`. */
-  status: text('status').$type<'pending' | 'ok' | 'failed'>().notNull().default('pending'),
-  company: text('company'),
-  shop: text('shop'),
-  address: text('address'),
-  city: text('city'),
-  /** The shop's PIB. */
-  tin: text('tin'),
-  total: integer('total'),
-  /** Belgrade local time, `YYYY-MM-DDTHH:mm:ss`. */
-  time: text('time'),
-  invoiceNumber: text('invoice_number'),
-  refund: integer('refund', { mode: 'boolean' }).notNull().default(false),
-  payment: text('payment'),
-  /** The receipt as printed. */
-  journal: text('journal'),
-  note: text('note').notNull().default(''),
-  error: text('error'),
-  addedAt: integer('added_at').notNull(),
-  /** The owner's PIB when the receipt belongs to a company; null = personal. */
-  buyerTin: text('buyer_tin'),
-  /** The owner was set by hand; reading the receipt again keeps it. */
-  ownerManual: integer('owner_manual', { mode: 'boolean' }).notNull().default(false),
-  starred: integer('starred', { mode: 'boolean' }).notNull().default(false),
-});
+export const walletReceipts = sqliteTable(
+  'wallet_receipts',
+  {
+    id: text('id').primaryKey(),
+    url: text('url').notNull(),
+    sourceKey: text('source_key').notNull().unique(),
+    /** `pending` | `ok` | `failed`. */
+    status: text('status').$type<'pending' | 'ok' | 'failed'>().notNull().default('pending'),
+    company: text('company'),
+    shop: text('shop'),
+    address: text('address'),
+    city: text('city'),
+    /** The shop's PIB. */
+    tin: text('tin'),
+    total: integer('total'),
+    /** Belgrade local time, `YYYY-MM-DDTHH:mm:ss`. */
+    time: text('time'),
+    invoiceNumber: text('invoice_number'),
+    refund: integer('refund', { mode: 'boolean' }).notNull().default(false),
+    payment: text('payment'),
+    /** The receipt as printed. */
+    journal: text('journal'),
+    note: text('note').notNull().default(''),
+    error: text('error'),
+    addedAt: integer('added_at').notNull(),
+    /** The owner's PIB when the receipt belongs to a company; null = personal. */
+    buyerTin: text('buyer_tin'),
+    /** The owner was set by hand; reading the receipt again keeps it. */
+    ownerManual: integer('owner_manual', { mode: 'boolean' }).notNull().default(false),
+    starred: integer('starred', { mode: 'boolean' }).notNull().default(false),
+  },
+  (table) => [
+    // Receipts still to read (pending, failed) are retried in one query.
+    index('wallet_receipts_status').on(table.status),
+  ],
+);
 
 export const walletReceiptItems = sqliteTable(
   'wallet_receipt_items',

@@ -98,7 +98,7 @@ export function useCreateHabit() {
 
 ## 3. API client (remote — secondary)
 
-No feature uses a remote backend yet; `api<T>()`, `env.ts` and `src/app/api/health+api.ts` remain for future integrations (sync, imports).
+No feature uses a remote backend yet; `api<T>()` and `env.ts` remain for future integrations (sync, imports); there are no server routes ([ADR 0005](../decisions/0005-no-server-api-routes.md)).
 
 - ALWAYS `api<T>(path, init?)` from [src/lib/api.ts](../../src/lib/api.ts): rejects with `ApiNotConfiguredError` (never retried) when no API URL is set, otherwise prefixes `env.apiUrl`, sets JSON headers, applies a default 15 s timeout unless you pass a `signal`, throws `ApiError(status, message)` on non-2xx. Enforced by lint (`no-restricted-globals` fetch outside `api.ts` and `src/app/api/**`) — no exceptions in client code.
 - Remote-only UI renders only when `isApiConfigured()` is true (copy `ServerRow` in `src/screens/settings/components/app-info-card.tsx`); the app must work fully without an API URL.
@@ -140,7 +140,8 @@ Only when all hold: the state is client-only, used by 3+ unrelated screens/compo
 - **One database:** `hive.db`, opened lazily by `getDb()` in [src/lib/db/client.ts](../../src/lib/db/client.ts) — never at import time ([review-lessons L-001](review-lessons.md)). Don't open other databases.
 - **Schema:** core tables in [src/lib/db/schema.ts](../../src/lib/db/schema.ts) (e.g. `home_groups`, `home_apps`, `settings`); module tables in `src/modules/<id>/data/schema.ts`, every name prefixed `<id_snake>_`. A module only reads/writes its own tables.
 - **Migrations:** [drizzle.config.ts](../../drizzle.config.ts) collects all schema files; `pnpm db:generate` (drizzle-kit) writes SQL + `migrations.js` to `src/lib/db/migrations/`. Generated, lint/prettier-ignored, committed, never hand-edited; review the SQL before committing. A destructive change (drop/rename column) needs a data-preserving migration — say so in the PR.
-- **Applying:** the root layout runs `useMigrations(getDb(), migrations)` and keeps the splash up until done; a migration error throws to the root ErrorBoundary ([14 §1](14-errors-resilience.md)). `babel.config.js` (inline-import for `.sql`) and `metro.config.js` (`sql` source extension) make the migrations bundleable — don't remove them.
+- **Applying:** the root layout runs `useDatabaseReady()` (`src/hooks/use-database-ready.ts`) and keeps the splash up until done; a migration error throws to the root ErrorBoundary ([14 §1](14-errors-resilience.md)). `babel.config.js` (inline-import for `.sql`) and `metro.config.js` (`sql` source extension) make the migrations bundleable — don't remove them.
+- **Connection:** `getDb()` opens `hive.db` with WAL, `synchronous = NORMAL` and a 5 s busy timeout. Foreign keys (and every `ON DELETE CASCADE`) are switched on only after the migrations: they run in one transaction, where `PRAGMA foreign_keys = OFF` is ignored, so a migration rebuilding a parent table would otherwise cascade-delete its children. Backup restore copies with foreign keys off (`withoutForeignKeys`).
 - **Tests:** expo-sqlite has no JS implementation in Jest — mock the data hooks and test pure logic directly ([09 §5](09-testing.md)).
 
 | Data                                    | Storage                                   | Status                                              |
@@ -159,6 +160,8 @@ Only when all hold: the state is client-only, used by 3+ unrelated screens/compo
 - Remote sync (`onlineManager` + `@react-native-community/netinfo`, queued paused mutations) is opt-in and must be proposed first; netinfo is a native dep.
 
 ## 10. Expo Router API routes (`src/app/api/*+api.ts`)
+
+**There are no API routes today** ([ADR 0005](../decisions/0005-no-server-api-routes.md)): adding one restores `web.output: 'server'` and the web dependencies, a maintainer decision. These rules apply then.
 
 Placement, input validation and the error shape: [src/app/AGENTS.md](../../src/app/AGENTS.md); authz: [13 §8](13-security.md); error contracts: [14 §7](14-errors-resilience.md).
 
