@@ -1,8 +1,8 @@
 // What Money shows in Home's Today section: the balance and spending of the month. Tested in home-summary.test.ts.
 
+import { formatWhole } from '@/utils/amount';
 import type { HomeSummary } from '@/utils/home-summary';
 
-import { formatWhole } from './amount';
 import { type BudgetRow, effectiveLimit } from './budgets';
 import { monthOf } from './dates';
 import { type EntryLike, type ItemLike, spendingByCategory, totalsOf } from './entries';

@@ -4,7 +4,7 @@
 // key that must never ship in the client. V1 therefore stores rates typed by hand; a provider that
 // fetches them can later fill the same `RateRow`s (source 'nbs') without any other change.
 
-import { baseCurrency } from './amount';
+import { baseCurrency } from '@/utils/amount';
 
 export type RateRow = { currency: string; date: string; rate: number; source: 'nbs' | 'manual' };
 

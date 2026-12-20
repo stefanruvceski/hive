@@ -5,11 +5,11 @@ import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useToday } from '@/hooks/use-today';
+import { baseCurrency, currencies, minorToText, parseAmount } from '@/utils/amount';
 
 import { type Category, useCategories } from '../../data/queries';
 import { type Rule, useRecurring, useSaveRule } from '../../data/recurring-queries';
 import type { CategoryKind, Frequency } from '../../data/schema';
-import { baseCurrency, currencies, minorToText, parseAmount } from '../../domain/amount';
 import { isIsoDate } from '../../domain/dates';
 import { type Business, ownerForView, ownerOf, spaceOfOwner } from '../../domain/owners';
 import { weekdayName } from '../../domain/recurring';

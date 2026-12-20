@@ -6,6 +6,7 @@ import type { HomeSummaryResult } from '@/utils/home-summary';
 
 import { useHabitsHomeSummary } from './habits/data/home-summary';
 import { useMoneyHomeSummary } from './money/data/home-summary';
+import { useSplitHomeSummary } from './split/data/home-summary';
 import { useWalletHomeSummary } from './wallet/data/home-summary';
 
 /** The groups Home starts with (docs/design/canvas/Main.dc.html). Users rename and reorder them (#31). */
@@ -72,5 +73,15 @@ export const hiveModules: readonly HiveModule[] = [
     group: 'money',
     href: '/wallet',
     useHomeSummary: useWalletHomeSummary,
+  },
+  {
+    id: 'split',
+    title: 'Split',
+    description: 'Shared costs with a partner or a group, and who pays whom.',
+    icon: { ios: 'person.2.circle', android: 'group', web: 'group' },
+    tint: 'split',
+    group: 'money',
+    href: '/split',
+    useHomeSummary: useSplitHomeSummary,
   },
 ];

@@ -1,7 +1,8 @@
 // Pure Money logic: what an entry means for a space's balance, and how entries are grouped.
 // Tested in entries.test.ts.
 
-import { allocate } from './amount';
+import { allocate } from '@/utils/amount';
+
 import type { EntryKind, Space } from '../data/schema';
 
 export type EntryLike = {

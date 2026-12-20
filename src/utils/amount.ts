@@ -1,4 +1,5 @@
-// Pure money arithmetic: amounts are integer minor units (para/cents), never floats. Tested in amount.test.ts.
+// Pure money arithmetic shared by Money and Split: amounts are integer minor units (para/cents),
+// never floats. Tested in amount.test.ts.
 
 /** Currencies offered in V1 (all with two decimals). RSD is the base. */
 export const currencies = ['RSD', 'EUR', 'USD', 'CHF', 'GBP'] as const;

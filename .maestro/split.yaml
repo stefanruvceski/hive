@@ -1,0 +1,52 @@
+# Split: opens from its Home card, starts sharing with someone (or opens the existing pair), adds an
+# expense split equally, sees who owes whom and settles up.
+appId: com.ruvceski.hive.dev
+tags:
+  - split
+---
+- launchApp
+- tapOn:
+    id: 'home-open-split'
+- assertVisible:
+    id: 'split-screen'
+# First run only: name the other person; Split opens the new pair's group.
+- runFlow:
+    when:
+      visible:
+        id: 'split-first-run'
+    commands:
+      - tapOn:
+          id: 'split-first-name'
+      - inputText: 'Maestro Ana'
+      - hideKeyboard
+      - tapOn:
+          id: 'split-first-start'
+- runFlow:
+    when:
+      visible:
+        id: 'split-screen'
+    commands:
+      - tapOn:
+          id: 'split-group-.*'
+- assertVisible:
+    id: 'split-group-screen'
+- tapOn:
+    id: 'split-group-add'
+- tapOn:
+    id: 'split-expense-what'
+- inputText: 'Maestro dinner'
+- tapOn:
+    id: 'split-expense-amount'
+- inputText: '40'
+- hideKeyboard
+- tapOn:
+    id: 'split-expense-save'
+- assertVisible: 'Maestro dinner'
+- tapOn:
+    id: 'split-settle-.*'
+- assertVisible:
+    id: 'split-settle-screen'
+- tapOn:
+    id: 'split-settle-save'
+- assertVisible:
+    id: 'split-group-screen'

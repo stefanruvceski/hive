@@ -125,6 +125,7 @@ glows (alpha 0.45–0.75); light uses pale ones (alpha 0.16–0.32). Exact gradi
 | Books   | `#FDBA74` | `#C2410C` |
 | Drawify | `#C4B5FD` | `#6D28D9` |
 | Music   | `#F9A8D4` | `#BE185D` |
+| Split   | `#818CF8` | `#4338CA` |
 
 **Habit colors** (#14 follow-up; proposed here, not yet in the canvas): in the Month grid and the Year habit picker each habit has its own color. The user picks one of 14 on the Add / Edit habit form (a row of 44 pt round swatches, wrapping; the chosen one has a 3 pt ring in `text` and a check; an "Auto" swatch first means none stored). A habit with none stored takes one of the first eight by its id. An open Month day is a 2 pt outline in the color, a done day is filled with it and the check uses `background`; future days fade to 35 %. Stored by `key` (`HabitColors` in `theme.ts`); never rename a key.
 
