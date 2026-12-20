@@ -77,6 +77,8 @@ export const moneyEntries = sqliteTable(
   },
   (table) => [
     index('money_entries_space_date').on(table.space, table.date),
+    // Deleting one half of a payout finds the other half.
+    index('money_entries_pair').on(table.pairId),
     uniqueIndex('money_entries_recurring_day').on(table.recurringId, table.date),
     uniqueIndex('money_entries_source_ref').on(table.sourceRef),
   ],
