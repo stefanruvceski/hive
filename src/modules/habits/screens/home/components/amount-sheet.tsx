@@ -58,6 +58,7 @@ export function AmountSheet({
         style={styles.container}>
         {/* The backdrop is the screen's own background, dimmed: no color literal. */}
         <Pressable
+          role="button"
           aria-label="Close"
           onPress={onClose}
           testID="habits-amount-backdrop"

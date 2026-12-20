@@ -2,7 +2,12 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, {
+  ReduceMotion,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { Layout } from '@/constants/theme';
@@ -14,9 +19,19 @@ import { type SwipeSide, swipeOutcome } from '@/utils/swipe';
 const buttonWidth = 80;
 const leadingPanel = buttonWidth;
 const trailingPanel = buttonWidth;
-/** The row settles on a critically damped spring that keeps the finger's speed: no overshoot, no jerk. */
+/**
+ * The row settles on a critically damped spring that keeps the finger's speed: no overshoot, no
+ * jerk. With Reduce Motion on it jumps to its place.
+ */
 const settle = (to: number, velocity = 0) =>
-  withSpring(to, { velocity, damping: 28, stiffness: 320, mass: 1, overshootClamping: true });
+  withSpring(to, {
+    velocity,
+    damping: 28,
+    stiffness: 320,
+    mass: 1,
+    overshootClamping: true,
+    reduceMotion: ReduceMotion.System,
+  });
 
 type Props = {
   /** Which buttons are showing; the list keeps one row open at a time, as iOS lists do. */

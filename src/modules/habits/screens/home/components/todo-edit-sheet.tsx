@@ -41,6 +41,7 @@ export function TodoEditSheet({ visible, title, timeOfDay, onSave, onClose }: Pr
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.container}>
         <Pressable
+          role="button"
           aria-label="Close"
           onPress={onClose}
           testID="habits-todo-edit-backdrop"

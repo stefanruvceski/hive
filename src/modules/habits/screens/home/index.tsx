@@ -28,6 +28,7 @@ import {
   ListDragProvider,
   useListDragController,
 } from './drag/list-drag';
+import { useTodoActions } from './use-todo-actions';
 import {
   type CompletionChange,
   useArchivedHabits,
@@ -40,17 +41,9 @@ import {
   useSetCompletion,
 } from '../../data/queries';
 import { useReorder } from '../../data/reorder-queries';
-import type { TimeOfDay } from '../../data/schema';
-import {
-  useAddTodo,
-  useDeleteTodo,
-  useMoveTodo,
-  useToggleTodo,
-  useTodos,
-  useUpdateTodo,
-} from '../../data/todo-queries';
+import { useTodos } from '../../data/todo-queries';
 import { doneDatesFor } from '../../domain/goal';
-import { newHabitId, timeOfDayOptions } from '../../domain/habits';
+import { timeOfDayOptions } from '../../domain/habits';
 import {
   applyDrop,
   type Change,
@@ -137,11 +130,6 @@ function HabitsContent() {
   const setCompletion = useSetCompletion();
   const logAmount = useSetAmount();
   const todos = useTodos(today);
-  const addTodo = useAddTodo();
-  const toggleTodo = useToggleTodo();
-  const deleteTodo = useDeleteTodo();
-  const moveTodo = useMoveTodo();
-  const updateTodo = useUpdateTodo();
   // The to-do whose edit sheet is open.
   const [editingTodo, setEditingTodo] = useState<string | null>(null);
   // The measurable habit whose amount sheet is open.
@@ -184,52 +172,13 @@ function HabitsContent() {
     );
   };
 
-  // To-do changes are optimistic like the checks: a failure rolls back and offers a retry.
-  const retryTodo = (again: () => void) => ({
-    onError: () =>
-      Alert.alert("Couldn't save", 'Your change was not saved. Please try again.', [
-        { text: 'Cancel', style: 'cancel' as const },
-        { text: 'Try again', onPress: again },
-      ]),
-  });
-  const saveTodoDone = (id: string, done: boolean) =>
-    toggleTodo.mutate(
-      { id, done },
-      retryTodo(() => saveTodoDone(id, done)),
-    );
-  const removeTodoItem = (id: string) => {
-    const todo = todos.data?.find((item) => item.id === id);
-    deleteTodo.mutate(id, {
-      ...retryTodo(() => removeTodoItem(id)),
-      onSuccess: () => {
-        if (!todo) return;
-        const { title, date, timeOfDay } = todo;
-        setUndo({
-          message: 'To-do deleted',
-          run: () => addTodo.mutate({ id, title, date, timeOfDay }),
-        });
-      },
+  const { saveTodoDone, removeTodoItem, moveTodoToToday, saveTodoEdit, addNewTodo } =
+    useTodoActions({
+      today,
+      todos: todos.data,
+      onUndo: setUndo,
+      onEdited: () => setEditingTodo(null),
     });
-  };
-  const moveTodoToToday = (id: string) =>
-    moveTodo.mutate(
-      { id, date: today },
-      retryTodo(() => moveTodoToToday(id)),
-    );
-  const saveTodoEdit = (id: string, edit: { title: string; timeOfDay: TimeOfDay }) => {
-    setEditingTodo(null);
-    updateTodo.mutate(
-      { id, ...edit },
-      retryTodo(() => saveTodoEdit(id, edit)),
-    );
-  };
-  const addNewTodo = (draft: { title: string; timeOfDay: TimeOfDay }) => {
-    const todo = { id: newHabitId(), date: today, ...draft };
-    addTodo.mutate(
-      todo,
-      retryTodo(() => addNewTodo(draft)),
-    );
-  };
 
   // Optimistic like the checks; a failed write rolls back and offers a retry.
   const saveOrder = (changes: Change[]) =>

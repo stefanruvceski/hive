@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -10,30 +10,24 @@ import { GlassSurface } from '@/components/ui/glass-surface';
 import { LoadingState } from '@/components/ui/loading-state';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SaveButton } from '@/components/ui/save-button';
-import { SwipeRow } from '@/components/ui/swipe-row';
-import { Fonts, Layout, Spacing } from '@/constants/theme';
-import { businessByPib, useBusinesses } from '@/hooks/use-businesses';
+import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { SwipeSide } from '@/utils/swipe';
 
+import { ItemRow } from './item-row';
+import { OwnerEditor, useOwnerEditor } from './owner-editor';
 import { rememberDeletedReceipt } from '../../data/deleted-receipt';
 import { useShopGroups } from '../../data/price-queries';
 import {
   type Receipt,
-  type ReceiptItem,
   useDeleteReceipt,
-  useDeleteReceiptItem,
-  useEditReceiptItem,
   useEditReceiptNote,
   useReceipt,
   useRetryReceipt,
-  useSetReceiptOwner,
 } from '../../data/receipt-queries';
-import { cleanItemName, number, unitLabel } from '../../domain/fiscal-parse';
-import { isPib, toMinor } from '../../domain/receipt-events';
 import { formatAmount, receiptDate } from '../../domain/receipt-stats';
 import { shopOf } from '../../domain/shop-brands';
-import { Chips, Field } from '../components/form';
+import { Field } from '../components/form';
 import { TextButton } from '../components/text-button';
 import { WalletScreen } from '../components/wallet-screen';
 
@@ -191,193 +185,15 @@ function ReceiptView({ receipt }: { receipt: Receipt }) {
   );
 }
 
-const PERSONAL = 'personal';
-const OTHER = 'other';
-const pibValue = (pib: string) => `pib:${pib}`;
-
-/**
- * Whose receipt it is: Personal, a business Money and Wallet both know, or a new PIB as the
- * fallback. The chosen pill is the current owner; the header's check appears only when there is a
- * change to save.
- */
-function useOwnerEditor(receipt: Receipt) {
-  const setOwner = useSetReceiptOwner();
-  const businesses = useBusinesses().data ?? [];
-  const live = businesses.filter((b) => !b.archivedAt || b.pib === receipt.buyerTin);
-  const current = businessByPib(businesses, receipt.buyerTin);
-  const [choice, setChoice] = useState(() =>
-    receipt.buyerTin === null ? PERSONAL : current ? pibValue(current.pib) : OTHER,
-  );
-  const [pib, setPib] = useState(current ? '' : (receipt.buyerTin ?? ''));
-
-  const options = [
-    { value: PERSONAL, label: 'Personal' },
-    ...live.map((b) => ({ value: pibValue(b.pib), label: b.name })),
-    { value: OTHER, label: 'Another PIB' },
-  ];
-  const typed = pib.trim();
-  const target =
-    choice === PERSONAL ? null : choice === OTHER ? typed : choice.slice('pib:'.length);
-  const problem =
-    choice === OTHER && typed.length > 0 && !isPib(typed)
-      ? `A PIB has 9 digits (${typed.length} typed).`
-      : null;
-  const valid = choice === PERSONAL || (target !== null && isPib(target));
-  const changed = target !== receipt.buyerTin;
-  return {
-    options,
-    choice,
-    setChoice,
-    pib,
-    setPib,
-    problem,
-    canSave: changed && valid,
-    save: () => setOwner.mutate({ id: receipt.id, buyerTin: target }),
-  };
-}
-
-function OwnerEditor({ editor }: { editor: ReturnType<typeof useOwnerEditor> }) {
-  return (
-    <View style={styles.block}>
-      <Chips
-        label="Belongs to"
-        options={editor.options}
-        value={editor.choice}
-        onChange={editor.setChoice}
-        testID="wallet-receipt-owner"
-      />
-      {editor.choice === OTHER ? (
-        <Field
-          label="Company PIB"
-          value={editor.pib}
-          onChangeText={editor.setPib}
-          keyboardType="number-pad"
-          maxLength={9}
-          testID="wallet-receipt-owner-pib"
-        />
-      ) : null}
-      {editor.problem ? (
-        <ThemedText role="alert" themeColor="danger" testID="wallet-receipt-owner-problem">
-          {editor.problem}
-        </ThemedText>
-      ) : null}
-    </View>
-  );
-}
-
-const toText = (value: number) => String(value).replace('.', ',');
-
-/** An item: swipe towards the end to correct a misread price or quantity, towards the start to delete it. */
-function ItemRow({
-  receiptId,
-  item,
-  open,
-  onOpenChange,
-}: {
-  receiptId: string;
-  item: ReceiptItem;
-  open: SwipeSide | null;
-  onOpenChange: (side: SwipeSide | null) => void;
-}) {
-  const theme = useTheme();
-  const edit = useEditReceiptItem();
-  const remove = useDeleteReceiptItem();
-  const [editing, setEditing] = useState(false);
-  const [quantity, setQuantity] = useState(toText(item.quantity));
-  const [price, setPrice] = useState(toText(item.unitPrice / 100));
-  const q = number(quantity);
-  const p = number(price);
-  const valid = q !== null && p !== null;
-  const name = cleanItemName(item.name);
-
-  const confirmDelete = () =>
-    Alert.alert('Delete this item?', `${name} is taken off this receipt.`, [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => remove.mutate({ receiptId, itemId: item.id }),
-      },
-    ]);
-
-  return (
-    <View style={styles.swipe}>
-      <SwipeRow
-        open={open}
-        onOpenChange={onOpenChange}
-        onEdit={() => setEditing(true)}
-        onArchive={confirmDelete}
-        archiveLabel="Delete"
-        enabled={!editing}
-        name={name}
-        testID={`wallet-receipt-item-${item.id}`}>
-        <GlassSurface kind="glass" radius={Layout.radius.row} style={styles.item}>
-          <View style={styles.itemHead}>
-            <ThemedText style={styles.itemName}>{name}</ThemedText>
-            <ThemedText testID={`wallet-receipt-item-total-${item.id}`}>
-              {formatAmount(item.total)}
-            </ThemedText>
-          </View>
-          <ThemedText type="footnote">
-            {toText(item.quantity)}
-            {item.unit ? ` ${unitLabel(item.unit)}` : ''} × {formatAmount(item.unitPrice)}
-          </ThemedText>
-          {editing ? (
-            <View style={styles.editRow}>
-              <TextInput
-                aria-label="Quantity"
-                value={quantity}
-                onChangeText={setQuantity}
-                keyboardType="decimal-pad"
-                selectionColor={theme.accent}
-                style={[styles.editInput, { color: theme.text }]}
-                testID={`wallet-receipt-item-qty-${item.id}`}
-              />
-              <TextInput
-                aria-label="Unit price"
-                value={price}
-                onChangeText={setPrice}
-                keyboardType="decimal-pad"
-                selectionColor={theme.accent}
-                style={[styles.editInput, { color: theme.text }]}
-                testID={`wallet-receipt-item-price-${item.id}`}
-              />
-              <PrimaryButton
-                label="Save"
-                size="compact"
-                disabled={!valid}
-                onPress={() => {
-                  if (q === null || p === null) return;
-                  edit.mutate(
-                    { receiptId, itemId: item.id, quantity: q, unitPrice: toMinor(p) },
-                    { onSuccess: () => setEditing(false) },
-                  );
-                }}
-                testID={`wallet-receipt-item-save-${item.id}`}
-              />
-            </View>
-          ) : null}
-        </GlassSurface>
-      </SwipeRow>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   block: { gap: Layout.labelGap },
   detail: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.three },
   value: { flex: 1, textAlign: 'right' },
-  itemName: { flex: 1 },
   dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Spacing.three,
   },
-  swipe: { borderRadius: Layout.radius.row, overflow: 'hidden' },
-  item: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, alignItems: 'stretch' },
-  itemHead: { flexDirection: 'row', gap: Spacing.three, justifyContent: 'space-between' },
-  editRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
-  editInput: { flex: 1, minHeight: Layout.minTouch, fontSize: 17, fontFamily: Fonts.sans },
   printed: { padding: Spacing.three, gap: Spacing.two },
 });

@@ -32,6 +32,8 @@ import { DateField } from '../components/date-field';
 import { Chips, Field, Group, MultiChips } from '../components/fields';
 import { Gate } from '../components/gate';
 import { SplitScreen } from '../components/split-screen';
+import { ItemsEditor } from './components/items-editor';
+import { PersonInput } from './components/person-input';
 
 const methodLabels: Record<SplitMethod, string> = {
   equal: 'Equally',
@@ -378,120 +380,9 @@ function ExpenseForm({
   );
 }
 
-function PersonInput({
-  name,
-  value,
-  onChange,
-  unit,
-  testID,
-}: {
-  name: string;
-  value: string;
-  onChange: (text: string) => void;
-  unit: string;
-  testID: string;
-}) {
-  return (
-    <View style={styles.amountRow}>
-      <ThemedText style={styles.name} numberOfLines={1}>
-        {name}
-      </ThemedText>
-      <View style={styles.flex}>
-        <Field
-          label={`${name}, ${unit}`}
-          value={value}
-          onChangeText={onChange}
-          placeholder="0"
-          keyboardType="numbers-and-punctuation"
-          testID={testID}
-        />
-      </View>
-      <ThemedText themeColor="textTertiary">{unit}</ThemedText>
-    </View>
-  );
-}
-
-type ItemDraft = { name: string; amount: string; people: string[] };
-
-function ItemsEditor({
-  items,
-  onChange,
-  options,
-  currency,
-}: {
-  items: ItemDraft[];
-  onChange: (items: ItemDraft[]) => void;
-  options: { value: string; label: string }[];
-  currency: string;
-}) {
-  const update = (i: number, patch: Partial<ItemDraft>) =>
-    onChange(items.map((item, j) => (j === i ? { ...item, ...patch } : item)));
-  return (
-    <View style={styles.items}>
-      {items.map((item, i) => (
-        <View key={i} style={styles.item} testID={`split-item-${i}`}>
-          <View style={styles.amountRow}>
-            <View style={styles.flex}>
-              <Field
-                label={`Item ${i + 1} name`}
-                value={item.name}
-                onChangeText={(name) => update(i, { name })}
-                placeholder="Item"
-                testID={`split-item-${i}-name`}
-              />
-            </View>
-            <View style={styles.itemAmount}>
-              <Field
-                label={`Item ${i + 1} amount`}
-                value={item.amount}
-                onChangeText={(amount) => update(i, { amount })}
-                placeholder="0.00"
-                keyboardType="decimal-pad"
-                testID={`split-item-${i}-amount`}
-              />
-            </View>
-            <ThemedText themeColor="textTertiary">{currency}</ThemedText>
-            <Pressable
-              role="button"
-              aria-label={`Remove item ${i + 1}`}
-              onPress={() => onChange(items.filter((_, j) => j !== i))}
-              testID={`split-item-${i}-remove`}
-              style={styles.remove}>
-              <ThemedText themeColor="danger">✕</ThemedText>
-            </Pressable>
-          </View>
-          <MultiChips
-            options={options}
-            value={item.people}
-            onToggle={(pid) =>
-              update(i, {
-                people: item.people.includes(pid)
-                  ? item.people.filter((p) => p !== pid)
-                  : [...item.people, pid],
-              })
-            }
-            idPrefix={`split-item-${i}-person`}
-          />
-        </View>
-      ))}
-      <Pressable
-        role="button"
-        aria-label="Add item"
-        onPress={() =>
-          onChange([...items, { name: '', amount: '', people: options.map((o) => o.value) }])
-        }
-        testID="split-item-add"
-        style={styles.addItem}>
-        <ThemedText themeColor="accentText">+ Add item</ThemedText>
-      </Pressable>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   amountRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  name: { width: 96 },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -503,16 +394,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     minHeight: Layout.minTouch,
   },
-  items: { gap: Spacing.three },
-  item: { gap: Spacing.one },
-  itemAmount: { width: 96 },
-  remove: {
-    minWidth: Layout.minTouchAndroid,
-    minHeight: Layout.minTouchAndroid,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addItem: { minHeight: Layout.minTouchAndroid, justifyContent: 'center' },
   delete: {
     minHeight: Layout.minTouchAndroid,
     alignItems: 'center',
