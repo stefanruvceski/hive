@@ -1,0 +1,114 @@
+import {
+  debts,
+  type GroupLedger,
+  net,
+  pairwise,
+  simplify,
+  transfersSaved,
+  withMe,
+} from './balances';
+import type { ExpenseLike } from './splits';
+
+const paid = (payer: string, amount: number, among: string[]): ExpenseLike => ({
+  amount,
+  rate: 1,
+  method: 'equal',
+  paidBy: { [payer]: amount },
+  values: Object.fromEntries(among.map((id) => [id, 1])),
+  items: [],
+});
+
+const ledger = (over: Partial<GroupLedger> = {}): GroupLedger => ({
+  members: ['a', 'b', 'c'],
+  simplify: true,
+  expenses: [],
+  payments: [],
+  ...over,
+});
+
+describe('balances', () => {
+  it('nets to zero', () => {
+    const g = ledger({ expenses: [paid('a', 9000, ['a', 'b', 'c'])] });
+    expect(Object.fromEntries(net(g))).toEqual({ a: 6000, b: -3000, c: -3000 });
+  });
+
+  it('A owes B 20 and B owes C 20 → A pays C 20 when simplified', () => {
+    // b paid 20 for a; c paid 20 for b.
+    const g = ledger({
+      expenses: [paid('b', 2000, ['a']), paid('c', 2000, ['b'])],
+    });
+    expect(pairwise(g)).toEqual([
+      { fromId: 'a', toId: 'b', amount: 2000 },
+      { fromId: 'b', toId: 'c', amount: 2000 },
+    ]);
+    expect(debts(g)).toEqual([{ fromId: 'a', toId: 'c', amount: 2000 }]);
+    expect(transfersSaved(g)).toBe(1);
+  });
+
+  it('keeps the pairs when simplifying is off', () => {
+    const g = ledger({
+      simplify: false,
+      expenses: [paid('b', 2000, ['a']), paid('c', 2000, ['b'])],
+    });
+    expect(debts(g)).toHaveLength(2);
+  });
+
+  it('nets a pair in both directions', () => {
+    const g = ledger({
+      members: ['a', 'b'],
+      expenses: [paid('b', 3000, ['a']), paid('a', 1000, ['b'])],
+    });
+    expect(pairwise(g)).toEqual([{ fromId: 'a', toId: 'b', amount: 2000 }]);
+  });
+
+  it('a settle-up clears the debt', () => {
+    const g = ledger({
+      members: ['a', 'b'],
+      expenses: [paid('b', 3000, ['a', 'b'])],
+      payments: [{ fromId: 'a', toId: 'b', amount: 1500 }],
+    });
+    expect(debts(g)).toEqual([]);
+    expect(debts({ ...g, simplify: false })).toEqual([]);
+  });
+
+  it('handles several payers on one expense', () => {
+    const e: ExpenseLike = {
+      amount: 9000,
+      rate: 1,
+      method: 'equal',
+      paidBy: { a: 6000, b: 3000 },
+      values: {},
+      items: [],
+    };
+    const g = ledger({ expenses: [e] });
+    expect(Object.fromEntries(net(g))).toEqual({ a: 3000, b: 0, c: -3000 });
+    expect(debts(g)).toEqual([{ fromId: 'c', toId: 'a', amount: 3000 }]);
+  });
+
+  it('converts expenses in another currency', () => {
+    const e: ExpenseLike = { ...paid('a', 1000, ['a', 'b']), rate: 117 };
+    const g = ledger({ members: ['a', 'b'], expenses: [e] });
+    expect(debts(g)).toEqual([{ fromId: 'b', toId: 'a', amount: 58_500 }]);
+  });
+
+  it('simplify never needs more than people − 1 transfers', () => {
+    const balances = new Map([
+      ['a', -500],
+      ['b', -300],
+      ['c', 200],
+      ['d', 600],
+    ]);
+    const out = simplify(balances);
+    expect(out.length).toBeLessThanOrEqual(3);
+    expect(out.reduce((s, d) => s + d.amount, 0)).toBe(800);
+  });
+
+  it('shows my side of the debts', () => {
+    const list = [
+      { fromId: 'b', toId: 'me', amount: 500 },
+      { fromId: 'me', toId: 'c', amount: 200 },
+      { fromId: 'b', toId: 'c', amount: 100 },
+    ];
+    expect(Object.fromEntries(withMe(list, 'me'))).toEqual({ b: 500, c: -200 });
+  });
+});

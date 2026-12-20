@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 import { eq } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
+import { toRsdMinor } from '@/utils/amount';
 
 import { moneyKeys } from './queries';
 import {
@@ -12,7 +13,6 @@ import {
   type Frequency,
   type Space,
 } from './schema';
-import { toRsdMinor } from '../domain/amount';
 import { newId } from '../domain/ids';
 import { pickRate } from '../domain/rates';
 import { missingOccurrences } from '../domain/recurring';

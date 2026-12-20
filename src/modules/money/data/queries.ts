@@ -3,6 +3,7 @@ import { asc, eq, inArray } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
 import type { DbTx } from '@/lib/events';
+import { toRsdMinor } from '@/utils/amount';
 
 import {
   type CategoryKind,
@@ -15,7 +16,6 @@ import {
   type Space,
   spaces,
 } from './schema';
-import { toRsdMinor } from '../domain/amount';
 import { defaultCategories, normalizeName } from '../domain/categories';
 import { newId } from '../domain/ids';
 import type { ItemDraft } from '../domain/items';

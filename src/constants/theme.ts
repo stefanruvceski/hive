@@ -174,6 +174,7 @@ export const AppTints = {
   books: { dark: '#FDBA74', light: '#C2410C' },
   drawify: { dark: '#C4B5FD', light: '#6D28D9' },
   music: { dark: '#F9A8D4', light: '#BE185D' },
+  split: { dark: '#818CF8', light: '#4338CA' },
 } as const;
 
 export type AppTint = keyof typeof AppTints;

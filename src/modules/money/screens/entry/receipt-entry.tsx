@@ -5,9 +5,9 @@ import { ThemedText } from '@/components/themed-text';
 import { KeyValueRow } from '@/components/ui/key-value-row';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { Spacing } from '@/constants/theme';
+import { formatMinor } from '@/utils/amount';
 
 import type { Entry } from '../../data/queries';
-import { formatMinor } from '../../domain/amount';
 import { receiptIdOf } from '../../domain/receipt-entries';
 import { MoneyScreen } from '../components/money-screen';
 

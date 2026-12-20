@@ -4,9 +4,9 @@ import { useState } from 'react';
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { useToday } from '@/hooks/use-today';
+import { baseCurrency, currencies, parseRate } from '@/utils/amount';
 
 import { useSaveRate } from '../../data/queries';
-import { baseCurrency, currencies, parseRate } from '../../domain/amount';
 import { isIsoDate } from '../../domain/dates';
 import { Chips, Field, Group } from '../components/fields';
 import { MoneyScreen } from '../components/money-screen';

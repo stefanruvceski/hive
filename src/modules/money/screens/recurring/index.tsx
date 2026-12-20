@@ -6,10 +6,10 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { GlassButton } from '@/components/ui/glass-button';
 import { Spacing } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
+import { formatMinor } from '@/utils/amount';
 
 import { useCategories } from '../../data/queries';
 import { type Rule, useRecurring, useStopRule } from '../../data/recurring-queries';
-import { formatMinor } from '../../domain/amount';
 import { weekdayName } from '../../domain/recurring';
 import { Group } from '../components/fields';
 import { Gate } from '../components/gate';

@@ -1,6 +1,7 @@
 // Pure Money logic: searching, filtering and CSV export of entries. Tested in search.test.ts.
 
-import { minorToText } from './amount';
+import { minorToText } from '@/utils/amount';
+
 import type { EntryLike } from './entries';
 import type { EntryKind } from '../data/schema';
 

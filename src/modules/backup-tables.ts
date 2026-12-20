@@ -20,6 +20,17 @@ import {
   moneyRecurring,
 } from './money/data/schema';
 import {
+  splitExpenses,
+  splitGroups,
+  splitItemPeople,
+  splitItems,
+  splitMembers,
+  splitPayers,
+  splitPayments,
+  splitPeople,
+  splitShares,
+} from './split/data/schema';
+import {
   walletCards,
   walletNotSame,
   walletProductAliases,
@@ -42,6 +53,15 @@ export const backupTables = [
   moneyItems,
   moneyRates,
   moneyBudgets,
+  splitPeople,
+  splitGroups,
+  splitMembers,
+  splitExpenses,
+  splitPayers,
+  splitShares,
+  splitItems,
+  splitItemPeople,
+  splitPayments,
   walletCards,
   walletReceipts,
   walletReceiptItems,

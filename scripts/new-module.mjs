@@ -39,6 +39,7 @@ const defaultGroups = {
   money: 'money',
   wallet: 'money',
   invest: 'money',
+  split: 'money',
   health: 'body-mind',
   habits: 'body-mind',
   books: 'creative',

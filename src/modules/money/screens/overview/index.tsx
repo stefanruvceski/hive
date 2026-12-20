@@ -8,9 +8,9 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
+import { formatExact, formatMinor } from '@/utils/amount';
 
 import { useCategories, useEntries, useItems } from '../../data/queries';
-import { formatExact, formatMinor } from '../../domain/amount';
 import { monthLabel, monthOf, shiftMonth } from '../../domain/dates';
 import {
   axisLabel,

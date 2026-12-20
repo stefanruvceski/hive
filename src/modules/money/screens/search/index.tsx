@@ -6,11 +6,11 @@ import { ThemedText } from '@/components/themed-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { Spacing } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
+import { formatExact } from '@/utils/amount';
 
 import { shareCsv } from '../../data/csv-file';
 import { type Entry, useCategories, useEntries, useItems } from '../../data/queries';
 import type { EntryKind } from '../../data/schema';
-import { formatExact } from '../../domain/amount';
 import { isIsoDate } from '../../domain/dates';
 import { categoryLabel, inView } from '../../domain/owners';
 import { emptyFilter, type Filter, filterEntries, isFiltering, toCsv } from '../../domain/search';
