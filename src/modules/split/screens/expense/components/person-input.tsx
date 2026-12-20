@@ -11,12 +11,15 @@ export function PersonInput({
   value,
   onChange,
   unit,
+  signed = false,
   testID,
 }: {
   name: string;
   value: string;
   onChange: (text: string) => void;
   unit: string;
+  /** The value may be negative (an adjustment): the decimal pad has no minus key. */
+  signed?: boolean;
   testID: string;
 }) {
   return (
@@ -30,7 +33,8 @@ export function PersonInput({
           value={value}
           onChangeText={onChange}
           placeholder="0"
-          keyboardType="numbers-and-punctuation"
+          keyboardType={signed ? 'numbers-and-punctuation' : 'decimal-pad'}
+          maxLength={16}
           testID={testID}
         />
       </View>

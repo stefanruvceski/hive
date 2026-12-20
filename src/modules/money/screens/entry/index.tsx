@@ -5,6 +5,7 @@ import { Alert, Pressable, StyleSheet } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useToday } from '@/hooks/use-today';
 import {
   baseCurrency,
@@ -138,6 +139,17 @@ function EntryForm({
     entry?.businessId ?? (startOwner === 'private' ? (live[0]?.id ?? null) : startOwner),
   );
   const space = spaceOfOwner(owner);
+  const leave = useConfirmDiscard({
+    kind,
+    amount,
+    currency,
+    rateText,
+    date,
+    note,
+    categoryId,
+    owner,
+    from,
+  });
 
   const choices = categories.filter(
     (category) =>
@@ -189,7 +201,10 @@ function EntryForm({
         categoryId: isPayout ? null : chosenCategory,
         items: isPayout ? [] : keptItems,
       },
-      { onSuccess: () => router.back(), onError: () => setError('Could not save. Try again.') },
+      {
+        onSuccess: () => leave(() => router.back()),
+        onError: () => setError('Could not save. Try again.'),
+      },
     );
   };
 
@@ -200,7 +215,11 @@ function EntryForm({
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => remove.mutate(entry.id, { onSuccess: () => router.back() }),
+        onPress: () =>
+          remove.mutate(entry.id, {
+            onSuccess: () => leave(() => router.back()),
+            onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
+          }),
       },
     ]);
   };

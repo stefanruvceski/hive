@@ -4,6 +4,7 @@ import { Pressable } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
+import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useThemeName } from '@/hooks/use-theme';
 
 import { useCreateCard } from '../../data/queries';
@@ -44,6 +45,7 @@ export function WalletCardNew() {
   // to type, or when a scan did not tell which program the card is.
   const [typing, setTyping] = useState(false);
   const [scanned, setScanned] = useState(false);
+  const leave = useConfirmDiscard({ number, chosen, name, color, note });
   const showNumber = typing;
   const showName = typing || (scanned && recognised === null);
   // A scan tells the barcode type, and a known program brings its own colors; ask only for the rest.
@@ -57,7 +59,10 @@ export function WalletCardNew() {
 
   const save = () => {
     if (!canSave) return;
-    create.mutate({ name, number, format, color, note }, { onSuccess: () => router.back() });
+    create.mutate(
+      { name, number, format, color, note },
+      { onSuccess: () => leave(() => router.back()) },
+    );
   };
 
   return (

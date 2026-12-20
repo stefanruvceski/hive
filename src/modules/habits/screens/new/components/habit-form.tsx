@@ -4,11 +4,13 @@ import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
+import { KeyboardAvoider } from '@/components/ui/keyboard-avoider';
 import { SaveButton } from '@/components/ui/save-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Fonts, Layout, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useTheme } from '@/hooks/use-theme';
 
 import { ColorGrid } from './color-grid';
@@ -60,6 +62,7 @@ export function HabitForm({ testID, title, initial, onSave, isPending, isError, 
   // `isPending` disables Save only after a re-render; this stops a second quick tap before it.
   // Cleared only on error: after a save the form is on its way out and stays locked.
   const saving = useRef(false);
+  const leave = useConfirmDiscard({ name, emoji, color, schedule, goal, quit, timeOfDay });
 
   const valid = canSave(name) && isValidSchedule(schedule) && (!goal || isValidGoal(goal));
 
@@ -81,7 +84,7 @@ export function HabitForm({ testID, title, initial, onSave, isPending, isError, 
         quit: quit ? true : undefined,
       },
       {
-        onSuccess: close,
+        onSuccess: () => leave(close),
         onError: () => {
           saving.current = false;
         },
@@ -92,92 +95,105 @@ export function HabitForm({ testID, title, initial, onSave, isPending, isError, 
   return (
     <Wallpaper style={styles.container} testID={`${testID}-screen`}>
       <SafeAreaView edges={['top', 'right', 'left']} style={styles.container}>
-        <View style={styles.headerWrap}>
-          <ScreenHeader
-            title={title}
-            onBack={close}
-            backTestID={`${testID}-back`}
-            titleTestID={`${testID}-title`}
-            trailing={
-              <SaveButton onPress={save} disabled={!valid || isPending} testID={`${testID}-save`} />
-            }
-          />
-        </View>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.five }]}
-          testID={`${testID}-scroll`}>
-          <FormGroup title="Name" testID={`${testID}-name-group`}>
-            <View style={styles.nameRow}>
-              <ThemedText aria-hidden>{emoji}</ThemedText>
-              {/* RN TextInput: @expo/ui's TextInput has no Jest implementation (checkpoint B). */}
-              <TextInput
-                value={name}
-                onChangeText={setName}
-                placeholder="e.g. Read 10 pages"
-                placeholderTextColor={theme.textQuaternary}
-                selectionColor={theme.accent}
-                cursorColor={theme.accent}
-                aria-label="Name"
-                autoCapitalize="sentences"
-                returnKeyType="done"
-                style={[styles.input, { color: theme.text }]}
-                testID={`${testID}-name`}
+        <KeyboardAvoider>
+          <View style={styles.headerWrap}>
+            <ScreenHeader
+              title={title}
+              onBack={close}
+              backTestID={`${testID}-back`}
+              titleTestID={`${testID}-title`}
+              trailing={
+                <SaveButton
+                  onPress={save}
+                  disabled={!valid || isPending}
+                  testID={`${testID}-save`}
+                />
+              }
+            />
+          </View>
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={[
+              styles.content,
+              { paddingBottom: insets.bottom + Spacing.five },
+            ]}
+            testID={`${testID}-scroll`}>
+            <FormGroup title="Name" testID={`${testID}-name-group`}>
+              <View style={styles.nameRow}>
+                <ThemedText aria-hidden>{emoji}</ThemedText>
+                {/* RN TextInput: @expo/ui's TextInput has no Jest implementation (checkpoint B). */}
+                <TextInput
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="e.g. Read 10 pages"
+                  placeholderTextColor={theme.textQuaternary}
+                  selectionColor={theme.accent}
+                  cursorColor={theme.accent}
+                  aria-label="Name"
+                  autoCapitalize="sentences"
+                  maxLength={80}
+                  returnKeyType="done"
+                  style={[styles.input, { color: theme.text }]}
+                  testID={`${testID}-name`}
+                />
+              </View>
+            </FormGroup>
+
+            <FormGroup padded testID={`${testID}-emoji-group`}>
+              <EmojiGrid
+                emojis={allHabitEmojis}
+                value={emoji}
+                onChange={setEmoji}
+                testID={`${testID}-emoji`}
+                rows={3}
               />
-            </View>
-          </FormGroup>
+            </FormGroup>
 
-          <FormGroup padded testID={`${testID}-emoji-group`}>
-            <EmojiGrid
-              emojis={allHabitEmojis}
-              value={emoji}
-              onChange={setEmoji}
-              testID={`${testID}-emoji`}
-              rows={3}
-            />
-          </FormGroup>
+            <FormGroup padded testID={`${testID}-color-group`}>
+              <ColorGrid value={color} onChange={setColor} testID={`${testID}-color`} />
+            </FormGroup>
 
-          <FormGroup padded testID={`${testID}-color-group`}>
-            <ColorGrid value={color} onChange={setColor} testID={`${testID}-color`} />
-          </FormGroup>
+            <FormGroup title="Part of the day" padded testID={`${testID}-time-group`}>
+              <SegmentedControl
+                label="Part of the day"
+                options={timeOfDayOptions}
+                value={timeOfDay}
+                onChange={setTimeOfDay}
+                testID={`${testID}-time`}
+              />
+            </FormGroup>
 
-          <FormGroup title="Part of the day" padded testID={`${testID}-time-group`}>
-            <SegmentedControl
-              label="Part of the day"
-              options={timeOfDayOptions}
-              value={timeOfDay}
-              onChange={setTimeOfDay}
-              testID={`${testID}-time`}
-            />
-          </FormGroup>
+            <FormGroup padded testID={`${testID}-schedule-group`}>
+              <ScheduleField
+                value={schedule}
+                onChange={setSchedule}
+                testID={`${testID}-schedule`}
+              />
+            </FormGroup>
 
-          <FormGroup padded testID={`${testID}-schedule-group`}>
-            <ScheduleField value={schedule} onChange={setSchedule} testID={`${testID}-schedule`} />
-          </FormGroup>
+            <FormGroup padded testID={`${testID}-goal-group`}>
+              <GoalField
+                value={goal}
+                onChange={setGoal}
+                quit={quit}
+                onQuitChange={setQuit}
+                testID={`${testID}-goal`}
+              />
+            </FormGroup>
 
-          <FormGroup padded testID={`${testID}-goal-group`}>
-            <GoalField
-              value={goal}
-              onChange={setGoal}
-              quit={quit}
-              onQuitChange={setQuit}
-              testID={`${testID}-goal`}
-            />
-          </FormGroup>
-
-          {isError && (
-            <ThemedText
-              type="footnote"
-              themeColor="danger"
-              role="alert"
-              style={styles.inset}
-              testID={`${testID}-error`}>
-              {"Couldn't save the habit. Try again."}
-            </ThemedText>
-          )}
-          {children}
-        </ScrollView>
+            {isError && (
+              <ThemedText
+                type="footnote"
+                themeColor="danger"
+                role="alert"
+                style={styles.inset}
+                testID={`${testID}-error`}>
+                {"Couldn't save the habit. Try again."}
+              </ThemedText>
+            )}
+            {children}
+          </ScrollView>
+        </KeyboardAvoider>
       </SafeAreaView>
     </Wallpaper>
   );

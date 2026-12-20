@@ -51,6 +51,7 @@ export function WalletCardScreen({ id }: { id: string }) {
               rememberDeletedCard(row);
               router.back();
             },
+            onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
           }),
       },
     ]);

@@ -11,7 +11,7 @@ export const Colors = {
     text: '#0F172A',
     textSecondary: '#334155',
     textTertiary: '#475569',
-    textQuaternary: '#64748B',
+    textQuaternary: '#475569',
     /** Cards and sheets. */
     glass: 'rgba(255,255,255,0.62)',
     glassBorder: 'rgba(15,23,42,0.07)',
@@ -23,7 +23,7 @@ export const Colors = {
     /** Fills: primary buttons, switches, active dot, selection ring. */
     accent: '#2DD4BF',
     /** Teal text and icons (light needs the darker shade for contrast). */
-    accentText: '#0F766E',
+    accentText: '#0D665F',
     /** Faint teal behind a list-row icon (Settings). */
     accentFill: 'rgba(45,212,191,0.22)',
     /** Segmented control: track, chosen segment fill and its border. */
@@ -40,7 +40,7 @@ export const Colors = {
     /** Dashed outline of an empty app slot (empty Home). */
     dashedSlot: 'rgba(15,23,42,0.18)',
     onAccent: '#042F2A',
-    danger: '#DC2626',
+    danger: '#B91C1C',
     /** Group folder (GroupSheet.dc.html): the tint over the blurred Home behind an open folder. */
     folderDim: 'rgba(238,242,245,0.45)',
     /** The same where Home can't be blurred (Android: the folder is its own screen). */
@@ -51,7 +51,7 @@ export const Colors = {
     field: 'rgba(255,255,255,0.85)',
     fieldBorder: 'rgba(15,23,42,0.10)',
     /** Quiet icons: up / down chevrons, Cancel. */
-    iconMuted: '#64748B',
+    iconMuted: '#475569',
     /** The action bar for the selected app. */
     bar: 'rgba(255,255,255,0.78)',
     /** Border of a group that offers "Move <app> here". */
@@ -68,7 +68,7 @@ export const Colors = {
     text: '#F8FAFC',
     textSecondary: '#CBD5E1',
     textTertiary: '#A3AEC2',
-    textQuaternary: '#8B95A7',
+    textQuaternary: '#A3AEC2',
     glass: 'rgba(17,26,46,0.52)',
     glassBorder: 'rgba(255,255,255,0.09)',
     control: 'rgba(255,255,255,0.08)',

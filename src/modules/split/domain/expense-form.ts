@@ -1,12 +1,14 @@
 // Pure Split logic behind the expense form: field text ↔ stored values. Tested in expense-form.test.ts.
 
+import { normalizeDecimal } from '@/utils/amount';
+
 import type { SplitMethod } from '../data/schema';
 
 /** "12", "12.5", "−3,20" → minor units (may be zero or negative); null when it isn't a number. */
 export function parseSigned(text: string): number | null {
-  const t = text.trim().replace('−', '-');
+  const t = normalizeDecimal(text);
   if (t === '') return 0;
-  const match = /^(-?)(\d{1,12})(?:[.,](\d{1,2}))?$/.exec(t);
+  const match = /^(-?)(\d{1,12})(?:\.(\d{1,2}))?$/.exec(t);
   if (!match) return null;
   const minor = Number(match[2]) * 100 + Number((match[3] ?? '').padEnd(2, '0'));
   return match[1] === '-' ? -minor : minor;
@@ -14,7 +16,7 @@ export function parseSigned(text: string): number | null {
 
 /** "60", "12.5" → 60, 12.5; empty is 0; null when it isn't a non-negative number. */
 export function parseNumber(text: string): number | null {
-  const t = text.trim().replace(',', '.');
+  const t = normalizeDecimal(text);
   if (t === '') return 0;
   return /^\d{1,9}(\.\d{1,4})?$/.test(t) ? Number(t) : null;
 }

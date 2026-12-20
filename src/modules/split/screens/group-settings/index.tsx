@@ -159,7 +159,11 @@ function SettingsForm({
         {
           text: 'Delete',
           style: 'destructive',
-          onPress: () => remove.mutate(group.id, { onSuccess: () => router.dismissTo('/split') }),
+          onPress: () =>
+            remove.mutate(group.id, {
+              onSuccess: () => router.dismissTo('/split'),
+              onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
+            }),
         },
       ],
     );

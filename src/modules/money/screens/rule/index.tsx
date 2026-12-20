@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useToday } from '@/hooks/use-today';
 import { baseCurrency, currencies, minorToText, parseAmount } from '@/utils/amount';
 
@@ -82,6 +83,17 @@ function RuleForm({
   const [owner, setOwner] = useState(startOwner);
   const space = spaceOfOwner(owner);
   const [error, setError] = useState<string | null>(null);
+  const leave = useConfirmDiscard({
+    kind,
+    amount,
+    currency,
+    categoryId,
+    note,
+    frequency,
+    day,
+    start,
+    owner,
+  });
 
   const choices = categories.filter((c) => c.space === space && c.kind === kind && !c.archivedAt);
   const chosen = choices.some((c) => c.id === categoryId) ? categoryId : null;
@@ -114,7 +126,7 @@ function RuleForm({
         day: dayNumber,
         startDate: start,
       },
-      { onSuccess: () => router.back() },
+      { onSuccess: () => leave(() => router.back()) },
     );
   };
 

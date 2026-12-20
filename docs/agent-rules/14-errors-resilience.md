@@ -44,6 +44,8 @@
 - 401/403 lead to the sign-in flow once auth exists; 404 offers a way back.
 - If cached data exists, keep showing it when a background refetch fails — don't replace it with an error screen.
 - Offline: under the default `networkMode: 'online'`, queries pause (`isPaused`) rather than error; surface `isPaused` where it matters (07 §9). Never zero out `gcTime`.
+- A form with unsaved changes calls [`useConfirmDiscard(fields)`](../../src/hooks/use-confirm-discard.ts) and routes its save/delete navigation through the returned `leave`, so Back, swipe and hardware back ask first.
+- A destructive mutation passes `onError` with a short alert ("Could not delete … Try again."): a failed delete never fails silently.
 - Retry calls `refetch()` / boundary `retry` — never a reload hack or navigate-away as the only fix.
 - States carry stable kebab-case `testID`s and are asserted in tests/Maestro ([09](09-testing.md)); see `error-state.test.tsx`.
 

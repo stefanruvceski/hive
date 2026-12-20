@@ -7,7 +7,12 @@ import { useCreateHabit } from '../../data/queries';
 
 // The database boundary: the module's query hooks (09 §5).
 jest.mock('../../data/queries');
-jest.mock('expo-router', () => ({ router: { dismissTo: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  // The unsaved-changes guard (useConfirmDiscard) has its own test.
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: jest.fn(),
+  router: { dismissTo: jest.fn() },
+}));
 
 const mutate = jest.fn();
 function mockCreate(state: object = {}) {

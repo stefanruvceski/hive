@@ -9,9 +9,26 @@ export const baseCurrency: Currency = 'RSD';
 /** Largest amount accepted, in minor units: keeps arithmetic far inside safe integers. */
 export const maxMinor = 99_999_999_999;
 
-/** "12", "12.5", "12,50" → minor units; null for anything else, zero and too large included. */
+/**
+ * Field text as a plain decimal with a dot, read the Serbian way as well: "1.234,56" → "1234.56",
+ * "1.234.567" → "1234567", "12,5" → "12.5", spaces (also no-break) and "−" allowed. A lone dot
+ * stays a decimal point ("1.234" → "1.234"), as on the decimal keypad. Anything else comes back
+ * unchanged for the caller's own check to refuse.
+ */
+export function normalizeDecimal(text: string): string {
+  const t = text
+    .trim()
+    .replace(/[\s\u00A0\u202F]/g, '')
+    .replace('−', '-');
+  if (/^-?\d{1,3}(\.\d{3})+,\d+$/.test(t) || /^-?\d{1,3}(\.\d{3}){2,}$/.test(t)) {
+    return t.replace(/\./g, '').replace(',', '.');
+  }
+  return (t.match(/,/g) ?? []).length === 1 && !t.includes('.') ? t.replace(',', '.') : t;
+}
+
+/** "12", "12.5", "12,50", "1.234,50" → minor units; null for anything else, zero and too large included. */
 export function parseAmount(text: string): number | null {
-  const match = /^(\d{1,12})(?:[.,](\d{1,2}))?$/.exec(text.trim());
+  const match = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(normalizeDecimal(text));
   if (!match) return null;
   const minor = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
   return minor > 0 && minor <= maxMinor ? minor : null;
@@ -49,7 +66,7 @@ export const minorToText = (minor: number): string => (minor / 100).toFixed(2);
 
 /** A positive rate with up to six decimals ("117,2" or "117.2"); null otherwise. */
 export function parseRate(text: string): number | null {
-  const match = /^(\d{1,6})(?:[.,](\d{1,6}))?$/.exec(text.trim());
+  const match = /^(\d{1,6})(?:\.(\d{1,6}))?$/.exec(normalizeDecimal(text));
   if (!match) return null;
   const rate = Number(`${match[1]}.${match[2] ?? '0'}`);
   return rate > 0 ? rate : null;

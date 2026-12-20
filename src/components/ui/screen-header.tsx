@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { type ReactNode, useState } from 'react';
+import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlassButton } from '@/components/ui/glass-button';
@@ -30,8 +30,14 @@ export function ScreenHeader({
   titleEnd,
   trailing,
 }: ScreenHeaderProps) {
-  // Both sides are as wide as the wider one, so the title is centered on the screen.
-  const side = trailing ? TRAILING_WIDTH : Layout.control.size;
+  // Both sides are as wide as the wider one, so the title is centered on the screen. The trailing
+  // side is measured, so one button, two buttons or a text action all keep the title centered.
+  const [trailingWidth, setTrailingWidth] = useState(0);
+  const side = Math.max(Layout.control.size, trailing ? trailingWidth : 0);
+  const measure = (event: LayoutChangeEvent) => {
+    const width = Math.ceil(event.nativeEvent.layout.width);
+    if (width !== trailingWidth) setTrailingWidth(width);
+  };
   return (
     <View style={styles.header}>
       <View style={{ minWidth: side }}>
@@ -49,13 +55,14 @@ export function ScreenHeader({
         </ThemedText>
         {titleEnd}
       </View>
-      <View style={[styles.trailing, { minWidth: side }]}>{trailing}</View>
+      <View style={[styles.trailing, { minWidth: side }]}>
+        <View style={styles.trailingContent} onLayout={measure}>
+          {trailing}
+        </View>
+      </View>
     </View>
   );
 }
-
-/** Room for two round buttons (44 pt each) at the end. */
-const TRAILING_WIDTH = 96;
 
 const styles = StyleSheet.create({
   header: {
@@ -75,6 +82,9 @@ const styles = StyleSheet.create({
   trailing: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
+  },
+  trailingContent: {
+    flexDirection: 'row',
     gap: Spacing.one,
   },
 });

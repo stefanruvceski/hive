@@ -82,6 +82,7 @@ export function ItemRow({
                 value={quantity}
                 onChangeText={setQuantity}
                 keyboardType="decimal-pad"
+                maxLength={16}
                 selectionColor={theme.accent}
                 style={[styles.editInput, { color: theme.text }]}
                 testID={`wallet-receipt-item-qty-${item.id}`}
@@ -91,6 +92,7 @@ export function ItemRow({
                 value={price}
                 onChangeText={setPrice}
                 keyboardType="decimal-pad"
+                maxLength={16}
                 selectionColor={theme.accent}
                 style={[styles.editInput, { color: theme.text }]}
                 testID={`wallet-receipt-item-price-${item.id}`}

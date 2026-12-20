@@ -6,6 +6,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Fonts, Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { normalizeDecimal } from '@/utils/amount';
 
 import { type Goal, aggregations } from '../../../domain/goal';
 
@@ -66,13 +67,14 @@ export function GoalField({ value, onChange, quit = false, onQuitChange, testID 
               aria-label="Unit"
               autoCapitalize="none"
               style={[...inputStyle, styles.unit]}
+              maxLength={20}
               testID={`${testID}-unit`}
             />
             <TextInput
               value={targetText}
               onChangeText={(text) => {
                 setTargetText(text);
-                const target = Number(text.replace(',', '.'));
+                const target = Number(normalizeDecimal(text));
                 onChange({ ...value, target: Number.isFinite(target) ? target : 0 });
               }}
               placeholder={quit ? 'Daily limit' : 'Daily target'}
@@ -82,6 +84,7 @@ export function GoalField({ value, onChange, quit = false, onQuitChange, testID 
               aria-label={quit ? 'Daily limit' : 'Daily target'}
               keyboardType="decimal-pad"
               style={[...inputStyle, styles.target]}
+              maxLength={10}
               testID={`${testID}-target`}
             />
           </View>

@@ -5,6 +5,7 @@ import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { Layout, Spacing } from '@/constants/theme';
+import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useToday } from '@/hooks/use-today';
 import { minorToText, parseAmount } from '@/utils/amount';
 
@@ -98,6 +99,7 @@ function SettleForm({
   const [date, setDate] = useState(payment?.date ?? today);
   const [note, setNote] = useState(payment?.note ?? '');
   const [error, setError] = useState<string | null>(null);
+  const leave = useConfirmDiscard({ fromId, toId, amount, date, note });
   const name = (id: string) => {
     const p = people.find((x) => x.id === id);
     return p?.isMe ? 'You' : (p?.name ?? '?');
@@ -113,7 +115,7 @@ function SettleForm({
     save.mutate(
       { id: payment?.id ?? null, groupId: group.id, fromId, toId, amount: minor, date, note },
       {
-        onSuccess: () => router.back(),
+        onSuccess: () => leave(() => router.back()),
         onError: (e) => setError(e instanceof Error ? e.message : 'Could not save.'),
       },
     );
@@ -126,7 +128,11 @@ function SettleForm({
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => remove.mutate(payment.id, { onSuccess: () => router.back() }),
+        onPress: () =>
+          remove.mutate(payment.id, {
+            onSuccess: () => leave(() => router.back()),
+            onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
+          }),
       },
     ]);
   };

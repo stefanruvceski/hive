@@ -1,13 +1,6 @@
 import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlassSurface } from '@/components/ui/glass-surface';
@@ -37,9 +30,7 @@ export function TodoEditSheet({ visible, title, timeOfDay, onSave, onClose }: Pr
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.container}>
+      <KeyboardAvoidingView behavior="padding" style={styles.container}>
         <Pressable
           role="button"
           aria-label="Close"
@@ -47,45 +38,49 @@ export function TodoEditSheet({ visible, title, timeOfDay, onSave, onClose }: Pr
           testID="habits-todo-edit-backdrop"
           style={[StyleSheet.absoluteFill, { backgroundColor: theme.background, opacity: 0.6 }]}
         />
-        <GlassSurface
-          kind="glass"
-          radius={Layout.radius.sheet}
-          style={styles.sheet}
-          testID="habits-todo-edit-sheet">
-          <ThemedText type="headline" role="heading">
-            Edit to-do
-          </ThemedText>
-          <View style={[styles.field, { borderColor: theme.controlBorder }]}>
-            <TextInput
-              value={text}
-              onChangeText={setText}
-              placeholder="To-do"
-              placeholderTextColor={theme.textQuaternary}
-              selectionColor={theme.accent}
-              cursorColor={theme.accent}
-              aria-label="To-do title"
-              returnKeyType="done"
-              style={[styles.input, { color: theme.text }]}
-              testID="habits-todo-edit-input"
+        {/* Above the Android navigation bar and the iOS home indicator. */}
+        <SafeAreaView edges={['bottom']}>
+          <GlassSurface
+            kind="glass"
+            radius={Layout.radius.sheet}
+            style={styles.sheet}
+            testID="habits-todo-edit-sheet">
+            <ThemedText type="headline" role="heading">
+              Edit to-do
+            </ThemedText>
+            <View style={[styles.field, { borderColor: theme.controlBorder }]}>
+              <TextInput
+                value={text}
+                onChangeText={setText}
+                placeholder="To-do"
+                placeholderTextColor={theme.textQuaternary}
+                selectionColor={theme.accent}
+                cursorColor={theme.accent}
+                aria-label="To-do title"
+                returnKeyType="done"
+                style={[styles.input, { color: theme.text }]}
+                maxLength={120}
+                testID="habits-todo-edit-input"
+              />
+            </View>
+            <SegmentedControl
+              label="Part of the day"
+              options={timeOfDayOptions}
+              value={part}
+              onChange={setPart}
+              testID="habits-todo-edit-time"
             />
-          </View>
-          <SegmentedControl
-            label="Part of the day"
-            options={timeOfDayOptions}
-            value={part}
-            onChange={setPart}
-            testID="habits-todo-edit-time"
-          />
-          <PrimaryButton
-            label="Save"
-            onPress={() => onSave({ title: normalizeName(text), timeOfDay: part })}
-            disabled={!canSave(text)}
-            testID="habits-todo-edit-save"
-          />
-          <View style={styles.actions}>
-            <TextButton label="Cancel" onPress={onClose} testID="habits-todo-edit-cancel" />
-          </View>
-        </GlassSurface>
+            <PrimaryButton
+              label="Save"
+              onPress={() => onSave({ title: normalizeName(text), timeOfDay: part })}
+              disabled={!canSave(text)}
+              testID="habits-todo-edit-save"
+            />
+            <View style={styles.actions}>
+              <TextButton label="Cancel" onPress={onClose} testID="habits-todo-edit-cancel" />
+            </View>
+          </GlassSurface>
+        </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>
   );

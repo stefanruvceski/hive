@@ -117,6 +117,7 @@ export function ReceiptsTab({ scanning = false, onScanningChange, pib, onClearPi
           selectionColor={theme.accent}
           value={query}
           onChangeText={setQuery}
+          maxLength={100}
           testID="wallet-receipt-search"
           style={[styles.input, { color: theme.text }]}
         />

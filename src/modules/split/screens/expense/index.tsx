@@ -6,6 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Layout, Spacing } from '@/constants/theme';
+import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useToday } from '@/hooks/use-today';
 import { formatExact, minorToText, parseAmount } from '@/utils/amount';
 
@@ -146,6 +147,20 @@ function ExpenseForm({
       [],
   );
   const [error, setError] = useState<string | null>(null);
+  const leave = useConfirmDiscard({
+    groupId,
+    what,
+    amountText,
+    date,
+    category,
+    note,
+    payer,
+    several,
+    method,
+    checked: [...checked],
+    inputs,
+    items,
+  });
 
   const name = (pid: string) =>
     pid === me ? 'You' : (people.find((p) => p.id === pid)?.name ?? '?');
@@ -191,7 +206,7 @@ function ExpenseForm({
     if ('error' in built) return setError(built.error);
     setError(null);
     save.mutate(built.draft, {
-      onSuccess: () => router.back(),
+      onSuccess: () => leave(() => router.back()),
       onError: (e) => setError(e instanceof Error ? e.message : 'Could not save.'),
     });
   };
@@ -203,7 +218,11 @@ function ExpenseForm({
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => remove.mutate(expense.id, { onSuccess: () => router.back() }),
+        onPress: () =>
+          remove.mutate(expense.id, {
+            onSuccess: () => leave(() => router.back()),
+            onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
+          }),
       },
     ]);
   };
@@ -335,6 +354,7 @@ function ExpenseForm({
               value={inputs[m] ?? ''}
               onChange={(t) => setInput(m, t)}
               unit={unit}
+              signed={method === 'adjust'}
               testID={`split-expense-value-${m}`}
             />
           ))

@@ -71,6 +71,7 @@ function ReceiptView({ receipt }: { receipt: Receipt }) {
               rememberDeletedReceipt(row);
               router.back();
             },
+            onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
           }),
       },
     ]);

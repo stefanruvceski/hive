@@ -5,6 +5,7 @@ import {
   formatMinor,
   formatWhole,
   minorToText,
+  normalizeDecimal,
   parseAmount,
   parseRate,
   toRsdMinor,
@@ -24,8 +25,28 @@ describe('parseAmount', () => {
     }
   });
 
+  it('reads Serbian thousands and spaces', () => {
+    expect(parseAmount('1.234,56')).toBe(123456);
+    expect(parseAmount('1.234.567')).toBe(123456700);
+    expect(parseAmount('1\u00A0234,5')).toBe(123450);
+    expect(parseRate('117,25')).toBe(117.25);
+  });
+
   it('refuses an amount beyond the limit', () => {
     expect(parseAmount('9999999999999')).toBeNull();
+  });
+});
+
+describe('normalizeDecimal', () => {
+  it.each([
+    ['12,5', '12.5'],
+    ['1.234,56', '1234.56'],
+    ['−3,20', '-3.20'],
+    ['1.234', '1.234'],
+    ['1,2,3', '1,2,3'],
+    [' 1 000 ', '1000'],
+  ])('%s -> %s', (text, expected) => {
+    expect(normalizeDecimal(text)).toBe(expected);
   });
 });
 

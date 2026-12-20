@@ -10,7 +10,12 @@ import { category, loaded, metrics } from '../test-data';
 jest.mock('../../data/queries');
 jest.mock('../../data/business-queries');
 jest.mock('../../data/recurring-queries');
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  // The unsaved-changes guard (useConfirmDiscard) has its own test.
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: jest.fn(),
+  router: { push: jest.fn(), back: jest.fn() },
+}));
 // Monday 2 November 2026.
 jest.mock('@/hooks/use-today', () => ({ useToday: () => '2026-11-02' }));
 

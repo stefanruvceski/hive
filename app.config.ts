@@ -89,9 +89,11 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
     [
       'expo-splash-screen',
       {
-        backgroundColor: '#208AEF',
+        // The app's own background (Colors.light/dark.background), so launch blends into Home.
+        backgroundColor: '#EEF2F5',
         image: './assets/images/splash-icon.png',
         imageWidth: 76,
+        dark: { backgroundColor: '#0A0F1C' },
       },
     ],
     // Release builds: R8 shrinks and minifies the Java/Kotlin code and drops unused resources.

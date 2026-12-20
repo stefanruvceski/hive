@@ -40,6 +40,7 @@ export function TodoAdd({ onAdd }: Props) {
           aria-label="New to-do"
           returnKeyType="done"
           style={[styles.input, { color: theme.text }]}
+          maxLength={120}
           testID="habits-todo-add-input"
         />
         <PrimaryButton

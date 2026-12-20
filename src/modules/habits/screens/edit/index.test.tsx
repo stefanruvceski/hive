@@ -7,7 +7,12 @@ import { HabitsEdit } from './index';
 import { useArchiveHabit, useHabits, useUpdateHabit } from '../../data/queries';
 
 jest.mock('../../data/queries');
-jest.mock('expo-router', () => ({ router: { dismissTo: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  // The unsaved-changes guard (useConfirmDiscard) has its own test.
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: jest.fn(),
+  router: { dismissTo: jest.fn() },
+}));
 
 const update = jest.fn();
 const archive = jest.fn();

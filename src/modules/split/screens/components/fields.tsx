@@ -37,8 +37,11 @@ type FieldProps = Pick<
   testID: string;
 };
 
+/** Longest text a field takes unless the caller sets its own `maxLength`. */
+const FIELD_MAX_LENGTH = 200;
+
 /** A single-line text field with an accessible label. */
-export function Field({ label, testID, ...rest }: FieldProps) {
+export function Field({ label, testID, maxLength = FIELD_MAX_LENGTH, ...rest }: FieldProps) {
   const theme = useTheme();
   return (
     <TextInput
@@ -46,6 +49,7 @@ export function Field({ label, testID, ...rest }: FieldProps) {
       placeholderTextColor={theme.textQuaternary}
       selectionColor={theme.accent}
       testID={testID}
+      maxLength={maxLength}
       style={[styles.input, { color: theme.text }]}
       {...rest}
     />
@@ -79,6 +83,7 @@ export function Chips<T extends string>({
           aria-label={option.label}
           onPress={() => onChange(option.value)}
           testID={`${idPrefix}-${option.value}`}
+          hitSlop={Spacing.one}
           style={[
             styles.chip,
             { borderColor: theme.controlBorder },
@@ -123,6 +128,7 @@ export function MultiChips({
           aria-label={option.label}
           onPress={() => onToggle(option.value)}
           testID={`${idPrefix}-${option.value}`}
+          hitSlop={Spacing.one}
           style={[
             styles.chip,
             { borderColor: theme.controlBorder },
@@ -184,9 +190,9 @@ const styles = StyleSheet.create({
   },
   chips: { paddingVertical: Spacing.one },
   chip: {
-    minHeight: 36,
+    minHeight: Layout.minTouch,
     paddingHorizontal: Spacing.three,
-    borderRadius: 18,
+    borderRadius: Layout.minTouch / 2,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',

@@ -50,7 +50,8 @@ export default function RootLayout() {
               <Stack.Screen name="group/[id]" options={groupFolderOptions(scheme)} />
               <Stack.Screen name="customize" options={customizeOptions(scheme)} />
             </Stack>
-            <StatusBar style="auto" />
+            {/* Follows the in-app appearance, not the system one. */}
+            <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
           </ThemeProvider>
         </AppearanceGate>
       </QueryClientProvider>
