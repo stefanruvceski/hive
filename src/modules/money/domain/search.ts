@@ -71,7 +71,16 @@ export function filterEntries<T extends SearchEntry>(
   });
 }
 
-const quote = (cell: string) => (/[",\r\n;]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell);
+/**
+ * A text cell a spreadsheet would run as a formula ("=", "+", "-", "@", tab, CR first) gets a
+ * leading apostrophe; plain numbers such as "-12.50" stay numbers.
+ */
+const defuse = (cell: string) =>
+  /^[=+\-@\t\r]/.test(cell) && !/^-?\d+(\.\d+)?$/.test(cell) ? `'${cell}` : cell;
+const quote = (raw: string) => {
+  const cell = defuse(raw);
+  return /[",\r\n;]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+};
 
 export const csvHeader = [
   'date',

@@ -45,19 +45,31 @@ export async function writeBackupToFolder(
   tmp.rename(name);
 }
 
+/** Larger than any real backup: a bigger file is refused before it is read into memory. */
+export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
+
+/** The file's text, unless it is too large to be a backup. */
+async function backupText(file: File): Promise<string> {
+  if (typeof file.size === 'number' && file.size > MAX_BACKUP_BYTES) {
+    throw new Error('This file is too large to be a Hive backup.');
+  }
+  return file.text();
+}
+
 /** The text of the newest backup in the folder; null when it has none. */
 export async function readLatestFromFolder(folderUri: string): Promise<string | null> {
   const files = new Directory(folderUri)
     .list()
     .filter((entry): entry is File => entry instanceof File);
   const name = latestAppBackupName(files.map((file) => file.name));
-  return name === null ? null : (files.find((file) => file.name === name)?.text() ?? null);
+  const file = name === null ? undefined : files.find((f) => f.name === name);
+  return file ? backupText(file) : null;
 }
 
 /** Lets the user pick a file and returns its text; null when they cancel. */
 export async function pickBackupText(): Promise<string | null> {
   const picked = await File.pickFileAsync({ mimeTypes: [mimeType, 'text/plain'] });
-  return picked.canceled ? null : picked.result.text();
+  return picked.canceled ? null : backupText(picked.result);
 }
 
 /** Writes the backup to a temporary file and opens the share sheet (Files, AirDrop, Drive…). */

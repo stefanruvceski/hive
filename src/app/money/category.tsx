@@ -1,9 +1,12 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 
 import { MoneyCategory } from '@/modules/money/screens/category';
+import { firstParam } from '@/utils/route-params';
 
 export default function MoneyCategoryRoute() {
-  const { id, space } = useLocalSearchParams<{ id?: string; space?: string }>();
+  const params = useLocalSearchParams();
+  const id = firstParam(params.id);
+  const space = firstParam(params.space);
   return (
     <>
       <Stack.Screen

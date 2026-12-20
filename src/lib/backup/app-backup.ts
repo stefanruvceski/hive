@@ -55,13 +55,15 @@ function fitsTable(row: unknown, table: Table): row is Row {
   const columns = getTableColumns(table);
   const keys = Object.keys(columns);
   return (
-    Object.keys(row).every((key) => key in columns) &&
+    Object.keys(row).every((key) => Object.hasOwn(columns, key)) &&
     keys.every((key) => {
       const column = columns[key];
       // A column the file leaves out is fine when the table has a default or allows null.
       return (
         column !== undefined &&
-        (key in row ? fitsColumn(row[key], column) : !column.notNull || column.hasDefault)
+        (Object.hasOwn(row, key)
+          ? fitsColumn(row[key], column)
+          : !column.notNull || column.hasDefault)
       );
     })
   );

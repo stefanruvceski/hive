@@ -50,7 +50,15 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
   // Fingerprint-based runtime version: EAS Update only targets builds with identical native code.
   // https://docs.expo.dev/eas-update/runtime-versions/#fingerprint-runtime-version-policy
   runtimeVersion: { policy: 'fingerprint' },
-  updates: EAS_PROJECT_ID ? { url: `https://u.expo.dev/${EAS_PROJECT_ID}` } : undefined,
+  updates: EAS_PROJECT_ID
+    ? {
+        url: `https://u.expo.dev/${EAS_PROJECT_ID}`,
+        // Check on every launch but never wait for the network: the cached bundle starts at once
+        // and a downloaded update applies on the next launch.
+        checkAutomatically: 'ON_LOAD',
+        fallbackToCacheTimeout: 0,
+      }
+    : undefined,
   ios: {
     bundleIdentifier: bundleId,
     // TODO: restore './assets/expo.icon' (Icon Composer file) once it is copied from the original
@@ -69,6 +77,9 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
     predictiveBackGestureEnabled: true,
+    // Hive's data stays on the phone unless the user exports it: no silent Android cloud backup
+    // of hive.db (the in-app backup is the way to move data).
+    allowBackup: false,
     blockedPermissions: variant === 'development' ? undefined : blockedPermissions,
   },
   plugins: [
@@ -103,6 +114,10 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
         android: {
           enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
+          // Worklets are looked up by name from native code; R8 must not rename or drop them.
+          extraProguardRules: '-keep class com.swmansion.worklets.** { *; }',
+          // https only outside development (the dev client loads Metro over http on the LAN).
+          usesCleartextTraffic: variant === 'development',
         },
       },
     ],

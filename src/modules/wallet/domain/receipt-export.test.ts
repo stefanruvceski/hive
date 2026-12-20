@@ -76,6 +76,21 @@ describe('receiptText', () => {
   });
 });
 
+describe('exportFileBase safety', () => {
+  it('keeps path characters out of the name (Zip Slip)', () => {
+    const r = receipt('../../x', { time: '2026-10-25T1/:0' });
+    const name = exportFileBase(r, new Set());
+    expect(name).not.toMatch(/[/\\]|\.\./);
+  });
+});
+
+describe('receiptsCsv defusing', () => {
+  it('prefixes a formula-like note with an apostrophe', () => {
+    const csv = receiptsCsv([{ file: 'a', receipt: receipt('r1', { note: '+cmd|calc' }) }]);
+    expect(csv).toContain(",'+cmd|calc,");
+  });
+});
+
 describe('receiptsCsv', () => {
   it('has a header, one row per receipt and quotes what needs it', () => {
     const csv = receiptsCsv([

@@ -45,8 +45,11 @@ function slug(text: string): string {
 
 /** A file name (no extension) for the receipt that is not in `used` yet; adds it to `used`. */
 export function exportFileBase(r: ExportReceipt, used: Set<string>): string {
-  const t = when(r);
-  const base = `${t.slice(0, 10)}_${t.slice(11, 13)}${t.slice(14, 16)}_${slug(shopTitle(r))}_${r.id.slice(0, 6)}`;
+  // Only digits, letters, "-" and "_" reach the name: a stored time or id can never add a "/" or
+  // ".." and write outside the ZIP's folder when it is unpacked (Zip Slip).
+  const t = when(r).replace(/[^0-9T:-]/g, '0');
+  const id = r.id.slice(0, 6).replace(/[^A-Za-z0-9_-]/g, '_');
+  const base = `${t.slice(0, 10)}_${t.slice(11, 13)}${t.slice(14, 16)}_${slug(shopTitle(r))}_${id}`;
   let name = base;
   for (let n = 2; used.has(name); n++) name = `${base}-${n}`;
   used.add(name);
@@ -59,7 +62,16 @@ export function receiptText(r: ExportReceipt): string {
   return `${body}\n\n${r.url}\n`;
 }
 
-const quote = (cell: string) => (/[",\r\n;]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell);
+/**
+ * A text cell a spreadsheet would run as a formula ("=", "+", "-", "@", tab, CR first) gets a
+ * leading apostrophe; plain numbers such as "-12.50" stay numbers.
+ */
+const defuse = (cell: string) =>
+  /^[=+\-@\t\r]/.test(cell) && !/^-?\d+(\.\d+)?$/.test(cell) ? `'${cell}` : cell;
+const quote = (raw: string) => {
+  const cell = defuse(raw);
+  return /[",\r\n;]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
+};
 const amount = (minor: number | null) => (minor === null ? '' : (minor / 100).toFixed(2));
 
 const csvHeader = [

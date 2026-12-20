@@ -25,6 +25,62 @@ export function isApiConfigured(): boolean {
 
 const DEFAULT_TIMEOUT_MS = 15_000;
 
+const KB = 1024;
+/** The most a public answer may be: a receipt from the tax office is well under this. */
+const DEFAULT_MAX_BYTES = 2 * KB * KB;
+/** Tighter limits for hosts whose answers are known to be small (the NBS rate lists). */
+const MAX_BYTES_BY_HOST: Readonly<Record<string, number>> = {
+  'kurs.resenje.org': 512 * KB,
+  'www.nbs.rs': KB * KB,
+};
+
+/** A public URL refused before any request: not http(s), or not parseable. */
+export class BlockedUrlError extends Error {
+  constructor() {
+    super('Only https URLs can be fetched');
+    this.name = 'BlockedUrlError';
+  }
+}
+
+/** `url` without its query and fragment, for messages: a receipt link's `vl` is personal data. */
+function describe(url: URL) {
+  return `${url.origin}${url.pathname}`;
+}
+
+/** The URL to fetch: https as given, http upgraded to https, anything else refused. */
+function secureUrl(url: string): { href: string; parsed: URL } {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new BlockedUrlError();
+  }
+  if (parsed.protocol === 'https:') return { href: url, parsed };
+  if (parsed.protocol !== 'http:') throw new BlockedUrlError();
+  parsed.protocol = 'https:';
+  return { href: parsed.toString(), parsed };
+}
+
+/**
+ * Refuses an answer that came from another host (a redirect) or is larger than the host's limit.
+ * Mocked responses without `url` or headers pass.
+ */
+function checkResponse(response: Response, parsed: URL) {
+  const label = `GET ${describe(parsed)}`;
+  if (response.url) {
+    const final = new URL(response.url);
+    if (final.protocol !== 'https:' || final.host !== parsed.host) {
+      throw new ApiError(0, `${label} was redirected away`);
+    }
+  }
+  const length = Number(response.headers?.get?.('content-length') ?? NaN);
+  if (Number.isFinite(length) && length > maxBytesFor(parsed)) {
+    throw new ApiError(0, `${label} answered too much`);
+  }
+}
+
+const maxBytesFor = (parsed: URL) => MAX_BYTES_BY_HOST[parsed.hostname] ?? DEFAULT_MAX_BYTES;
+
 /** Minimal typed JSON client. Wrap in TanStack Query hooks — never call directly from components. */
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (env.apiUrl === undefined) throw new ApiNotConfiguredError();
@@ -48,14 +104,18 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
 
 /**
  * GET JSON from a public, keyless third-party URL (never one that needs a secret: nothing in the
- * bundle is secret). Wrap in a query hook like `api()`.
+ * bundle is secret). Wrap in a query hook like `api()`. https only (http is upgraded); a redirect
+ * to another host or an answer over the host's size limit is an `ApiError` with status 0, and
+ * messages never carry the query string.
  */
 export async function publicJson<T>(url: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
-  const response = await fetch(url, {
+  const { href, parsed } = secureUrl(url);
+  const response = await fetch(href, {
     signal: AbortSignal.timeout(timeoutMs),
     headers: { Accept: 'application/json' },
   });
-  if (!response.ok) throw new ApiError(response.status, `GET ${url} failed`);
+  if (!response.ok) throw new ApiError(response.status, `GET ${describe(parsed)} failed`);
+  checkResponse(response, parsed);
   return (await response.json()) as T;
 }
 
@@ -64,10 +124,17 @@ export async function publicJson<T>(url: string, timeoutMs = DEFAULT_TIMEOUT_MS)
  * HTML page). Same rules as `publicJson`; wrap in a data function and classify the failures.
  */
 export async function publicText(url: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
-  const response = await fetch(url, {
+  const { href, parsed } = secureUrl(url);
+  const response = await fetch(href, {
     signal: AbortSignal.timeout(timeoutMs),
     headers: { Accept: 'application/json' },
   });
-  if (!response.ok) throw new ApiError(response.status, `GET ${url} failed`);
-  return await response.text();
+  if (!response.ok) throw new ApiError(response.status, `GET ${describe(parsed)} failed`);
+  checkResponse(response, parsed);
+  const text = await response.text();
+  // A server without Content-Length: every character is at least one byte.
+  if (text.length > maxBytesFor(parsed)) {
+    throw new ApiError(0, `GET ${describe(parsed)} answered too much`);
+  }
+  return text;
 }

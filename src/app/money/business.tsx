@@ -1,9 +1,11 @@
 import { Stack, useLocalSearchParams } from 'expo-router';
 
 import { MoneyBusiness } from '@/modules/money/screens/business';
+import { firstParam } from '@/utils/route-params';
 
 export default function MoneyBusinessRoute() {
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  const params = useLocalSearchParams();
+  const id = firstParam(params.id);
   return (
     <>
       <Stack.Screen
