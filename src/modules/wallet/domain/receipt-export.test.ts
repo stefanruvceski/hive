@@ -5,6 +5,7 @@ import {
   exportFileBase,
   receiptsCsv,
   receiptsZip,
+  receiptsZipAsync,
   receiptsZipName,
   receiptText,
 } from './receipt-export';
@@ -120,5 +121,13 @@ describe('receiptsZip', () => {
   it('is just the CSV header when there are no receipts', () => {
     const files = unzipSync(receiptsZip([]));
     expect(Object.keys(files)).toEqual(['receipts.csv']);
+  });
+});
+
+describe('receiptsZipAsync', () => {
+  it('builds the same files as receiptsZip, yielding between batches', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => receipt(`r${i}`));
+    const names = (zip: Uint8Array) => Object.keys(unzipSync(zip)).sort();
+    expect(names(await receiptsZipAsync(many))).toEqual(names(receiptsZip(many)));
   });
 });

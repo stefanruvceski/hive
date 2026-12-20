@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { useId } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
@@ -121,6 +122,8 @@ export function CardFace({ look, name, detail, testID }: Props) {
   const { from, to, ink } = look;
   const stacked = useStackedRow();
   const logo = look.brand ? cardLogos[look.brand] : undefined;
+  // Unique per card: SVG ids are global on some renderers, so two faces must not share "bg".
+  const gradient = `card-bg-${useId().replace(/:/g, '')}`;
   return (
     <View style={styles.face} testID={testID}>
       <Svg
@@ -128,12 +131,12 @@ export function CardFace({ look, name, detail, testID }: Props) {
         preserveAspectRatio="xMidYMid slice"
         style={StyleSheet.absoluteFill}>
         <Defs>
-          <LinearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <LinearGradient id={gradient} x1="0" y1="0" x2="1" y2="1">
             <Stop offset="0" stopColor={from} />
             <Stop offset="1" stopColor={to} />
           </LinearGradient>
         </Defs>
-        <Rect width={W} height={H} fill="url(#bg)" />
+        <Rect width={W} height={H} fill={`url(#${gradient})`} />
         <Motif style={look.style} ink={ink} />
         <Circle cx={0} cy={0} r={70} fill={hex(0xffffff)} fillOpacity={0.12} />
       </Svg>

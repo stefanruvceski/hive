@@ -1,4 +1,11 @@
-import { type DragItem, dropToEdit, hitTest, indicatorFor, type Layouts } from './drop-target';
+import {
+  type DragItem,
+  dropToEdit,
+  hitTest,
+  indicatorFor,
+  type Layouts,
+  sameTarget,
+} from './drop-target';
 
 const r = (x: number, y: number, width = 80, height = 80) => ({ x, y, width, height });
 
@@ -228,5 +235,21 @@ describe('indicatorFor', () => {
     ).toEqual({ shape: 'bar', rect: { x: 0, y: 428, width: 320, height: 4 } });
     expect(indicatorFor(app('x'), null, layouts, bar, gap)).toBeNull();
     expect(indicatorFor(app('x'), { kind: 'dock-full' }, layouts, bar, gap)).toBeNull();
+  });
+});
+
+describe('sameTarget', () => {
+  it('compares targets by place, not by object', () => {
+    expect(sameTarget({ kind: 'dock', slot: 1 }, { kind: 'dock', slot: 1 })).toBe(true);
+    expect(sameTarget({ kind: 'dock', slot: 1 }, { kind: 'dock', slot: 2 })).toBe(false);
+    expect(
+      sameTarget(
+        { kind: 'group', groupId: 'a', index: 0 },
+        { kind: 'group', groupId: 'b', index: 0 },
+      ),
+    ).toBe(false);
+    expect(sameTarget({ kind: 'hidden' }, { kind: 'hidden' })).toBe(true);
+    expect(sameTarget({ kind: 'hidden' }, null)).toBe(false);
+    expect(sameTarget(null, null)).toBe(true);
   });
 });

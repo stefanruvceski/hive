@@ -100,15 +100,39 @@ export function receiptsCsv(rows: readonly { file: string; receipt: ExportReceip
   return `﻿${lines.map((cells) => cells.map(quote).join(',')).join('\r\n')}\r\n`;
 }
 
+function exportRows(receipts: readonly ExportReceipt[]) {
+  const used = new Set<string>();
+  return receipts.map((receipt) => ({ file: exportFileBase(receipt, used), receipt }));
+}
+
+function addReceipt(files: Zippable, file: string, receipt: ExportReceipt) {
+  // PNG is already compressed: store it as is.
+  files[`${file}.png`] = [qrPng(receipt.url), { level: 0 }];
+  files[`${file}.txt`] = strToU8(receiptText(receipt));
+}
+
 /** The ZIP: `receipts.csv` plus `<name>.png` (QR code) and `<name>.txt` for every receipt. */
 export function receiptsZip(receipts: readonly ExportReceipt[]): Uint8Array {
-  const used = new Set<string>();
-  const rows = receipts.map((receipt) => ({ file: exportFileBase(receipt, used), receipt }));
+  const rows = exportRows(receipts);
   const files: Zippable = { 'receipts.csv': strToU8(receiptsCsv(rows)) };
-  for (const { file, receipt } of rows) {
-    // PNG is already compressed: store it as is.
-    files[`${file}.png`] = [qrPng(receipt.url), { level: 0 }];
-    files[`${file}.txt`] = strToU8(receiptText(receipt));
+  for (const { file, receipt } of rows) addReceipt(files, file, receipt);
+  return zipSync(files, { level: 6 });
+}
+
+/** Receipts drawn between two yields to the UI thread while a large export is built. */
+const ZIP_BATCH = 25;
+
+/**
+ * The same ZIP as `receiptsZip`, built in batches with a yield between them, so hundreds of QR
+ * codes do not freeze the screen (and its spinner) while they are drawn.
+ */
+export async function receiptsZipAsync(receipts: readonly ExportReceipt[]): Promise<Uint8Array> {
+  const rows = exportRows(receipts);
+  const files: Zippable = { 'receipts.csv': strToU8(receiptsCsv(rows)) };
+  for (let i = 0; i < rows.length; i += 1) {
+    const { file, receipt } = rows[i]!;
+    addReceipt(files, file, receipt);
+    if ((i + 1) % ZIP_BATCH === 0) await new Promise((resolve) => setTimeout(resolve, 0));
   }
   return zipSync(files, { level: 6 });
 }

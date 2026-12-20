@@ -16,6 +16,12 @@ type Props = ViewProps & {
   radius: number;
   /** Replaces the kind's border color (a theme color): Customize's Dock and drop-target sections. */
   edgeColor?: string;
+  /**
+   * Off for rows of a scrolling list: a live blur per row is redrawn on every scroll frame, which
+   * drops frames on mid-range phones. The tint, border and highlight stay, so the row still reads
+   * as glass over the wallpaper.
+   */
+  blur?: boolean;
 };
 
 /** Which tokens each kind of glass uses. */
@@ -64,11 +70,19 @@ function useGlassTokens(kind: Kind) {
  * content inside instead. On Android the blur needs a `Wallpaper` ancestor; without one it is the
  * translucent tint alone.
  */
-export function GlassSurface({ kind, radius, edgeColor, style, children, ...rest }: Props) {
+export function GlassSurface({
+  kind,
+  radius,
+  edgeColor,
+  blur = true,
+  style,
+  children,
+  ...rest
+}: Props) {
   const effects = useThemeEffects();
   const tokens = useGlassTokens(kind);
   const target = useWallpaperTarget();
-  const canBlur = Platform.OS !== 'android' || target !== null;
+  const canBlur = blur && (Platform.OS !== 'android' || target !== null);
   const round = { borderRadius: radius };
 
   return (

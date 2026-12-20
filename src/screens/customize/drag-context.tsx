@@ -20,6 +20,7 @@ import {
   View,
 } from 'react-native';
 import Animated, {
+  cancelAnimation,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -37,6 +38,7 @@ import {
   dropToEdit,
   hitTest,
   indicatorFor,
+  sameTarget,
   type Layouts,
   type Point,
   type Rect,
@@ -177,7 +179,7 @@ export function useDragController({
     x.set(point.x - s.grab.x);
     y.set(point.y - s.grab.y);
     const next = hitTest(s.item, point, s.layouts, { pinnedCount });
-    if (JSON.stringify(next) !== JSON.stringify(targetRef.current)) {
+    if (!sameTarget(next, targetRef.current)) {
       targetRef.current = next;
       setTarget(next);
     }
@@ -198,6 +200,13 @@ export function useDragController({
   };
 
   useEffect(() => stop, []);
+  // Leaving the screen mid-drag also stops the lift and settle animations.
+  useEffect(
+    () => () => {
+      for (const value of [x, y, scale, opacity]) cancelAnimation(value);
+    },
+    [x, y, scale, opacity],
+  );
 
   const begin: DragController['begin'] = (item, source, ghost, at) => {
     finger.current = at;

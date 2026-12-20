@@ -54,10 +54,14 @@ export const priceBookQuery = () =>
         .from(walletReceiptItems)
         .orderBy(asc(walletReceiptItems.position))
         .all();
-      const receipts: PriceReceipt[] = rows.map((r) => ({
-        ...r,
-        items: items.filter((i) => i.receiptId === r.id),
-      }));
+      // One pass over the items instead of one per receipt.
+      const itemsOf = new Map<string, typeof items>();
+      for (const item of items) {
+        const list = itemsOf.get(item.receiptId);
+        if (list) list.push(item);
+        else itemsOf.set(item.receiptId, [item]);
+      }
+      const receipts: PriceReceipt[] = rows.map((r) => ({ ...r, items: itemsOf.get(r.id) ?? [] }));
       const productGroups = readGroups(walletProductAliases);
       const shopGroups = readGroups(walletShopAliases);
       const points = pricePoints(receipts, shopGroups);

@@ -26,6 +26,7 @@ export function swipeOutcome({
   leadingPanel,
   trailingPanel,
 }: Release): SwipeOutcome {
+  'worklet';
   if (offset === 0) return { kind: 'close' };
   const side: SwipeSide = offset < 0 ? 'trailing' : 'leading';
   const distance = Math.abs(offset);

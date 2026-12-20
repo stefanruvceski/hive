@@ -8,6 +8,7 @@ import { useCreateCard } from '../../data/queries';
 
 jest.mock('../../data/queries');
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   // The unsaved-changes guard (useConfirmDiscard) has its own test.
   useNavigation: () => ({ dispatch: jest.fn() }),
   usePreventRemove: jest.fn(),

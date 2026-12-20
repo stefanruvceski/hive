@@ -30,6 +30,7 @@ jest.mock('expo-camera', () => ({
   CameraView: () => null,
 }));
 jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
   router: { push: jest.fn(), back: jest.fn() },
   useLocalSearchParams: jest.fn(() => ({})),
 }));

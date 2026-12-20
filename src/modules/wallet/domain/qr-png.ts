@@ -77,7 +77,8 @@ export function qrPng(text: string, { scale = 8, margin = 4 }: QrPngOptions = {}
   return concat([
     Uint8Array.from(signature),
     chunk('IHDR', header),
-    chunk('IDAT', zlibSync(raw, { level: 9 })),
+    // Level 1: a QR image is long runs of two colors, so it shrinks almost as well, many times faster.
+    chunk('IDAT', zlibSync(raw, { level: 1 })),
     chunk('IEND', new Uint8Array(0)),
   ]);
 }

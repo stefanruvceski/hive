@@ -197,6 +197,7 @@ function ReceiptRow({ receipt, groups }: { receipt: Receipt; groups: readonly Al
       onPress={() => router.push({ pathname: '/wallet/receipt/[id]', params: { id: receipt.id } })}>
       <GlassSurface
         kind="glass"
+        blur={false}
         radius={Layout.radius.row}
         style={[styles.row, stacked && styles.stacked]}>
         <View style={stacked ? undefined : styles.texts}>

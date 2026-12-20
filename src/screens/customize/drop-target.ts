@@ -38,6 +38,23 @@ export type DropTarget =
   | { kind: 'hidden' }
   | { kind: 'group-order'; index: number };
 
+/** Whether two targets name the same place; cheaper than comparing JSON on every finger move. */
+export function sameTarget(a: DropTarget | null, b: DropTarget | null): boolean {
+  if (a === null || b === null) return a === b;
+  if (a.kind !== b.kind) return false;
+  switch (a.kind) {
+    case 'group':
+      return b.kind === 'group' && a.groupId === b.groupId && a.index === b.index;
+    case 'dock':
+      return b.kind === 'dock' && a.slot === b.slot;
+    case 'group-order':
+      return b.kind === 'group-order' && a.index === b.index;
+    case 'dock-full':
+    case 'hidden':
+      return true;
+  }
+}
+
 const contains = (rect: Rect, { x, y }: Point) =>
   x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height;
 

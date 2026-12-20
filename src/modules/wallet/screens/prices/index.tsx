@@ -158,6 +158,7 @@ function Products({ book, viewPicker }: { book: PriceBook; viewPicker: ReactElem
             }>
             <GlassSurface
               kind="glass"
+              blur={false}
               radius={Layout.radius.row}
               style={[styles.row, stacked && styles.stacked]}>
               <View style={stacked ? undefined : styles.texts}>

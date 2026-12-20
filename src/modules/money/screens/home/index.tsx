@@ -234,7 +234,7 @@ function Day({
   return (
     <View style={styles.day} testID={`money-day-${day.date}`}>
       <ThemedText type="listHeader">{day.date}</ThemedText>
-      <GlassSurface kind="glass" radius={Layout.radius.row} style={styles.rows}>
+      <GlassSurface kind="glass" blur={false} radius={Layout.radius.row} style={styles.rows}>
         {day.entries.map((entry) => (
           <EntryRow
             key={entry.id}

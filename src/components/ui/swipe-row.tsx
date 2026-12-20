@@ -1,5 +1,5 @@
 import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -8,12 +8,13 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { ThemedText } from '@/components/themed-text';
 import { Layout } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
-import { type SwipeSide, swipeOutcome } from '@/utils/swipe';
+import { type SwipeOutcome, type SwipeSide, swipeOutcome } from '@/utils/swipe';
 
 /** One button's width; each panel holds one: Edit on the leading side, Archive/Delete on the trailing one. */
 const buttonWidth = 80;
@@ -23,8 +24,9 @@ const trailingPanel = buttonWidth;
  * The row settles on a critically damped spring that keeps the finger's speed: no overshoot, no
  * jerk. With Reduce Motion on it jumps to its place.
  */
-const settle = (to: number, velocity = 0) =>
-  withSpring(to, {
+const settle = (to: number, velocity = 0) => {
+  'worklet';
+  return withSpring(to, {
     velocity,
     damping: 28,
     stiffness: 320,
@@ -32,6 +34,7 @@ const settle = (to: number, velocity = 0) =>
     overshootClamping: true,
     reduceMotion: ReduceMotion.System,
   });
+};
 
 type Props = {
   /** Which buttons are showing; the list keeps one row open at a time, as iOS lists do. */
@@ -55,8 +58,10 @@ type Props = {
   children: ReactNode;
 };
 
-const restingOffset = (side: SwipeSide | null) =>
-  side === 'leading' ? leadingPanel : side === 'trailing' ? -trailingPanel : 0;
+const restingOffset = (side: SwipeSide | null) => {
+  'worklet';
+  return side === 'leading' ? leadingPanel : side === 'trailing' ? -trailingPanel : 0;
+};
 
 /**
  * Swipe a row like an iOS list: drag towards the start for Archive (Delete for a to-do), towards the
@@ -80,24 +85,35 @@ export function SwipeRow({
   const [width, setWidth] = useState(useWindowDimensions().width);
   const x = useSharedValue(restingOffset(open));
   // Where the row was when the drag took hold, less how far the finger had already moved.
-  const startX = useRef(0);
+  const startX = useSharedValue(0);
 
   // The list closes this row when another one opens.
   useEffect(() => {
     x.set(settle(restingOffset(open)));
   }, [open, x]);
 
+  // Runs on the JS thread once a drag ends: the list state and the row's actions live there.
+  const release = (outcome: SwipeOutcome) => {
+    if (outcome.kind === 'full') {
+      onOpenChange(null);
+      if (outcome.side === 'trailing') onArchive();
+      else onEdit();
+    } else {
+      onOpenChange(outcome.kind === 'open' ? outcome.side : null);
+    }
+  };
+
+  // The drag runs on the UI thread, so the row follows the finger even while JS is busy.
   const pan = usePanGesture({
-    runOnJS: true,
     enabled,
     activeOffsetX: [-8, 8],
     failOffsetY: [-12, 12],
     // The row follows from where the drag took hold, so it does not jump by the activation distance.
     onActivate: (event) => {
-      startX.current = x.get() - event.translationX;
+      startX.set(x.get() - event.translationX);
     },
     onUpdate: (event) => {
-      x.set(Math.max(-width, Math.min(width, startX.current + event.translationX)));
+      x.set(Math.max(-width, Math.min(width, startX.get() + event.translationX)));
     },
     onDeactivate: (event) => {
       const outcome = swipeOutcome({
@@ -107,32 +123,17 @@ export function SwipeRow({
         leadingPanel,
         trailingPanel,
       });
-      if (outcome.kind === 'full') {
-        x.set(settle(0, event.velocityX));
-        onOpenChange(null);
-        if (outcome.side === 'trailing') onArchive();
-        else onEdit();
-      } else if (outcome.kind === 'open') {
-        x.set(settle(restingOffset(outcome.side), event.velocityX));
-        onOpenChange(outcome.side);
-      } else {
-        x.set(settle(0, event.velocityX));
-        onOpenChange(null);
-      }
+      const to = outcome.kind === 'open' ? restingOffset(outcome.side) : 0;
+      x.set(settle(to, event.velocityX));
+      scheduleOnRN(release, outcome);
     },
   });
 
   const content = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }] }));
-  // The panels sit off-screen behind the row's edge and slide in with it. The outer button grows
-  // with a long drag, so a full swipe shows the action it is about to run.
-  const trailing = useAnimatedStyle(() => {
-    const panel = Math.max(trailingPanel, -x.get());
-    return { width: panel, transform: [{ translateX: panel + x.get() }] };
-  });
-  const leading = useAnimatedStyle(() => {
-    const panel = Math.max(leadingPanel, x.get());
-    return { width: panel, transform: [{ translateX: -panel + x.get() }] };
-  });
+  // The panels are as wide as the row and sit off-screen behind its edge; they only slide (a
+  // transform, no layout per frame), so a long drag reveals more of the action it is about to run.
+  const trailing = useAnimatedStyle(() => ({ transform: [{ translateX: width + x.get() }] }));
+  const leading = useAnimatedStyle(() => ({ transform: [{ translateX: -width + x.get() }] }));
 
   const close = () => onOpenChange(null);
   const run = (action: () => void) => () => {
@@ -143,25 +144,27 @@ export function SwipeRow({
   return (
     <View style={styles.clip} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
       <Animated.View
-        style={[styles.panel, styles.leading, leading]}
+        style={[styles.panel, styles.leading, { width }, leading]}
         aria-hidden={open !== 'leading'}>
         <ActionButton
           icon={editIcon}
           label={editLabel}
           accessibilityLabel={`${editLabel} ${name}`}
           tone="accent"
+          edge="end"
           onPress={run(onEdit)}
           testID={`${testID}-edit`}
         />
       </Animated.View>
       <Animated.View
-        style={[styles.panel, styles.trailing, trailing]}
+        style={[styles.panel, styles.trailing, { width }, trailing]}
         aria-hidden={open !== 'trailing'}>
         <ActionButton
           icon={archiveIcon}
           label={archiveLabel}
           accessibilityLabel={`${archiveLabel} ${name}`}
           tone="danger"
+          edge="start"
           onPress={run(onArchive)}
           testID={`${testID}-archive`}
         />
@@ -189,11 +192,21 @@ type ActionProps = {
   label: string;
   accessibilityLabel: string;
   tone: 'accent' | 'danger';
+  /** The panel's edge next to the row, where the icon and label stay as the panel slides in. */
+  edge: 'start' | 'end';
   onPress: () => void;
   testID: string;
 };
 
-function ActionButton({ icon, label, accessibilityLabel, tone, onPress, testID }: ActionProps) {
+function ActionButton({
+  icon,
+  label,
+  accessibilityLabel,
+  tone,
+  edge,
+  onPress,
+  testID,
+}: ActionProps) {
   const theme = useTheme();
   // Dark text on the light dark-mode red, white on the strong light-mode red (contrast >= 4.5).
   const scheme = useColorScheme();
@@ -205,16 +218,16 @@ function ActionButton({ icon, label, accessibilityLabel, tone, onPress, testID }
       onPress={onPress}
       testID={testID}
       style={[
-        styles.action,
         styles.grow,
-        {
-          backgroundColor: tone === 'danger' ? theme.danger : theme.accent,
-        },
+        edge === 'start' ? styles.alignStart : styles.alignEnd,
+        { backgroundColor: tone === 'danger' ? theme.danger : theme.accent },
       ]}>
-      <SymbolView name={icon} size={Layout.control.glyph} tintColor={ink} />
-      <ThemedText type="footnote" style={{ color: ink }}>
-        {label}
-      </ThemedText>
+      <View style={styles.action}>
+        <SymbolView name={icon} size={Layout.control.glyph} tintColor={ink} />
+        <ThemedText type="footnote" style={{ color: ink }}>
+          {label}
+        </ThemedText>
+      </View>
     </Pressable>
   );
 }
@@ -225,10 +238,13 @@ const styles = StyleSheet.create({
   leading: { start: 0 },
   trailing: { end: 0 },
   action: {
-    minWidth: buttonWidth,
+    width: buttonWidth,
+    flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
   },
   grow: { flex: 1 },
+  alignStart: { alignItems: 'flex-start' },
+  alignEnd: { alignItems: 'flex-end' },
 });

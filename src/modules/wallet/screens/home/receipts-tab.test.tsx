@@ -10,7 +10,10 @@ import { loaded, receipt } from '../test-data';
 
 jest.mock('../../data/receipt-queries');
 jest.mock('../../data/price-queries');
-jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() } }));
+jest.mock('expo-router', () => ({
+  useIsFocused: () => true,
+  router: { push: jest.fn(), back: jest.fn() },
+}));
 jest.mock('expo-camera', () => {
   const { Pressable } = jest.requireActual<typeof import('react-native')>('react-native');
   return {
