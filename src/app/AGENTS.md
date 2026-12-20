@@ -9,7 +9,7 @@ Every file here is an Expo Router route. Read [docs/agent-rules/02-navigation.md
 - **Typed routes.** Absolute hrefs only; dynamic routes use `{ pathname: '/users/[id]', params: { id } }`. Params are strings — pass ids, never objects.
 - **Deep links are untrusted input.** Validate every `useLocalSearchParams()` value before using it; never navigate to, open or fetch a URL taken from a param ([13 §4](../../docs/agent-rules/13-security.md)).
 - **No web routes.** iOS + Android only — never add `.web.tsx`; a platform route (`foo.ios.tsx`) needs a universal `foo.tsx`, and splitting in `src/components/` is preferred.
-- **`_layout.tsx` is the app bootstrap.** Global providers go here and nowhere else. It runs the database migrations (`useMigrations(getDb(), migrations)`) and keeps the splash up until they finish. Anything it imports (and everything that imports) is evaluated in every bundle — check new imports for module-level side effects and required env vars ([review-lessons L-001](../../docs/agent-rules/review-lessons.md)).
+- **`_layout.tsx` is the app bootstrap.** Global providers go here and nowhere else. It runs the database migrations, then switches foreign keys on (`useDatabaseReady()`), and keeps the splash up until they finish. Anything it imports (and everything that imports) is evaluated in every bundle — check new imports for module-level side effects and required env vars ([review-lessons L-001](../../docs/agent-rules/review-lessons.md)).
 
 ## api/ — server routes (`*+api.ts`)
 

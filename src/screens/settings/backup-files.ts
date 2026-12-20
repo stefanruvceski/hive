@@ -17,7 +17,11 @@ export async function pickBackupFolder(): Promise<{ uri: string; name: string } 
   }
 }
 
-/** Writes today's backup into the folder, replacing one made earlier the same day. */
+/**
+ * Writes today's backup into the folder, replacing one made earlier the same day. The text goes to
+ * a `.tmp` file first; only once it is fully written is the old file removed and the new one given
+ * its name, so a failed write never costs the backup that was already there.
+ */
 export async function writeBackupToFolder(
   folderUri: string,
   text: string,
@@ -25,10 +29,20 @@ export async function writeBackupToFolder(
 ): Promise<void> {
   const folder = new Directory(folderUri);
   const name = appBackupFileName(now);
-  for (const entry of folder.list())
-    if (entry instanceof File && entry.name === name) entry.delete();
-  const file = folder.createFile(name, mimeType);
-  await file.write(text);
+  const tmpName = `${name}.tmp`;
+  const named = (n: string) =>
+    folder.list().filter((entry): entry is File => entry instanceof File && entry.name === n);
+  // A .tmp left by an earlier failed write is only a partial copy.
+  for (const stale of named(tmpName)) stale.delete();
+  const tmp = folder.createFile(tmpName, mimeType);
+  try {
+    await tmp.write(text);
+  } catch (error) {
+    tmp.delete();
+    throw error;
+  }
+  for (const old of named(name)) old.delete();
+  tmp.rename(name);
 }
 
 /** The text of the newest backup in the folder; null when it has none. */

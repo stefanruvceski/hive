@@ -4,6 +4,8 @@
 
 import { getTableColumns, getTableName, type Table } from 'drizzle-orm';
 
+import { sha256 } from '@/utils/sha256';
+
 export const appBackupApp = 'hive-backup';
 /** Bumped when the file's shape changes; a newer file is refused by an older app. */
 export const appBackupVersion = 1;
@@ -16,7 +18,15 @@ export type AppBackup = {
   exportedAt: string;
   /** Rows by table name (`habits_habits`). Column keys are the Drizzle property names. */
   tables: Record<string, Row[]>;
+  /**
+   * SHA-256 of `JSON.stringify(tables)`, so a file cut short or edited is refused. Optional: files
+   * written before it existed have none and are still read.
+   */
+  checksum?: string;
 };
+
+/** The checksum a backup's tables should carry. */
+export const tablesChecksum = (tables: unknown): string => sha256(JSON.stringify(tables));
 
 export type AppBackupResult = { ok: true; backup: AppBackup } | { ok: false; reason: string };
 
@@ -64,6 +74,7 @@ export function buildAppBackup(rows: Record<string, Row[]>, now: Date): AppBacku
     version: appBackupVersion,
     exportedAt: now.toISOString(),
     tables: rows,
+    checksum: tablesChecksum(rows),
   };
 }
 
@@ -88,6 +99,11 @@ export function parseAppBackup(text: string, tables: readonly Table[]): AppBacku
     };
   }
   if (!isRecord(data.tables)) return damaged;
+  if (data.checksum !== undefined) {
+    if (typeof data.checksum !== 'string' || data.checksum !== tablesChecksum(data.tables)) {
+      return damaged;
+    }
+  }
   const checked: Record<string, Row[]> = {};
   for (const table of tables) {
     const name = getTableName(table);

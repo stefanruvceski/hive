@@ -33,6 +33,20 @@ describe('parseAppBackup', () => {
     expect(result.ok && result.backup.tables.home_apps).toEqual([app]);
   });
 
+  it('refuses a backup whose rows no longer match its checksum', () => {
+    const built = buildAppBackup({ home_apps: [app] }, new Date('2026-11-05T10:00:00Z'));
+    expect(built.checksum).toMatch(/^[0-9a-f]{64}$/);
+    const edited = { ...built, tables: { home_apps: [{ ...app, position: 5 }] } };
+    expect(parseAppBackup(JSON.stringify(edited), tables)).toEqual({
+      ok: false,
+      reason: 'This backup is damaged and was not imported.',
+    });
+  });
+
+  it('still reads an older backup that has no checksum', () => {
+    expect(parseAppBackup(file({ home_apps: [app] }), tables)).toMatchObject({ ok: true });
+  });
+
   it('treats a table the file lacks as empty', () => {
     const result = parseAppBackup(file({ home_apps: [app] }), tables);
     expect(result.ok && result.backup.tables.home_groups).toEqual([]);
