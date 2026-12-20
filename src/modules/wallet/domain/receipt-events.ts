@@ -14,6 +14,8 @@ export type StoredItem = {
   total: number;
   unit: string | null;
   vat: string | null;
+  /** The line's place on the receipt as first read; stays the same when an earlier line is deleted. */
+  position?: number;
 };
 
 export const toStoredItem = (i: ReceiptItemData): StoredItem => ({
@@ -46,6 +48,16 @@ type EventReceipt = {
   addedAt: number;
 };
 
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** The phone's local time as `YYYY-MM-DDTHH:mm:ss`, like a printed receipt time (no zone). */
+export function localTime(d: Date): string {
+  return (
+    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
+    `T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`
+  );
+}
+
 /** What other modules get to know about a receipt (ADR 0003). */
 export function receiptPayload(r: EventReceipt, items: readonly StoredItem[]): ReceiptPayloadV1 {
   return {
@@ -57,12 +69,12 @@ export function receiptPayload(r: EventReceipt, items: readonly StoredItem[]): R
     total: r.total ?? 0,
     currency: 'RSD',
     // Belgrade local time as printed; a scan whose time is unknown falls back to when it was scanned.
-    issuedAt: r.time ?? new Date(r.addedAt).toISOString().slice(0, 19),
+    issuedAt: r.time ?? localTime(new Date(r.addedAt)),
     shopPib: r.tin?.trim() || null,
     company: r.company,
     refund: r.refund || (r.total ?? 0) < 0,
-    items: items.map((i, line): ReceiptEventItem => ({
-      line,
+    items: items.map((i, index): ReceiptEventItem => ({
+      line: i.position ?? index,
       name: cleanItemName(i.name),
       quantity: i.quantity,
       unitPrice: i.unitPrice,

@@ -94,7 +94,7 @@ export function problem(number: string, format: CardFormat): string | null {
       case 'ITF':
         return !digits || n.length % 2 !== 0 ? 'ITF needs an even number of digits' : null;
       case 'CODE_128':
-        return [...n].some((c) => c.charCodeAt(0) > 126)
+        return [...n].some((c) => c.charCodeAt(0) < 32 || c.charCodeAt(0) > 126)
           ? 'Code 128 takes plain letters and digits only'
           : null;
       case 'CODE_39':
@@ -103,9 +103,10 @@ export function problem(number: string, format: CardFormat): string | null {
           ? null
           : `${label} takes letters, digits and - . $ / + % only`;
       case 'CODABAR':
-        return /^[0-9\-$:/.+ABCDabcd]+$/.test(n)
+        // A–D are start and stop characters: only at the two ends.
+        return /^[ABCDabcd]?[0-9\-$:/.+]+[ABCDabcd]?$/.test(n)
           ? null
-          : 'Codabar takes digits and - $ : / . + only';
+          : 'Codabar takes digits and - $ : / . +, with A–D only at the start and end';
       case 'QR_CODE':
       case 'PDF_417':
       case 'AZTEC':

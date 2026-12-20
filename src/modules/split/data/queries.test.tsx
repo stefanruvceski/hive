@@ -121,6 +121,36 @@ describe('Split data in SQLite', () => {
     );
   });
 
+  it('refuses an expense that does not add up', async () => {
+    const groupId = await runMutation(useSaveGroup, group());
+    const ana = (await state()).people.find((p) => p.name === 'Ana')!.id;
+
+    await expect(runMutation(useSaveExpense, expense(groupId))).rejects.toThrow('Pick who paid.');
+    await expect(
+      runMutation(useSaveExpense, expense(groupId, { paidBy: { [ana]: 2000 } })),
+    ).rejects.toThrow('Who paid adds up to 20, not 30.');
+    expect((await state()).expenses).toEqual([]);
+  });
+
+  it('keeps someone who only had an item in a group when an edit drops them', async () => {
+    const groupId = await runMutation(useSaveGroup, group());
+    const { me, people } = await state();
+    const ana = people.find((p) => p.name === 'Ana')!.id;
+    const bo = people.find((p) => p.name === 'Bo')!.id;
+    await runMutation(
+      useSaveExpense,
+      expense(groupId, {
+        method: 'items',
+        paidBy: { [me!.id]: 3000 },
+        items: [{ name: 'Wine', amount: 3000, people: [bo] }],
+      }),
+    );
+
+    await runMutation(useSaveGroup, group({ id: groupId, newNames: [], memberIds: [ana] }));
+
+    expect((await state()).groups[0]?.members).toEqual([me!.id, ana, bo]);
+  });
+
   it('deleting a group deletes its members, expenses, payers, shares and settle-ups', async () => {
     const groupId = await runMutation(useSaveGroup, group());
     const { me, people } = await state();
@@ -181,7 +211,10 @@ describe('Split data in SQLite', () => {
   it('archives, renames, toggles simplify and deletes an expense', async () => {
     const groupId = await runMutation(useSaveGroup, group());
     const ana = (await state()).people.find((p) => p.name === 'Ana')!.id;
-    const expenseId = await runMutation(useSaveExpense, expense(groupId));
+    const expenseId = await runMutation(
+      useSaveExpense,
+      expense(groupId, { paidBy: { [ana]: 3000 } }),
+    );
 
     await runMutation(useArchiveGroup, { id: groupId, archived: true });
     await runMutation(useSetSimplify, { groupId, simplify: false });

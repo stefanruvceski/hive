@@ -18,7 +18,7 @@ import {
   splitShares,
 } from './schema';
 import { newId } from '../domain/ids';
-import type { ExpenseItem, ExpenseLike } from '../domain/splits';
+import { type ExpenseItem, type ExpenseLike, problem } from '../domain/splits';
 
 export type Person = typeof splitPeople.$inferSelect;
 export type Group = typeof splitGroups.$inferSelect & { members: string[] };
@@ -213,7 +213,7 @@ export function useSaveGroup() {
   });
 }
 
-/** People who paid, share or were paid in a group. */
+/** People who paid, share, had an item or were paid in a group. */
 function usedIn(tx: DbTx, groupId: string): string[] {
   const expenseIds = tx
     .select({ id: splitExpenses.id })
@@ -235,6 +235,20 @@ function usedIn(tx: DbTx, groupId: string): string[] {
       .where(inArray(splitShares.expenseId, expenseIds))
       .all())
       ids.add(s.personId);
+    const itemIds = tx
+      .select({ id: splitItems.id })
+      .from(splitItems)
+      .where(inArray(splitItems.expenseId, expenseIds))
+      .all()
+      .map((i) => i.id);
+    if (itemIds.length > 0) {
+      for (const p of tx
+        .select()
+        .from(splitItemPeople)
+        .where(inArray(splitItemPeople.itemId, itemIds))
+        .all())
+        ids.add(p.personId);
+    }
   }
   for (const p of tx.select().from(splitPayments).where(eq(splitPayments.groupId, groupId)).all()) {
     ids.add(p.fromId);
@@ -309,6 +323,15 @@ export type ExpenseDraft = {
 /** Creates or replaces an expense with its payers, shares and items. Returns its id. */
 export function useSaveExpense() {
   return useSplitMutation((tx, d: ExpenseDraft): string => {
+    // The form checks this too; the write refuses an expense that does not add up all the same.
+    const members = tx
+      .select({ personId: splitMembers.personId })
+      .from(splitMembers)
+      .where(eq(splitMembers.groupId, d.groupId))
+      .all()
+      .map((m) => m.personId);
+    const wrong = problem({ ...d, paidBy: d.paidBy, values: d.values }, members);
+    if (wrong) throw new Error(wrong);
     const id = d.id ?? newId();
     const row = {
       groupId: d.groupId,

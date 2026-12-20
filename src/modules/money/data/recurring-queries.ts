@@ -13,6 +13,7 @@ import {
   type Frequency,
   type Space,
 } from './schema';
+import { isIsoDate } from '../domain/dates';
 import { newId } from '../domain/ids';
 import { pickRate } from '../domain/rates';
 import { missingOccurrences } from '../domain/recurring';
@@ -49,6 +50,12 @@ export function useSaveRule() {
   return useMutation({
     mutationFn: async ({ id, ...rule }: RuleDraft) => {
       if (rule.amountMinor <= 0) throw new Error('A rule needs an amount.');
+      const lastDay = rule.frequency === 'weekly' ? 7 : 31;
+      if (!Number.isInteger(rule.day) || rule.day < 1 || rule.day > lastDay)
+        throw new Error(
+          rule.frequency === 'weekly' ? 'Pick a weekday.' : 'Pick a day from 1 to 31.',
+        );
+      if (!isIsoDate(rule.startDate)) throw new Error('Pick a start date.');
       const db = getDb();
       // Editing changes only what comes next: entries already created stay as they are.
       if (id)
@@ -101,7 +108,8 @@ export function useGenerateRecurring() {
           for (const date of missingOccurrences(rule, made, today)) {
             const picked = pickRate(rates, rule.currency, date);
             if (!picked) continue;
-            tx.insert(moneyEntries)
+            const inserted = tx
+              .insert(moneyEntries)
               .values({
                 id: newId(),
                 space: rule.space,
@@ -119,7 +127,8 @@ export function useGenerateRecurring() {
               })
               .onConflictDoNothing()
               .run();
-            created += 1;
+            // Another screen may have made this day a moment ago: count only rows really added.
+            created += inserted.changes;
           }
         }
       });

@@ -34,6 +34,24 @@ export function receiptIdOf(sourceRef: string | null): string | null {
   return match?.[1] ?? null;
 }
 
+/**
+ * The Belgrade calendar day of a receipt time. Printed times are already Belgrade local
+ * (`YYYY-MM-DDTHH:mm:ss`); a time with a zone (`…Z`, `+01:00`) is converted first.
+ */
+export function belgradeDate(issuedAt: string): string {
+  if (!/(Z|[+-]\d{2}:?\d{2})$/.test(issuedAt)) return issuedAt.slice(0, 10);
+  const time = new Date(issuedAt);
+  if (Number.isNaN(time.getTime())) return issuedAt.slice(0, 10);
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Belgrade',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(time);
+  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 /** What the entries of a receipt event should be: all of its lines, or none after a delete. */
 export function planEvent(event: HiveEvent): ReceiptPlan {
   if (event.type === 'receipt.deleted') return { receiptId: event.payload.receiptId, entries: [] };
@@ -42,10 +60,12 @@ export function planEvent(event: HiveEvent): ReceiptPlan {
   const refund = p.refund ?? p.total < 0;
   return {
     receiptId: p.receiptId,
-    entries: p.items.map((item, line) => ({
-      sourceRef: sourceRefOf(p.receiptId, line),
+    // The line number the receipt gave the item (older events: its index), so deleting a line
+    // never moves another line's entry.
+    entries: p.items.map((item, index) => ({
+      sourceRef: sourceRefOf(p.receiptId, item.line ?? index),
       amountMinor: refund ? -Math.abs(item.total) : item.total,
-      date: p.issuedAt.slice(0, 10),
+      date: belgradeDate(p.issuedAt),
       note: p.shop,
       pib: p.pib,
       shop: p.shop,

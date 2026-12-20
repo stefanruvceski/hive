@@ -17,6 +17,13 @@ describe('nbsUrl', () => {
 });
 
 describe('parseNbsRate', () => {
+  it('refuses a rate or parity that is not a finite number', () => {
+    const rates = (row: object) => ({ rates: [{ code: 'EUR', ...row }] });
+    expect(parseNbsRate(rates({ exchange_middle: Number.NaN }), 'EUR')).toBeNull();
+    expect(parseNbsRate(rates({ exchange_middle: Infinity }), 'EUR')).toBeNull();
+    expect(parseNbsRate(rates({ exchange_middle: 117, parity: Number.NaN }), 'EUR')).toBe(117);
+  });
+
   it('reads the middle rate', () => {
     expect(parseNbsRate(body, 'EUR')).toBe(117.2);
   });

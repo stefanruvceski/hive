@@ -14,8 +14,8 @@ export function parseNbsRate(body: unknown, currency: string): number | null {
     (item): item is { code: string; exchange_middle: number; parity?: number } =>
       typeof item === 'object' && item !== null && (item as { code?: unknown }).code === currency,
   );
-  if (!row || typeof row.exchange_middle !== 'number' || row.exchange_middle <= 0) return null;
-  const parity = typeof row.parity === 'number' && row.parity > 0 ? row.parity : 1;
+  if (!row || !Number.isFinite(row.exchange_middle) || row.exchange_middle <= 0) return null;
+  const parity = Number.isFinite(row.parity) && (row.parity ?? 0) > 0 ? (row.parity ?? 1) : 1;
   return row.exchange_middle / parity;
 }
 

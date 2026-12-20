@@ -23,6 +23,9 @@ describe('isMeasurable', () => {
     [{ target: 0 }, false],
     [{ target: null }, false],
     [{}, false],
+    [{ target: 0, quit: true, unit: 'cigarettes' }, true],
+    [{ target: 0, quit: true, unit: null }, false],
+    [{ target: 0, quit: false, unit: 'cigarettes' }, false],
   ])('%j -> %s', (habit, expected) => {
     expect(isMeasurable(habit)).toBe(expected);
   });

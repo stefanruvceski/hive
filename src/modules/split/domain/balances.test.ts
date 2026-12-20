@@ -27,6 +27,29 @@ const ledger = (over: Partial<GroupLedger> = {}): GroupLedger => ({
 });
 
 describe('balances', () => {
+  it("pair debts add up to each person's net balance, to the minor unit", () => {
+    const g = ledger({
+      members: ['a', 'b', 'c', 'd'],
+      expenses: [
+        {
+          amount: 1000,
+          rate: 1,
+          method: 'equal',
+          paidBy: { a: 333, b: 333, c: 334 },
+          values: {},
+          items: [],
+        },
+        { ...paid('d', 1001, ['a', 'b', 'c']), rate: 117.3 },
+      ],
+    });
+    const fromDebts = new Map<string, number>();
+    for (const d of pairwise(g)) {
+      fromDebts.set(d.fromId, (fromDebts.get(d.fromId) ?? 0) - d.amount);
+      fromDebts.set(d.toId, (fromDebts.get(d.toId) ?? 0) + d.amount);
+    }
+    for (const [id, v] of net(g)) expect(fromDebts.get(id) ?? 0).toBe(v);
+  });
+
   it('nets to zero', () => {
     const g = ledger({ expenses: [paid('a', 9000, ['a', 'b', 'c'])] });
     expect(Object.fromEntries(net(g))).toEqual({ a: 6000, b: -3000, c: -3000 });

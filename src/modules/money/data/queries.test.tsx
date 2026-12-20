@@ -167,5 +167,24 @@ describe('Money data in SQLite', () => {
         startDate: '2026-12-01',
       }),
     ).rejects.toThrow('A rule needs an amount.');
+    const rule = {
+      space: 'private' as const,
+      businessId: null,
+      kind: 'expense' as const,
+      amountMinor: 100,
+      currency: 'RSD',
+      categoryId: rent.id,
+      note: '',
+      frequency: 'monthly' as const,
+      day: 32,
+      startDate: '2026-12-01',
+    };
+    await expect(runMutation(useSaveRule, rule)).rejects.toThrow('Pick a day from 1 to 31.');
+    await expect(
+      runMutation(useSaveRule, { ...rule, frequency: 'weekly', day: 8 }),
+    ).rejects.toThrow('Pick a weekday.');
+    await expect(runMutation(useSaveRule, { ...rule, day: 1, startDate: '1.12.' })).rejects.toThrow(
+      'Pick a start date.',
+    );
   });
 });

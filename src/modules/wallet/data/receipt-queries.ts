@@ -39,6 +39,7 @@ const toStored = (i: ItemRow): StoredItem => ({
   total: i.total,
   unit: i.unit,
   vat: i.vat,
+  position: i.position,
 });
 
 function load(id: string): Receipt | null {

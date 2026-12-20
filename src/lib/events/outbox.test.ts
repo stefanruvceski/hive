@@ -137,6 +137,29 @@ describe('events outbox', () => {
     ]);
   });
 
+  it('keeps read events while an expected consumer has not registered yet', () => {
+    const { state, store } = createFake();
+    const now = 1_000_000_000_000;
+    appendEvent(store, scanned('a'), now - 1000);
+    consumeEvents(store, 'wallet', () => undefined, now, ['money']);
+    expect(state.events).toHaveLength(1); // money has not opted in yet
+    expect(consumeEvents(store, 'money', () => undefined, now, ['money'])).toBe(1);
+    expect(state.events).toHaveLength(0);
+  });
+
+  it('skips a payload without the shape its type promises', () => {
+    const { store } = createFake();
+    store.append({
+      type: 'receipt.scanned',
+      version: 1,
+      payload: { version: 1, receiptId: 'x', items: 'nope' },
+      createdAt: 1,
+    });
+    store.append({ type: 'receipt.deleted', version: 1, payload: { version: 1 }, createdAt: 1 });
+    appendEvent(store, scanned('a'));
+    expect(pendingEvents(store, 'money').map((e) => e.payload.receiptId)).toEqual(['a']);
+  });
+
   it('skips unknown types and versions but moves the cursor', () => {
     const { state, store } = createFake();
     store.append({ type: 'receipt.scanned', version: 2, payload: { version: 2 }, createdAt: 1 });

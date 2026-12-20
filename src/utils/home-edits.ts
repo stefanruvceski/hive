@@ -130,7 +130,7 @@ export function applyHomeEdit(rows: HomeRows, edit: HomeEdit): HomeEditResult {
       app.hidden = false;
       // Without an index: after every app already in the group. normalize renumbers.
       app.position = Number.MAX_SAFE_INTEGER;
-      if (edit.index !== undefined) {
+      if (edit.index !== undefined && Number.isFinite(edit.index)) {
         // The index counts the apps Home shows in the group, without the moved one.
         const shown = apps
           .filter((row) => row.groupId === edit.groupId && !row.hidden && row !== app)

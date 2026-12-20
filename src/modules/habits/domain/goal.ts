@@ -15,9 +15,17 @@ export const aggregations: readonly { value: Aggregation; label: string }[] = [
   { value: 'last', label: 'Latest' },
 ];
 
-/** A habit with a positive daily target is measured by an amount; others are done or not. */
-export function isMeasurable(habit: { target?: number | null }): boolean {
-  return habit.target != null && habit.target > 0;
+/**
+ * A habit with a positive daily target is measured by an amount, and so is a quit habit with a
+ * unit and a limit of 0 ("0 cigarettes"); others are done or not.
+ */
+export function isMeasurable(habit: {
+  target?: number | null;
+  quit?: boolean | null;
+  unit?: string | null;
+}): boolean {
+  if (habit.target == null) return false;
+  return habit.target > 0 || (habit.target === 0 && !!habit.quit && !!habit.unit);
 }
 
 /** A goal is met when a plain habit reaches the target, or a quit habit stays at or under its limit. */

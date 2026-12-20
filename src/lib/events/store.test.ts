@@ -2,7 +2,7 @@ import { getDb } from '@/lib/db/client';
 import { coreEvents } from '@/lib/db/schema';
 import { openTestDatabase } from '@/lib/db/testing';
 
-import { consume, type HiveEvent, pending, publish } from './index';
+import { consume, type HiveEvent, onEvents, pending, publish } from './index';
 import { EVENT_MAX_AGE_MS } from './outbox';
 import { drizzleEventStore } from './store';
 
@@ -49,6 +49,24 @@ describe('event outbox in SQLite', () => {
     ).toThrow('save failed');
 
     expect(pending('money').events).toEqual([]);
+  });
+
+  it('wakes listeners after a commit, never for a rolled-back publish', async () => {
+    const listener = jest.fn();
+    const off = onEvents(listener);
+    expect(() =>
+      getDb().transaction((tx) => {
+        publish(tx, scanned('lost'));
+        throw new Error('save failed');
+      }),
+    ).toThrow('save failed');
+    await Promise.resolve();
+    expect(listener).not.toHaveBeenCalled();
+
+    getDb().transaction((tx) => publish(tx, scanned('kept')));
+    await Promise.resolve();
+    expect(listener).toHaveBeenCalledTimes(1);
+    off();
   });
 
   it('re-delivers a batch whose handler threw, without moving the cursor', () => {

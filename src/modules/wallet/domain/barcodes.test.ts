@@ -45,6 +45,11 @@ describe('barcodes', () => {
     expect(problem('12AB', 'EAN_13')).toBe('EAN-13 needs 12 or 13 digits');
     expect(problem('123456789012', 'EAN_13')).toBeNull();
     expect(problem('Čaj', 'CODE_128')).toBe('Code 128 takes plain letters and digits only');
+    expect(problem('A\tB', 'CODE_128')).toBe('Code 128 takes plain letters and digits only');
+    expect(problem('A12345B', 'CODABAR')).toBeNull();
+    expect(problem('12A345', 'CODABAR')).toBe(
+      'Codabar takes digits and - $ : / . +, with A–D only at the start and end',
+    );
   });
 
   it('maps scanner formats', () => {

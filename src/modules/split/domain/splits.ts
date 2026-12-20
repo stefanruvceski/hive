@@ -110,12 +110,26 @@ export const groupAmount = (e: Pick<ExpenseLike, 'amount' | 'rate'>): number =>
   e.rate === 1 ? e.amount : Math.round(e.amount * e.rate);
 
 /**
- * `parts` (in the expense's currency) in the group's currency. The converted total is re-shared by
- * the same proportions, so the parts still add up to it exactly.
+ * `parts` (in the expense's currency) in the group's currency. Each part is converted at the rate
+ * and the rounding is settled by largest remainder, so the parts add up to the converted total
+ * exactly; negative parts (a discount, an "Adjust −") stay negative.
  */
 export function converted(e: Pick<ExpenseLike, 'amount' | 'rate'>, parts: Shares): Shares {
   if (e.rate === 1) return parts;
-  return allocate(groupAmount(e), Object.entries(parts));
+  const entries = Object.entries(parts);
+  const exact = entries.map(([id, v]) => ({ id, value: v * e.rate }));
+  const target = Math.round(sumOf(entries.map(([, v]) => v)) * e.rate);
+  const out: Shares = {};
+  for (const { id, value } of exact) out[id] = Math.floor(value);
+  let left = target - sumOf(Object.values(out));
+  const order = exact
+    .map((x, index) => ({ ...x, index, frac: x.value - Math.floor(x.value) }))
+    .sort((a, b) => b.frac - a.frac || a.index - b.index);
+  for (let i = 0; left > 0 && order.length > 0; i++, left--) {
+    const id = order[i % order.length]?.id;
+    if (id !== undefined) out[id] = (out[id] ?? 0) + 1;
+  }
+  return out;
 }
 
 const formatPlain = (minor: number): string => {
@@ -148,12 +162,14 @@ export function problem(
         : `The amounts add up to ${formatPlain(sum)}, not ${formatPlain(e.amount)}.`;
     }
     case 'percent': {
+      if (Object.values(e.values).some((v) => v < 0)) return 'A percentage cannot be negative.';
       const sum = total(e.values);
       return Math.abs(sum - 100) <= 0.01
         ? null
         : `The percentages add up to ${Number(sum.toFixed(2))}, not 100.`;
     }
     case 'shares':
+      if (Object.values(e.values).some((v) => v < 0)) return 'A share cannot be negative.';
       return Object.values(e.values).some((v) => v > 0) ? null : 'Give someone a share.';
     case 'adjust':
       if (Object.keys(e.values).length === 0) return 'Pick who shares it.';

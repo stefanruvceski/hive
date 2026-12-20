@@ -29,10 +29,17 @@ export function useReminderSync() {
         .map(([id]) => id),
     );
     const planned = planReminders({ settings, habits, todos, doneToday, today, now: new Date() });
+    // A newer change supersedes this one: once cancelled it schedules nothing, so an older plan
+    // never lands after a newer one.
+    let cancelled = false;
     void (async () => {
       // Without permission nothing can be scheduled; turning a reminder on asks for it.
       if (planned.length > 0 && !(await hasReminderPermission())) return;
+      if (cancelled) return;
       await scheduleReminders(planned);
     })().catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, [habits, completions, todos, settings, today]);
 }

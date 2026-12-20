@@ -72,10 +72,10 @@ export function spendingByCategory(
     if (entry.kind !== 'expense') continue;
     const parts = itemsOf.get(entry.id);
     if (parts && parts.length > 0) {
-      const shares = allocate(
-        entry.amountRsdMinor,
-        parts.map((part) => part.amountMinor),
-      );
+      const weights = parts.map((part) => part.amountMinor);
+      // Items that add up to nothing (a line and its return) carry no proportions: share equally.
+      const usable = weights.every((w) => w >= 0) && weights.some((w) => w > 0);
+      const shares = allocate(entry.amountRsdMinor, usable ? weights : parts.map(() => 1));
       parts.forEach((part, index) => add(part.categoryId, shares[index] ?? 0));
     } else if (entry.categoryId) {
       add(entry.categoryId, entry.amountRsdMinor);

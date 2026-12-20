@@ -140,6 +140,12 @@ describe('applyHomeEdit', () => {
     expect(groupApps(rows).money).toEqual(['money', 'wallet', 'music']);
   });
 
+  it('puts an app with a non-finite index at the end of the group', () => {
+    const rows = ok(base(), { kind: 'move-app', moduleId: 'music', groupId: 'money', index: NaN });
+
+    expect(groupApps(rows).money).toEqual(['money', 'wallet', 'music']);
+  });
+
   it('pins up to four apps, in order, then refuses with "dock full"', () => {
     let rows = base();
     for (const moduleId of ['habits', 'money', 'books', 'wallet']) {
