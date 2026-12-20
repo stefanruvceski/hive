@@ -32,6 +32,9 @@ export function MoneyBudgets() {
     (entry) => inView(entry, scope.view) && monthOf(entry.date) === month,
   );
   const spent = spendingByCategory(monthEntries, items.data ?? []);
+  const budgetCategories = (categories.data ?? []).filter(
+    (c) => scope.categorySpaces.includes(c.space) && c.kind === 'expense' && !c.archivedAt,
+  );
 
   return (
     <MoneyScreen id="money-budgets" title="Budgets">
@@ -40,22 +43,22 @@ export function MoneyBudgets() {
         <ThemedText type="footnote" themeColor="textTertiary">
           {`Limits for ${monthLabel(month)} on. Past months keep the limit they had.`}
         </ThemedText>
+        {budgetCategories.length === 0 ? (
+          <ThemedText themeColor="textTertiary" testID="money-budgets-empty">
+            No expense categories here yet. Add one under Categories to set a limit.
+          </ThemedText>
+        ) : null}
         <Group>
-          {(categories.data ?? [])
-            .filter(
-              (c) =>
-                scope.categorySpaces.includes(c.space) && c.kind === 'expense' && !c.archivedAt,
-            )
-            .map((c) => (
-              <BudgetRow
-                key={c.id}
-                id={c.id}
-                label={categoryLabel(c, scope.view === 'all')}
-                month={month}
-                limit={effectiveLimit(budgets.data ?? [], c.id, month)}
-                spent={spent.get(c.id) ?? 0}
-              />
-            ))}
+          {budgetCategories.map((c) => (
+            <BudgetRow
+              key={c.id}
+              id={c.id}
+              label={categoryLabel(c, scope.view === 'all')}
+              month={month}
+              limit={effectiveLimit(budgets.data ?? [], c.id, month)}
+              spent={spent.get(c.id) ?? 0}
+            />
+          ))}
         </Group>
       </Gate>
     </MoneyScreen>

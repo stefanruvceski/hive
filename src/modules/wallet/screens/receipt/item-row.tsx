@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Alert, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlassSurface } from '@/components/ui/glass-surface';
@@ -110,6 +110,18 @@ export function ItemRow({
                 }}
                 testID={`wallet-receipt-item-save-${item.id}`}
               />
+              <Pressable
+                role="button"
+                aria-label="Cancel"
+                hitSlop={Spacing.two}
+                onPress={() => {
+                  setQuantity(toText(item.quantity));
+                  setPrice(toText(item.unitPrice / 100));
+                  setEditing(false);
+                }}
+                testID={`wallet-receipt-item-cancel-${item.id}`}>
+                <ThemedText themeColor="accentText">Cancel</ThemedText>
+              </Pressable>
             </View>
           ) : null}
         </GlassSurface>

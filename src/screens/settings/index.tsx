@@ -131,9 +131,15 @@ function Preferences() {
   );
 }
 
-/** The folder's name from its URI: `file:///…/Backups/` → `Backups`. */
-const folderName = (uri: string) =>
-  decodeURIComponent(uri.replace(/\/+$/, '').split(/[/:]/).pop() ?? '') || 'Chosen';
+/** The folder's name from its URI: `file:///…/Backups/` → `Backups`; a malformed escape shows as is. */
+const folderName = (uri: string) => {
+  const last = uri.replace(/\/+$/, '').split(/[/:]/).pop() ?? '';
+  try {
+    return decodeURIComponent(last) || 'Chosen';
+  } catch {
+    return last || 'Chosen';
+  }
+};
 
 const lastBackupText = (iso: string | null, format: DateFormat) => {
   const at = iso === null ? null : new Date(iso);

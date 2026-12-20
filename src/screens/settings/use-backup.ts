@@ -60,8 +60,9 @@ export function useBackup(folder: string | null) {
     setBusy(true);
     try {
       const now = new Date();
+      // Not stamped as "Last backup": the share sheet also closes when the user cancels it, so
+      // there is no telling whether the file was saved anywhere.
       await shareBackup(JSON.stringify(readAppBackup(backupTables, now)), now);
-      stamp(now);
     } catch {
       fail("Couldn't share the backup. Please try again.");
     } finally {
@@ -74,19 +75,22 @@ export function useBackup(folder: string | null) {
     if (!result.ok) return fail(result.reason);
     Alert.alert(
       'Replace everything in Hive?',
-      'Habits, Money and Wallet are replaced by what is in the backup. This can’t be undone.',
+      'Habits, Money (with its businesses), Split and Wallet are replaced by what is in the backup. This can’t be undone.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Replace',
           style: 'destructive',
           onPress: () => {
+            setBusy(true);
             try {
               replaceFromBackup(backupTables, result.backup);
               void queryClient.invalidateQueries();
               done('Restored. Your apps now hold the backup’s data.');
             } catch {
               fail("Couldn't restore. Nothing was changed.");
+            } finally {
+              setBusy(false);
             }
           },
         },
@@ -95,25 +99,35 @@ export function useBackup(folder: string | null) {
   };
 
   const restoreFromFile = async () => {
+    if (busy) return;
     setStatus(null);
+    setBusy(true);
+    let text: string | null = null;
     try {
-      const text = await pickBackupText();
-      if (text !== null) replaceWith(text);
+      text = await pickBackupText();
     } catch {
       fail("Couldn't read that file.");
+    } finally {
+      setBusy(false);
     }
+    if (text !== null) replaceWith(text);
   };
 
   const restoreLatest = async () => {
+    if (busy) return;
     setStatus(null);
     if (folder === null) return fail('Choose a backup folder first.');
+    setBusy(true);
+    let text: string | null = null;
     try {
-      const text = await readLatestFromFolder(folder);
-      if (text === null) return fail('There is no backup in that folder yet.');
-      replaceWith(text);
+      text = await readLatestFromFolder(folder);
+      if (text === null) fail('There is no backup in that folder yet.');
     } catch {
       fail("Couldn't open the folder. Choose it again.");
+    } finally {
+      setBusy(false);
     }
+    if (text !== null) replaceWith(text);
   };
 
   return { status, busy, chooseFolder, backUpNow, share, restoreFromFile, restoreLatest };

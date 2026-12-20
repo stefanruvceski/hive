@@ -94,6 +94,10 @@ describe('allocate', () => {
     expect(allocate(100, [0, 0])).toEqual([0, 0]);
     expect(allocate(100, [])).toEqual([]);
   });
+
+  it('keeps the sign of a negative total', () => {
+    expect(allocate(-100, [1, 1, 1])).toEqual([-34, -33, -33]);
+  });
 });
 
 describe('formatExact', () => {

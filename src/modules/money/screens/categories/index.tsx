@@ -63,6 +63,11 @@ function CategoryList({ categories }: { categories: Category[] }) {
     <>
       {(['expense', 'income'] as const).map((section) => (
         <Group key={section} title={section === 'expense' ? 'Expenses' : 'Income'}>
+          {categories.some((c) => c.kind === section) ? null : (
+            <ThemedText themeColor="textTertiary" testID={`money-categories-empty-${section}`}>
+              {section === 'expense' ? 'No expense categories yet.' : 'No income categories yet.'}
+            </ThemedText>
+          )}
           {categories
             .filter((c) => c.kind === section)
             .map((c) => (

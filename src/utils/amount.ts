@@ -61,6 +61,18 @@ export function formatExact(minor: number, currency: string = baseCurrency): str
   return `${sign}${whole}.${String(abs % 100).padStart(2, '0')} ${currency}`;
 }
 
+/**
+ * Minor units as a Serbian receipt prints them: 837998 → "8.379,98" (dot thousands, comma
+ * decimals, hyphen minus). Wallet uses it so amounts match the paper; Money and Split use
+ * `formatMinor`/`formatExact` with the currency.
+ */
+export function formatPrinted(minor: number): string {
+  const negative = minor < 0;
+  const abs = Math.abs(Math.round(minor));
+  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `${negative ? '-' : ''}${whole},${String(abs % 100).padStart(2, '0')}`;
+}
+
 /** Minor units as the text a field shows: 1250 → "12.50". */
 export const minorToText = (minor: number): string => (minor / 100).toFixed(2);
 
@@ -76,10 +88,14 @@ export function parseRate(text: string): number | null {
 export const toRsdMinor = (amountMinor: number, rate: number): number =>
   Math.round(amountMinor * rate);
 
-/** Splits `total` over weights so the parts add up to exactly `total` (largest remainder). */
+/**
+ * Splits `total` over weights so the parts add up to exactly `total` (largest remainder). A
+ * negative total gives negative parts; nothing to weigh gives zeros.
+ */
 export function allocate(total: number, weights: readonly number[]): number[] {
+  if (total < 0) return allocate(-total, weights).map((part) => (part === 0 ? 0 : -part));
   const sum = weights.reduce((a, b) => a + b, 0);
-  if (sum === 0) return weights.map(() => 0);
+  if (!(sum > 0)) return weights.map(() => 0);
   const shares = weights.map((weight) => (total * weight) / sum);
   const parts = shares.map(Math.floor);
   let left = total - parts.reduce((a, b) => a + b, 0);

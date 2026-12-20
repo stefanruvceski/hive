@@ -54,6 +54,15 @@ describe('filterEntries', () => {
   });
 });
 
+describe('filterEntries in either script', () => {
+  it('finds a note whatever the script and diacritics of the query', () => {
+    const entries = [entry({ id: 'a', note: 'Ćevapi kod Željka' })];
+    for (const query of ['cevapi', 'ЋЕВАПИ', 'zeljk']) {
+      expect(filterEntries(entries, [], names, { ...emptyFilter, query })).toHaveLength(1);
+    }
+  });
+});
+
 describe('toCsv', () => {
   it('writes a header, one row per entry and quotes what needs it', () => {
     const csv = toCsv(

@@ -1,3 +1,6 @@
+import { formatPrinted } from '@/utils/amount';
+import { normalizeSearch } from '@/utils/search-text';
+
 import type { AliasGroup } from './aliases';
 import { latin } from './fiscal-parse';
 import { shopOf } from './shop-brands';
@@ -82,7 +85,7 @@ export function searchReceipts<T extends StatsReceipt & { tin?: string | null }>
   query: string,
   groups: readonly AliasGroup[] = [],
 ): T[] {
-  const q = (latin(query) ?? query).trim().toLowerCase();
+  const q = normalizeSearch(query);
   if (q === '') return [...rs];
   return rs.filter((r) =>
     [
@@ -95,17 +98,12 @@ export function searchReceipts<T extends StatsReceipt & { tin?: string | null }>
       r.note,
       r.invoiceNumber,
       ...r.items.map((i) => i.name),
-    ].some((field) => field !== null && field.toLowerCase().includes(q)),
+    ].some((field) => field !== null && normalizeSearch(field).includes(q)),
   );
 }
 
-/** "8.379,98" from minor units (Serbian grouping). */
-export function formatAmount(minor: number): string {
-  const negative = minor < 0;
-  const abs = Math.abs(Math.round(minor));
-  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${negative ? '-' : ''}${whole},${String(abs % 100).padStart(2, '0')}`;
-}
+/** "8.379,98" from minor units: receipts show amounts as the tax office prints them. */
+export const formatAmount = formatPrinted;
 
 /** "40,00 L" */
 export const formatLiters = (liters: number) => `${formatAmount(Math.round(liters * 100))} L`;

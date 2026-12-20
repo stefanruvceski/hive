@@ -213,6 +213,22 @@ describe('WalletReceiptScreen', () => {
     expect(screen.getByText(/40 L × 205,00/)).toBeOnTheScreen();
   });
 
+  it('cancels an edit without saving and restores the values', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1')));
+    await renderScreen();
+    const user = userEvent.setup();
+
+    await user.press(screen.getByTestId('wallet-receipt-item-r1-i1-edit', hidden));
+    await user.clear(screen.getByTestId('wallet-receipt-item-qty-r1-i1'));
+    await user.type(screen.getByTestId('wallet-receipt-item-qty-r1-i1'), '1');
+    await user.press(screen.getByTestId('wallet-receipt-item-cancel-r1-i1'));
+
+    expect(screen.queryByTestId('wallet-receipt-item-qty-r1-i1')).not.toBeOnTheScreen();
+    expect(hooks.item).not.toHaveBeenCalled();
+    await user.press(screen.getByTestId('wallet-receipt-item-r1-i1-edit', hidden));
+    expect(screen.getByTestId('wallet-receipt-item-qty-r1-i1')).toHaveDisplayValue('40');
+  });
+
   it('corrects a misread price and quantity', async () => {
     jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1')));
     await renderScreen();

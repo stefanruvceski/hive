@@ -10,6 +10,7 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useFormatDate } from '@/hooks/use-format-date';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 
@@ -95,6 +96,7 @@ function Step({
 // Four states, data first: cached data stays visible if a refetch fails (07 §1, 14 §3).
 function MonthContent({ month, today }: { month: ReturnType<typeof monthOf>; today: string }) {
   const insets = useSafeAreaInsets();
+  const formatDate = useFormatDate();
   const habits = useHabits();
   const completions = useMonthCompletions(month);
   const setCompletion = useSetMonthCompletion(month);
@@ -162,7 +164,7 @@ function MonthContent({ month, today }: { month: ReturnType<typeof monthOf>; tod
           <AmountSheet
             key={`${amountFor.habitId}-${amountFor.date}`}
             visible
-            title={`${sheetHabit.name} · ${amountFor.date}`}
+            title={`${sheetHabit.name} · ${formatDate(amountFor.date)}`}
             unit={sheetHabit.unit}
             target={sheetHabit.target ?? 0}
             amount={sheetAmount ?? undefined}

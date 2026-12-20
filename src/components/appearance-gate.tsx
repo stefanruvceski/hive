@@ -3,6 +3,7 @@ import { type ReactNode, useEffect } from 'react';
 
 import { useAppSettings } from '@/hooks/use-app-settings';
 import { setAppColorScheme } from '@/hooks/use-color-scheme';
+import { setAppDateFormat } from '@/hooks/use-format-date';
 import { defaultAppSettings } from '@/utils/app-settings';
 
 /**
@@ -13,6 +14,9 @@ import { defaultAppSettings } from '@/utils/app-settings';
 export function AppearanceGate({ children }: { children: ReactNode }) {
   const { data, isPending } = useAppSettings();
   const appearance = data?.appearance ?? defaultAppSettings.appearance;
+  const dateFormat = data?.dateFormat ?? defaultAppSettings.dateFormat;
+
+  useEffect(() => setAppDateFormat(dateFormat), [dateFormat]);
 
   useEffect(() => {
     if (isPending) return;

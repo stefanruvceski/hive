@@ -51,9 +51,18 @@ export function SplitGroupSettings({ id }: { id?: string }) {
     );
   }
   const group = id ? data.groups.find((g) => g.id === id) : undefined;
-  const used = new Set(
-    data.expenses.filter((e) => e.groupId === id).flatMap((e) => Object.keys(e.paidBy)),
-  );
+  // Anyone an expense or payment of this group names stays in it: removing them would orphan
+  // what they paid, owe or received.
+  const used = new Set([
+    ...data.expenses
+      .filter((e) => e.groupId === id)
+      .flatMap((e) => [
+        ...Object.keys(e.paidBy),
+        ...Object.keys(e.values),
+        ...e.items.flatMap((item) => item.people),
+      ]),
+    ...data.payments.filter((p) => p.groupId === id).flatMap((p) => [p.fromId, p.toId]),
+  ]);
   return (
     <SettingsForm
       title={title}
@@ -210,11 +219,14 @@ function SettingsForm({
       </Group>
       <Group title="People">
         <ThemedText type="footnote" themeColor="textTertiary">
-          You are always in your groups. People with expenses here stay in.
+          You are always in your groups. People with expenses or payments here stay in.
         </ThemedText>
         {others.length > 0 ? (
           <MultiChips
-            options={others.map((p) => ({ value: p.id, label: p.name }))}
+            options={others.map((p) => ({
+              value: p.id,
+              label: locked.has(p.id) && memberIds.includes(p.id) ? `${p.name} 🔒` : p.name,
+            }))}
             value={memberIds}
             onToggle={(pid) => {
               if (locked.has(pid) && memberIds.includes(pid)) return;

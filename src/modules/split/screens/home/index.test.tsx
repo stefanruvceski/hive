@@ -73,6 +73,16 @@ describe('SplitHome', () => {
     expect(screen.getByTestId('split-archived')).toHaveTextContent('1 archived group');
   });
 
+  it('opens an archived group', async () => {
+    jest
+      .mocked(useSplitState)
+      .mockReturnValue(loaded(state({ groups: [group('g2', { archivedAt: '2026-12-01' })] })));
+    await renderScreen();
+
+    await userEvent.setup().press(screen.getByTestId('split-group-g2'));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/split/group', params: { id: 'g2' } });
+  });
+
   it('shows a retryable error with friendly copy', async () => {
     jest.mocked(useSplitState).mockReturnValue(failed());
     await renderScreen();

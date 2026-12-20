@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { Spacing } from '@/constants/theme';
+import { useFormatDate } from '@/hooks/use-format-date';
 import { useToday } from '@/hooks/use-today';
 import { formatExact } from '@/utils/amount';
 
@@ -61,6 +62,7 @@ function SearchForm({
   businesses: { id: string; name: string }[];
 }) {
   const today = useToday();
+  const formatDate = useFormatDate();
   const [filter, setFilter] = useState<Filter>(emptyFilter);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
@@ -174,7 +176,7 @@ function SearchForm({
             <Pressable
               key={entry.id}
               role="button"
-              aria-label={`${entry.date} ${entry.note || names.get(entry.categoryId ?? '') || entry.kind}`}
+              aria-label={`${formatDate(entry.date)} ${entry.note || names.get(entry.categoryId ?? '') || entry.kind}`}
               onPress={() => router.push({ pathname: '/money/entry', params: { id: entry.id } })}
               testID={`money-search-result-${entry.id}`}
               style={styles.result}>
@@ -185,7 +187,7 @@ function SearchForm({
                 </ThemedText>
                 <ThemedText
                   type="footnote"
-                  themeColor="textTertiary">{`${entry.date}${entry.note ? ` · ${entry.note}` : ''}`}</ThemedText>
+                  themeColor="textTertiary">{`${formatDate(entry.date)}${entry.note ? ` · ${entry.note}` : ''}`}</ThemedText>
               </View>
               <ThemedText>{formatExact(entry.amountMinor, entry.currency)}</ThemedText>
             </Pressable>
