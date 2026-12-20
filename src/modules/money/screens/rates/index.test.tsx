@@ -47,3 +47,21 @@ describe('MoneyRates', () => {
     expect(router.push).toHaveBeenCalledWith('/money/rate');
   });
 });
+
+describe('MoneyRates, editing', () => {
+  it('opens a rate for editing when its row is tapped', async () => {
+    jest
+      .mocked(useRates)
+      .mockReturnValue(
+        loaded([{ currency: 'EUR', date: '2026-10-20', rate: 117.2, source: 'manual' }]),
+      );
+    await renderScreen();
+    const user = userEvent.setup();
+
+    await user.press(screen.getByTestId('money-rate-EUR'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/money/rate',
+      params: { currency: 'EUR', date: '2026-10-20', rate: '117.2' },
+    });
+  });
+});

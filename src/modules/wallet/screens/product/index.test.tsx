@@ -111,3 +111,20 @@ describe('WalletProduct', () => {
     expect(screen.getByTestId('wallet-product-missing')).toBeOnTheScreen();
   });
 });
+
+describe('WalletProduct, failures', () => {
+  it('says when the last change was not saved', async () => {
+    jest.mocked(useRenameProduct).mockReturnValue({ mutate: fns.rename, isError: true } as never);
+    await renderScreen();
+
+    expect(screen.getByTestId('wallet-product-failed')).toHaveTextContent(/not saved/);
+  });
+
+  it('disables the actions while a change is being saved', async () => {
+    jest.mocked(useMergeProducts).mockReturnValue({ mutate: fns.merge, isPending: true } as never);
+    await renderScreen();
+
+    expect(screen.getByTestId('wallet-product-merge-zbregov-1-mleko')).toBeDisabled();
+    expect(screen.getByTestId('wallet-product-not-same-zbregov-1-mleko')).toBeDisabled();
+  });
+});

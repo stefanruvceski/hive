@@ -9,7 +9,8 @@ export default function WalletProductRoute() {
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
-      <WalletProduct productKey={product} />
+      {/* Keyed: another product on the same screen starts without a half-typed name. */}
+      <WalletProduct key={product} productKey={product} />
     </>
   );
 }

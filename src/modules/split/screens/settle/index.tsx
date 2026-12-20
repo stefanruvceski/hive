@@ -6,19 +6,23 @@ import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { Layout, Spacing } from '@/constants/theme';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
-import { minorToText, parseAmount } from '@/utils/amount';
+import { formatExact, minorToText, parseAmount } from '@/utils/amount';
 
 import {
   type Group as SplitGroupRow,
   type Payment,
   type Person,
+  type SplitState,
   useDeletePayment,
   useSavePayment,
   useSplitState,
 } from '../../data/queries';
+import { owedBetween } from '../../domain/balances';
 import { isIsoDate } from '../../domain/dates';
 import { saveErrorText } from '../../domain/errors';
+import { ledgerOf } from '../../domain/overview';
 import { DateField } from '../components/date-field';
 import { Chips, Field, Group } from '../components/fields';
 import { Gate } from '../components/gate';
@@ -48,6 +52,15 @@ export function SplitSettle(params: SettleParams) {
     );
   }
   const payment = params.id ? data.payments.find((p) => p.id === params.id) : undefined;
+  if (params.id && !payment) {
+    return (
+      <SplitScreen id="split-settle" title={title}>
+        <ThemedText themeColor="textSecondary" testID="split-settle-payment-missing">
+          This payment no longer exists.
+        </ThemedText>
+      </SplitScreen>
+    );
+  }
   const group = data.groups.find((g) => g.id === (payment?.groupId ?? params.groupId));
   if (!group) {
     return (
@@ -59,9 +72,12 @@ export function SplitSettle(params: SettleParams) {
     );
   }
   return (
+    // Keyed by what opened it: another payment or debt on the same screen starts a fresh form.
     <SettleForm
+      key={[params.id, group.id, params.fromId, params.toId, params.amount].join('|')}
       title={title}
       group={group}
+      data={data}
       people={data.people}
       payment={payment}
       params={params}
@@ -72,12 +88,14 @@ export function SplitSettle(params: SettleParams) {
 function SettleForm({
   title,
   group,
+  data,
   people,
   payment,
   params,
 }: {
   title: string;
   group: SplitGroupRow;
+  data: SplitState;
   people: Person[];
   payment?: Payment;
   params: SettleParams;
@@ -85,6 +103,7 @@ function SettleForm({
   const today = useToday();
   const save = useSavePayment();
   const remove = useDeletePayment();
+  const guard = useSubmitGuard();
   const first = group.members[0] ?? '';
   const second = group.members[1] ?? '';
   const [fromId, setFromId] = useState(payment?.fromId ?? params.fromId ?? second);
@@ -106,6 +125,18 @@ function SettleForm({
     return p?.isMe ? 'You' : (p?.name ?? '?');
   };
   const options = group.members.map((m) => ({ value: m, label: name(m) }));
+  // What the payer owes the receiver without this payment, to warn before paying back too much.
+  const owed = owedBetween(
+    ledgerOf(
+      group,
+      data.expenses,
+      data.payments.filter((p) => p.id !== payment?.id),
+    ),
+    fromId,
+    toId,
+  );
+  const typed = parseAmount(amount);
+  const overpays = fromId !== toId && typed !== null && typed > owed;
 
   const submit = () => {
     const minor = parseAmount(amount);
@@ -113,12 +144,17 @@ function SettleForm({
     if (fromId === toId) return setError('Pick two different people.');
     if (!isIsoDate(date)) return setError('Pick a date.');
     setError(null);
-    save.mutate(
-      { id: payment?.id ?? null, groupId: group.id, fromId, toId, amount: minor, date, note },
-      {
-        onSuccess: () => leave(() => router.back()),
-        onError: (e) => setError(saveErrorText(e)),
-      },
+    guard((release) =>
+      save.mutate(
+        { id: payment?.id ?? null, groupId: group.id, fromId, toId, amount: minor, date, note },
+        {
+          onSuccess: () => leave(() => router.back()),
+          onError: (e) => {
+            release();
+            setError(saveErrorText(e));
+          },
+        },
+      ),
     );
   };
 
@@ -130,10 +166,15 @@ function SettleForm({
         text: 'Delete',
         style: 'destructive',
         onPress: () =>
-          remove.mutate(payment.id, {
-            onSuccess: () => leave(() => router.back()),
-            onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
-          }),
+          guard((release) =>
+            remove.mutate(payment.id, {
+              onSuccess: () => leave(() => router.back()),
+              onError: () => {
+                release();
+                Alert.alert('Could not delete', 'Nothing was removed. Try again.');
+              },
+            }),
+          ),
       },
     ]);
   };
@@ -165,6 +206,13 @@ function SettleForm({
           </View>
           <ThemedText themeColor="textTertiary">{group.currency}</ThemedText>
         </View>
+        {overpays ? (
+          <ThemedText type="footnote" themeColor="danger" testID="split-settle-overpay">
+            {owed > 0
+              ? `${name(fromId)} owes ${name(toId)} ${formatExact(owed, group.currency)}. This pays back more, so ${name(toId)} will owe the rest.`
+              : `${name(fromId)} owes ${name(toId)} nothing. This payment makes ${name(toId)} owe it back.`}
+          </ThemedText>
+        ) : null}
         <DateField label="Date" value={date} onChange={setDate} testID="split-settle-date" />
       </Group>
       <Group title="Note">
@@ -185,6 +233,7 @@ function SettleForm({
         <Pressable
           role="button"
           aria-label="Delete payment"
+          disabled={remove.isPending}
           onPress={confirmDelete}
           testID="split-settle-delete"
           style={styles.delete}>

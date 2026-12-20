@@ -74,3 +74,23 @@ describe('MoneyCategory', () => {
     );
   });
 });
+
+describe('MoneyCategory, edge cases', () => {
+  it('says so when the category no longer exists', async () => {
+    await renderScreen({ id: 'gone' });
+    expect(screen.getByTestId('money-category-missing')).toBeOnTheScreen();
+  });
+
+  it('clears an old error and shows a save failure instead', async () => {
+    save.mockImplementation((_c: unknown, o: { onError: () => void }) => o.onError());
+    await renderScreen();
+    const user = userEvent.setup();
+
+    await user.press(screen.getByTestId('money-category-save'));
+    expect(screen.getByTestId('money-category-error')).toHaveTextContent(/needs a name/);
+    await user.type(screen.getByTestId('money-category-name'), 'Parking');
+    await user.press(screen.getByTestId('money-category-save'));
+    expect(screen.getByTestId('money-category-error')).toHaveTextContent(/Could not save/);
+    expect(router.back).not.toHaveBeenCalled();
+  });
+});

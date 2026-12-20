@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlassButton } from '@/components/ui/glass-button';
-import { Spacing } from '@/constants/theme';
+import { Layout, Spacing } from '@/constants/theme';
 
 import { useRates } from '../../data/queries';
 import { latestRates } from '../../domain/rates';
@@ -52,10 +52,21 @@ function RateList({
           </ThemedText>
         ) : (
           latest.map((row) => (
-            <View key={row.currency} style={styles.row} testID={`money-rate-${row.currency}`}>
+            <Pressable
+              key={row.currency}
+              style={styles.row}
+              role="button"
+              accessibilityLabel={`${row.currency}, ${row.rate} RSD on ${row.date}. Edit`}
+              onPress={() =>
+                router.push({
+                  pathname: '/money/rate',
+                  params: { currency: row.currency, date: row.date, rate: String(row.rate) },
+                })
+              }
+              testID={`money-rate-${row.currency}`}>
               <ThemedText>{row.currency}</ThemedText>
               <ThemedText themeColor="textTertiary">{`${row.rate} RSD · ${row.date}`}</ThemedText>
-            </View>
+            </Pressable>
           ))
         )}
       </Group>
@@ -67,7 +78,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    minHeight: 44,
+    minHeight: Layout.minTouch,
     alignItems: 'center',
     gap: Spacing.three,
   },

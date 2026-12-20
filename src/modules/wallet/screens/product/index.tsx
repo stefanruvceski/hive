@@ -38,17 +38,26 @@ export function WalletProduct({ productKey }: { productKey: string }) {
   const notSame = useMarkNotSame();
   const product = data?.products.find((p) => p.key === productKey);
   const [name, setName] = useState<string | null>(null);
+  // Read from the mutations, not passed as callbacks: the call signatures stay as they are.
+  const failed = rename.isError || unmerge.isError || merge.isError || notSame.isError;
+  const busy = rename.isPending || unmerge.isPending || merge.isPending || notSame.isPending;
 
   let body;
   if (data && product) {
     const likely = suggestions(product, data.products, data.notSame);
     body = (
       <>
+        {failed ? (
+          <ThemedText themeColor="danger" role="alert" testID="wallet-product-failed">
+            That change was not saved. Try again.
+          </ThemedText>
+        ) : null}
         {name === null ? (
           product.named ? (
             <View style={styles.actions}>
               <TextButton
                 label="Use the printed name"
+                disabled={busy}
                 onPress={() => rename.mutate({ key: product.key, name: null })}
                 testID="wallet-product-reset-name"
               />
@@ -94,6 +103,7 @@ export function WalletProduct({ productKey }: { productKey: string }) {
           <TextButton
             label="Unmerge"
             tone="danger"
+            disabled={busy}
             onPress={() => unmerge.mutate(product.key)}
             testID="wallet-product-unmerge"
           />
@@ -115,11 +125,13 @@ export function WalletProduct({ productKey }: { productKey: string }) {
                 <View style={styles.actions}>
                   <TextButton
                     label="Merge"
+                    disabled={busy}
                     onPress={() => merge.mutate({ a: product.key, b: o.key })}
                     testID={`wallet-product-merge-${slug(o.key)}`}
                   />
                   <TextButton
                     label="Not the same"
+                    disabled={busy}
                     onPress={() => notSame.mutate({ a: product.key, b: o.key })}
                     testID={`wallet-product-not-same-${slug(o.key)}`}
                   />
@@ -168,7 +180,7 @@ export function WalletProduct({ productKey }: { productKey: string }) {
                 testID="wallet-product-rename-cancel"
               />
               <SaveButton
-                disabled={name.trim() === '' || name.trim() === product.name}
+                disabled={busy || name.trim() === '' || name.trim() === product.name}
                 onPress={() => {
                   rename.mutate({ key: product.key, name });
                   setName(null);

@@ -49,7 +49,11 @@ export function GoalField({ value, onChange, quit = false, onQuitChange, testID 
         <ThemedText>Measure an amount</ThemedText>
         <ToggleSwitch
           value={value !== undefined}
-          onValueChange={(on) => onChange(on ? emptyGoal : undefined)}
+          onValueChange={(on) => {
+            // A fresh goal starts at 0, so the box must not keep showing the old target.
+            setTargetText('');
+            onChange(on ? emptyGoal : undefined);
+          }}
           label="Measure an amount"
           testID={`${testID}-switch`}
         />

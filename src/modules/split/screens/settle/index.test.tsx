@@ -3,7 +3,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { type SettleParams, SplitSettle } from './index';
 import { useDeletePayment, useSavePayment, useSplitState } from '../../data/queries';
-import { loaded, metrics, mutation, payment, state } from '../test-data';
+import { expense, loaded, metrics, mutation, payment, state } from '../test-data';
 
 jest.mock('../../data/queries');
 jest.mock('expo-router', () => ({
@@ -70,5 +70,59 @@ describe('SplitSettle', () => {
 
     expect(screen.getByTestId('split-settle-note')).toHaveDisplayValue('Cash');
     expect(screen.getByTestId('split-settle-delete')).toBeOnTheScreen();
+  });
+});
+
+describe('SplitSettle, edge cases', () => {
+  it('says so when the payment no longer exists', async () => {
+    jest.mocked(useSplitState).mockReturnValue(loaded(state()));
+    await renderScreen({ id: 'gone' });
+    expect(screen.getByTestId('split-settle-payment-missing')).toBeOnTheScreen();
+    expect(screen.queryByTestId('split-settle-save')).not.toBeOnTheScreen();
+  });
+
+  it('warns when the payment is more than the payer owes, but still allows it', async () => {
+    // Dinner 1,000.00 paid by me, split with Ana: she owes 500.00.
+    jest.mocked(useSplitState).mockReturnValue(loaded(state({ expenses: [expense('e1')] })));
+    await renderScreen({ groupId: 'g1', fromId: 'ana', toId: 'me', amount: '40000' });
+    const user = userEvent.setup();
+
+    expect(screen.queryByTestId('split-settle-overpay')).not.toBeOnTheScreen();
+    await user.clear(screen.getByTestId('split-settle-amount'));
+    await user.type(screen.getByTestId('split-settle-amount'), '600');
+    expect(screen.getByTestId('split-settle-overpay')).toHaveTextContent(/owes You/);
+    await user.press(screen.getByTestId('split-settle-save'));
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not count the payment being edited against itself', async () => {
+    jest.mocked(useSplitState).mockReturnValue(
+      loaded(
+        state({
+          expenses: [expense('e1')],
+          payments: [payment('p1', { amountMinor: 50_000 })],
+        }),
+      ),
+    );
+    await renderScreen({ id: 'p1' });
+    expect(screen.queryByTestId('split-settle-overpay')).not.toBeOnTheScreen();
+  });
+
+  it('saves once on a quick second tap, and again after a failure', async () => {
+    let fail: ((e: Error) => void) | undefined;
+    save.mockImplementation((_p: unknown, o: { onError: (e: Error) => void }) => {
+      fail = o.onError;
+    });
+    jest.mocked(useSplitState).mockReturnValue(loaded(state()));
+    await renderScreen({ groupId: 'g1', fromId: 'ana', toId: 'me', amount: '100' });
+    const user = userEvent.setup();
+
+    await user.press(screen.getByTestId('split-settle-save'));
+    await user.press(screen.getByTestId('split-settle-save'));
+    expect(save).toHaveBeenCalledTimes(1);
+    fail?.(new Error('disk'));
+    expect(await screen.findByTestId('split-settle-error')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('split-settle-save'));
+    expect(save).toHaveBeenCalledTimes(2);
   });
 });

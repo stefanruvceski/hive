@@ -6,6 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SaveButton } from '@/components/ui/save-button';
 import { Spacing } from '@/constants/theme';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { formatExact } from '@/utils/amount';
 
 import { type Person, type SplitState, useRenamePerson, useSplitState } from '../../data/queries';
@@ -35,6 +36,7 @@ export function SplitPerson({ id }: { id: string }) {
 
 function PersonBody({ data, person }: { data: SplitState; person: Person }) {
   const rename = useRenamePerson();
+  const guard = useSubmitGuard();
   const [name, setName] = useState(person.name);
   const [error, setError] = useState<string | null>(null);
   const me = data.me?.id ?? '';
@@ -52,7 +54,13 @@ function PersonBody({ data, person }: { data: SplitState; person: Person }) {
   const submit = () => {
     if (!name.trim()) return setError('Enter a name.');
     setError(null);
-    rename.mutate({ id: person.id, name }, { onError: (e) => setError(saveErrorText(e)) });
+    // The screen stays open after a rename, so the guard opens again either way.
+    guard((release) =>
+      rename.mutate(
+        { id: person.id, name },
+        { onError: (e) => setError(saveErrorText(e)), onSettled: release },
+      ),
+    );
   };
 
   return (

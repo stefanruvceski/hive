@@ -115,3 +115,8 @@ export function withMe(list: readonly Debt[], me: string): Map<string, number> {
   }
   return out;
 }
+
+/** What `fromId` owes `toId` right now, as the group's debts say (0 if nothing). */
+export function owedBetween(g: GroupLedger, fromId: string, toId: string): number {
+  return debts(g).find((d) => d.fromId === fromId && d.toId === toId)?.amount ?? 0;
+}

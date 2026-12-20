@@ -2,6 +2,7 @@ import {
   debts,
   type GroupLedger,
   net,
+  owedBetween,
   pairwise,
   simplify,
   transfersSaved,
@@ -133,5 +134,14 @@ describe('balances', () => {
       { fromId: 'b', toId: 'c', amount: 100 },
     ];
     expect(Object.fromEntries(withMe(list, 'me'))).toEqual({ b: 500, c: -200 });
+  });
+});
+
+describe('owedBetween', () => {
+  it('reads one pair from the debts, and 0 for a pair that owes nothing', () => {
+    const g = ledger({ expenses: [paid('a', 9000, ['a', 'b', 'c'])] });
+    expect(owedBetween(g, 'b', 'a')).toBe(3000);
+    expect(owedBetween(g, 'a', 'b')).toBe(0);
+    expect(owedBetween(g, 'b', 'c')).toBe(0);
   });
 });

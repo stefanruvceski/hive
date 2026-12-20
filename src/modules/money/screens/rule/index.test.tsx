@@ -93,3 +93,86 @@ describe('MoneyRule', () => {
     expect(save).not.toHaveBeenCalled();
   });
 });
+
+const savedRule = {
+  id: 'r1',
+  space: 'private',
+  businessId: null,
+  kind: 'expense',
+  amountMinor: 50000,
+  currency: 'RSD',
+  categoryId: 'old',
+  note: '',
+  frequency: 'monthly',
+  day: 20,
+  startDate: '2026-01-01',
+  endDate: null,
+};
+
+const renderRule = (id: string) =>
+  render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <MoneyRule id={id} />
+    </SafeAreaProvider>,
+  );
+
+describe('MoneyRule, edge cases', () => {
+  it('says so when the rule no longer exists', async () => {
+    await renderRule('gone');
+    expect(screen.getByTestId('money-rule-missing')).toBeOnTheScreen();
+    expect(screen.queryByTestId('money-rule-save')).not.toBeOnTheScreen();
+  });
+
+  it('keeps the archived category the rule uses while editing it', async () => {
+    jest.mocked(useRecurring).mockReturnValue(loaded([savedRule]));
+    jest
+      .mocked(useCategories)
+      .mockReturnValue(
+        loaded([
+          category('food', { name: 'Food' }),
+          category('old', { name: 'Old', archivedAt: '2026-06-01T00:00:00.000Z' }),
+        ]),
+      );
+    await renderRule('r1');
+    const user = userEvent.setup();
+
+    expect(screen.getByTestId('money-rule-category-old')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('money-rule-save'));
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'r1', categoryId: 'old' }),
+      expect.anything(),
+    );
+  });
+
+  it('moves an out-of-range day to today’s weekday when the rule turns weekly', async () => {
+    jest.mocked(useRecurring).mockReturnValue(loaded([savedRule]));
+    jest.mocked(useCategories).mockReturnValue(loaded([category('old', { name: 'Old' })]));
+    await renderRule('r1');
+    const user = userEvent.setup();
+
+    await user.press(screen.getByTestId('money-rule-frequency-weekly'));
+
+    // 2 November 2026 is a Monday.
+    expect(screen.getByTestId('money-rule-day')).toHaveDisplayValue('1');
+  });
+
+  it('shows an error and allows another try when saving fails, but sends one save per tap', async () => {
+    jest.mocked(useRecurring).mockReturnValue(loaded([savedRule]));
+    jest.mocked(useCategories).mockReturnValue(loaded([category('old', { name: 'Old' })]));
+    let fail: (() => void) | undefined;
+    save.mockImplementation((_r: unknown, o: { onError: () => void }) => {
+      fail = o.onError;
+    });
+    await renderRule('r1');
+    const user = userEvent.setup();
+
+    await user.press(screen.getByTestId('money-rule-save'));
+    await user.press(screen.getByTestId('money-rule-save'));
+    expect(save).toHaveBeenCalledTimes(1);
+
+    fail?.();
+    expect(await screen.findByTestId('money-rule-error')).toHaveTextContent(/Could not save/);
+    await user.press(screen.getByTestId('money-rule-save'));
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+});

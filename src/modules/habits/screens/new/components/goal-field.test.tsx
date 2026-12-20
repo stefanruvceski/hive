@@ -83,3 +83,25 @@ describe('GoalField quit switch', () => {
     expect(screen.queryByRole('switch', { name: 'Quit habit' })).not.toBeOnTheScreen();
   });
 });
+
+describe('GoalField, turned off and on again', () => {
+  it('starts the new goal with an empty target box, not the old number', async () => {
+    const goal: Goal = { unit: 'glasses', target: 8, aggregation: 'sum' };
+    const onChange = jest.fn();
+    const view = await render(<GoalField value={goal} onChange={onChange} testID="f-goal" />);
+    const user = userEvent.setup();
+
+    await user.press(screen.getByRole('switch', { name: 'Measure an amount' }));
+    await view.rerender(<GoalField value={undefined} onChange={onChange} testID="f-goal" />);
+    await user.press(screen.getByRole('switch', { name: 'Measure an amount' }));
+    await view.rerender(
+      <GoalField
+        value={{ unit: '', target: 0, aggregation: 'sum' }}
+        onChange={onChange}
+        testID="f-goal"
+      />,
+    );
+
+    expect(screen.getByTestId('f-goal-target').props.value).toBe('');
+  });
+});

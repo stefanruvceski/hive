@@ -54,3 +54,33 @@ describe('MoneyRate', () => {
     expect(save).not.toHaveBeenCalled();
   });
 });
+
+describe('MoneyRate, editing', () => {
+  it('starts from the tapped rate and saves it back for the same day', async () => {
+    await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <MoneyRate edit={{ currency: 'EUR', date: '2026-10-20', rate: 117.2 }} />
+      </SafeAreaProvider>,
+    );
+    const user = userEvent.setup();
+
+    expect(screen.getByTestId('money-rate-rate')).toHaveDisplayValue('117.2');
+    expect(screen.getByTestId('money-rate-date')).toHaveDisplayValue('2026-10-20');
+    await user.press(screen.getByTestId('money-rate-save'));
+    expect(save).toHaveBeenCalledWith(
+      { currency: 'EUR', date: '2026-10-20', rate: 117.2 },
+      expect.anything(),
+    );
+  });
+
+  it('shows an error when saving fails', async () => {
+    save.mockImplementation((_r: unknown, o: { onError: () => void }) => o.onError());
+    await renderScreen();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByTestId('money-rate-rate'), '117');
+    await user.press(screen.getByTestId('money-rate-save'));
+    expect(screen.getByTestId('money-rate-error')).toHaveTextContent(/Could not save/);
+    expect(router.back).not.toHaveBeenCalled();
+  });
+});

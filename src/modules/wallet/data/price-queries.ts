@@ -40,8 +40,12 @@ export const priceKeys = {
   all: () => [...receiptKeys.all(), 'prices'] as const,
 };
 
-const readGroups = (table: typeof walletProductAliases | typeof walletShopAliases) =>
-  groupsFromRows(getDb().select().from(table).orderBy(asc(table.position)).all());
+type Runner = Pick<ReturnType<typeof getDb>, 'select'>;
+
+const readGroups = (
+  table: typeof walletProductAliases | typeof walletShopAliases,
+  db: Runner = getDb(),
+) => groupsFromRows(db.select().from(table).orderBy(asc(table.position)).all());
 
 export const priceBookQuery = () =>
   queryOptions({
@@ -99,8 +103,11 @@ export const useShopGroups = () => useQuery(shopGroupsQuery());
 
 type Table = typeof walletProductAliases | typeof walletShopAliases;
 
-function save(table: Table, groups: readonly AliasGroup[]) {
+/** Reads the groups, changes them and writes them back in one transaction: two quick edits never
+ * work from the same old list, so neither undoes the other. */
+function update(table: Table, change: (groups: AliasGroup[]) => AliasGroup[]) {
   getDb().transaction((tx) => {
+    const groups = change(readGroups(table, tx));
     tx.delete(table).run();
     for (const row of rowsFromGroups(groups, newId)) tx.insert(table).values(row).run();
   });
@@ -109,7 +116,7 @@ function save(table: Table, groups: readonly AliasGroup[]) {
 function useAliasMutation<V>(table: Table, change: (groups: AliasGroup[], v: V) => AliasGroup[]) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (v: V) => save(table, change(readGroups(table), v)),
+    mutationFn: async (v: V) => update(table, (groups) => change(groups, v)),
     onSettled: () => queryClient.invalidateQueries({ queryKey: priceKeys.all() }),
   });
 }

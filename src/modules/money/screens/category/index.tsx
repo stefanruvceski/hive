@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 
 import { type Category, useCategories, useSaveCategory } from '../../data/queries';
 import { type CategoryKind } from '../../data/schema';
@@ -38,7 +39,25 @@ export function MoneyCategory({ id, space }: Props) {
       </MoneyScreen>
     );
   }
-  return <CategoryForm categories={categories.data} id={id} startSpace={space} title={title} />;
+  if (id && !categories.data.some((c) => c.id === id)) {
+    return (
+      <MoneyScreen id="money-category" title={title}>
+        <ThemedText role="alert" testID="money-category-missing">
+          This category no longer exists.
+        </ThemedText>
+      </MoneyScreen>
+    );
+  }
+  // Keyed by id: opening another category on the same screen starts a fresh form.
+  return (
+    <CategoryForm
+      key={id ?? `new-${space}`}
+      categories={categories.data}
+      id={id}
+      startSpace={space}
+      title={title}
+    />
+  );
 }
 
 function CategoryForm({
@@ -53,6 +72,7 @@ function CategoryForm({
   title: string;
 }) {
   const save = useSaveCategory();
+  const guard = useSubmitGuard();
   const editing = categories.find((c) => c.id === id) ?? null;
   const [space, setSpace] = useState(editing?.space ?? startSpace);
   const [kind, setKind] = useState<CategoryKind>(editing?.kind ?? 'expense');
@@ -65,9 +85,18 @@ function CategoryForm({
     if (!clean) return setError('A category needs a name.');
     const others = categories.filter((c) => c.space === space && c.id !== editing?.id);
     if (nameTaken(others, kind, clean)) return setError('That name is already used.');
-    save.mutate(
-      { id: editing?.id, space, kind, name: clean, emoji: emoji.trim() || '🏷️' },
-      { onSuccess: () => router.back() },
+    setError(null);
+    guard((release) =>
+      save.mutate(
+        { id: editing?.id, space, kind, name: clean, emoji: emoji.trim() || '🏷️' },
+        {
+          onSuccess: () => router.back(),
+          onError: () => {
+            release();
+            setError('Could not save. Try again.');
+          },
+        },
+      ),
     );
   };
 
