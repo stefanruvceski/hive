@@ -18,6 +18,7 @@ import {
   useSplitState,
 } from '../../data/queries';
 import { isIsoDate } from '../../domain/dates';
+import { saveErrorText } from '../../domain/errors';
 import { DateField } from '../components/date-field';
 import { Chips, Field, Group } from '../components/fields';
 import { Gate } from '../components/gate';
@@ -116,7 +117,7 @@ function SettleForm({
       { id: payment?.id ?? null, groupId: group.id, fromId, toId, amount: minor, date, note },
       {
         onSuccess: () => leave(() => router.back()),
-        onError: (e) => setError(e instanceof Error ? e.message : 'Could not save.'),
+        onError: (e) => setError(saveErrorText(e)),
       },
     );
   };

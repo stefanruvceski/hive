@@ -15,15 +15,25 @@ module.exports = {
     schema: [],
   },
   create(context) {
+    /** Whether the literal is the value of a color-named object property or JSX attribute. */
+    const isColorProp = (parent) =>
+      (parent?.type === 'Property' && /colou?r$/i.test(parent.key?.name ?? '')) ||
+      (parent?.type === 'JSXAttribute' && /colou?r$/i.test(parent.name?.name ?? ''));
+    const check = (node, raw, parent) => {
+      const value = raw.trim();
+      if (COLOR.test(value) || (isColorProp(parent) && NAMED.has(value.toLowerCase()))) {
+        context.report({ node, messageId: 'literal', data: { value } });
+      }
+    };
     return {
       Literal(node) {
-        if (typeof node.value !== 'string') return;
-        const value = node.value.trim();
-        const isColorProp =
-          node.parent?.type === 'Property' && /colou?r$/i.test(node.parent.key?.name ?? '');
-        if (COLOR.test(value) || (isColorProp && NAMED.has(value.toLowerCase()))) {
-          context.report({ node, messageId: 'literal', data: { value } });
-        }
+        if (typeof node.value === 'string') check(node, node.value, node.parent);
+      },
+      // `#fff` hidden in a template literal is a literal too.
+      TemplateElement(node) {
+        const literal = node.parent;
+        const parent = literal?.type === 'TemplateLiteral' ? literal.parent : undefined;
+        check(node, node.value.cooked ?? node.value.raw, parent);
       },
     };
   },

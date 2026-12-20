@@ -7,6 +7,7 @@ import { SaveButton } from '@/components/ui/save-button';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Layout, Spacing } from '@/constants/theme';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { formatExact, minorToText, parseAmount } from '@/utils/amount';
 
@@ -35,6 +36,7 @@ import { Gate } from '../components/gate';
 import { SplitScreen } from '../components/split-screen';
 import { ItemsEditor } from './components/items-editor';
 import { PersonInput } from './components/person-input';
+import { saveErrorText } from '../../domain/errors';
 
 const methodLabels: Record<SplitMethod, string> = {
   equal: 'Equally',
@@ -202,13 +204,20 @@ function ExpenseForm({
   const built = build();
   const preview = 'draft' in built ? shares(built.draft, members) : null;
 
+  const guard = useSubmitGuard();
   const submit = () => {
     if ('error' in built) return setError(built.error);
     setError(null);
-    save.mutate(built.draft, {
-      onSuccess: () => leave(() => router.back()),
-      onError: (e) => setError(e instanceof Error ? e.message : 'Could not save.'),
-    });
+    const { draft } = built;
+    guard((release) =>
+      save.mutate(draft, {
+        onSuccess: () => leave(() => router.back()),
+        onError: (e) => {
+          release();
+          setError(saveErrorText(e));
+        },
+      }),
+    );
   };
 
   const confirmDelete = () => {

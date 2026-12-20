@@ -10,6 +10,7 @@ import { formatExact } from '@/utils/amount';
 
 import { type Person, type SplitState, useRenamePerson, useSplitState } from '../../data/queries';
 import { withMe, debts } from '../../domain/balances';
+import { saveErrorText } from '../../domain/errors';
 import { ledgerOf } from '../../domain/overview';
 import { Field, Group } from '../components/fields';
 import { Gate } from '../components/gate';
@@ -51,10 +52,7 @@ function PersonBody({ data, person }: { data: SplitState; person: Person }) {
   const submit = () => {
     if (!name.trim()) return setError('Enter a name.');
     setError(null);
-    rename.mutate(
-      { id: person.id, name },
-      { onError: (e) => setError(e instanceof Error ? e.message : 'Could not save.') },
-    );
+    rename.mutate({ id: person.id, name }, { onError: (e) => setError(saveErrorText(e)) });
   };
 
   return (

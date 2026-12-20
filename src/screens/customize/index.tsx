@@ -13,6 +13,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { defaultHomeGroups, hiveModules } from '@/modules/registry';
 import { appActions, customizeView, type HomeEdit, NEW_GROUP_NAME } from '@/utils/home-edits';
 import type { HomeRows } from '@/utils/home-groups';
+import { newId } from '@/utils/ids';
 
 import { ActionBar } from './components/action-bar';
 import { CustomizeHeader } from './components/customize-header';
@@ -85,7 +86,7 @@ function CustomizeContent({ rows, focusGroup, onDone }: ContentProps) {
   };
   const select = (id: string) => setSelectedId((current) => (current === id ? null : id));
   const addGroup = () =>
-    send({ kind: 'add-group', groupId: `group-${Date.now().toString(36)}`, name: NEW_GROUP_NAME });
+    send({ kind: 'add-group', groupId: `group-${newId().replace('-', '')}`, name: NEW_GROUP_NAME });
 
   const drag = useDragController({
     scrollRef: scroll,

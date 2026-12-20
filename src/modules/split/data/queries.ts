@@ -17,6 +17,7 @@ import {
   splitPeople,
   splitShares,
 } from './schema';
+import { SplitInputError } from '../domain/errors';
 import { newId } from '../domain/ids';
 import { type ExpenseItem, type ExpenseLike, problem } from '../domain/splits';
 
@@ -120,7 +121,7 @@ export type NewPartner = { name: string; currency: string };
 export function useAddPartner() {
   return useSplitMutation((tx, input: NewPartner): string => {
     const name = input.name.trim();
-    if (!name) throw new Error('Enter a name.');
+    if (!name) throw new SplitInputError('Enter a name.');
     const me = ensureMe(tx);
     const personId = newId();
     const groupId = newId();
@@ -148,7 +149,7 @@ export function useAddPartner() {
 export function useRenamePerson() {
   return useSplitMutation((tx, input: { id: string; name: string }) => {
     const name = input.name.trim();
-    if (!name) throw new Error('Enter a name.');
+    if (!name) throw new SplitInputError('Enter a name.');
     tx.update(splitPeople).set({ name }).where(eq(splitPeople.id, input.id)).run();
   });
 }
@@ -171,7 +172,7 @@ export type GroupDraft = {
 export function useSaveGroup() {
   return useSplitMutation((tx, draft: GroupDraft): string => {
     const name = draft.name.trim();
-    if (!name) throw new Error('Name the group.');
+    if (!name) throw new SplitInputError('Name the group.');
     const me = ensureMe(tx);
     const createdAt = now();
     const added = draft.newNames
@@ -183,7 +184,7 @@ export function useSaveGroup() {
         return id;
       });
     const members = [...new Set([me, ...draft.memberIds, ...added])];
-    if (members.length < 2) throw new Error('A group needs at least two people.');
+    if (members.length < 2) throw new SplitInputError('A group needs at least two people.');
     const values = {
       name,
       kind: draft.kind,
@@ -331,7 +332,7 @@ export function useSaveExpense() {
       .all()
       .map((m) => m.personId);
     const wrong = problem({ ...d, paidBy: d.paidBy, values: d.values }, members);
-    if (wrong) throw new Error(wrong);
+    if (wrong) throw new SplitInputError(wrong);
     const id = d.id ?? newId();
     const row = {
       groupId: d.groupId,
@@ -408,8 +409,8 @@ export type PaymentDraft = {
 /** Records (or edits) a settle-up. */
 export function useSavePayment() {
   return useSplitMutation((tx, d: PaymentDraft): string => {
-    if (d.fromId === d.toId) throw new Error('Pick two different people.');
-    if (d.amount <= 0) throw new Error('Enter an amount.');
+    if (d.fromId === d.toId) throw new SplitInputError('Pick two different people.');
+    if (d.amount <= 0) throw new SplitInputError('Enter an amount.');
     const row = {
       groupId: d.groupId,
       fromId: d.fromId,

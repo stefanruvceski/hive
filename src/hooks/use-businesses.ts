@@ -3,6 +3,7 @@ import { asc, eq } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
 import { coreBusinesses } from '@/lib/db/schema';
+import { newId } from '@/utils/ids';
 import { normalizePib } from '@/utils/pib';
 
 // The businesses shared by Money and Wallet (ADR 0004): one list, one row per PIB.
@@ -13,7 +14,6 @@ export const businessKeys = {
   all: ['businesses'] as const,
 };
 
-const newId = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
 const cleanName = (name: string) => name.trim().replace(/\s+/g, ' ');
 
 export const businessesQuery = () =>

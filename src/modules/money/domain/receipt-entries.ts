@@ -3,6 +3,7 @@
 // Tested in receipt-entries.test.ts.
 
 import type { HiveEvent } from '@/lib/events';
+import { isFuelName } from '@/utils/fuel';
 
 import type { Space } from '../data/schema';
 
@@ -90,9 +91,6 @@ export function reconcile(
 
 const FUEL = /\b(NIS|NAFTNA|LUKOIL|OMV|MOL|CORAL|GAZPROM|EKO)\b/i;
 const GROCERY = /\b(LIDL|MAXI|DELHAIZE|IDEA|MERCATOR|RODA|UNIVEREXPORT|TEMPO|METRO|AMAN)\b/i;
-// Fuel as a line is called (Money keeps its own rules; Wallet has its own).
-const FUEL_ITEM =
-  /\b(DIZEL|DIESEL|BENZIN|BMB|TNG|LPG|AUTO ?GAS|CNG|GORIVO|EVRO ?(DIZEL|PREMI\w+|\d{2,3})|EURO ?(DIESEL|\d{2,3})|PREMIJUM|G-DRIVE|V-POWER|MAXXMOTION|ULTIMATE)\b/i;
 // Companies known by the shop's PIB (the first thing a receipt is matched on).
 const KNOWN_PIBS: Readonly<Record<string, 'fuel' | 'grocery'>> = { '104052135': 'fuel' };
 
@@ -118,5 +116,5 @@ export function categoryNameForEntry(
   if (known === 'grocery') return food;
   const byShop = categoryNameFor(`${e.company ?? ''} ${e.shop}`, space);
   if (byShop !== 'Other') return byShop;
-  return FUEL_ITEM.test(e.name) ? fuel : 'Other';
+  return isFuelName(e.name) ? fuel : 'Other';
 }

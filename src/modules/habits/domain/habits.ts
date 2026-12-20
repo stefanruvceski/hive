@@ -1,5 +1,7 @@
 // Pure Habits logic: no React, no database. Tested directly in habits.test.ts.
 
+import { newId } from '@/utils/ids';
+
 import type { Goal } from './goal';
 import type { Schedule } from './schedule';
 import type { TimeOfDay } from '../data/schema';
@@ -142,10 +144,8 @@ export function groupByTimeOfDay<H extends { timeOfDay: TimeOfDay; position: num
     .filter((group) => group.habits.length > 0);
 }
 
-/** A unique id for a new habit (no crypto dependency: time + randomness). */
-export function newHabitId(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
+/** A unique id for a new habit. */
+export const newHabitId = newId;
 
 /** Which of `count` palette colors a habit gets: from its id, so it never changes when habits move. */
 export function habitColorIndex(id: string, count: number): number {

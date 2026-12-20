@@ -6,6 +6,7 @@ import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import {
   baseCurrency,
@@ -173,6 +174,7 @@ function EntryForm({
   const rsd = minor !== null && rate !== null ? toRsdMinor(minor, rate) : null;
   const isPayout = kind === 'payout';
 
+  const guard = useSubmitGuard();
   const submit = () => {
     if (minor === null) return setError('Enter an amount greater than zero.');
     if (rate === null) return setError('Enter the exchange rate for this currency.');
@@ -187,24 +189,29 @@ function EntryForm({
       return setError('Choose a category.');
     }
     setError(null);
-    save.mutate(
-      {
-        id: entry?.id,
-        space: isPayout ? 'business' : space,
-        businessId: isPayout ? from : owner === 'private' ? null : owner,
-        kind,
-        amountMinor: minor,
-        currency,
-        rate,
-        date,
-        note,
-        categoryId: isPayout ? null : chosenCategory,
-        items: isPayout ? [] : keptItems,
-      },
-      {
-        onSuccess: () => leave(() => router.back()),
-        onError: () => setError('Could not save. Try again.'),
-      },
+    guard((release) =>
+      save.mutate(
+        {
+          id: entry?.id,
+          space: isPayout ? 'business' : space,
+          businessId: isPayout ? from : owner === 'private' ? null : owner,
+          kind,
+          amountMinor: minor,
+          currency,
+          rate,
+          date,
+          note,
+          categoryId: isPayout ? null : chosenCategory,
+          items: isPayout ? [] : keptItems,
+        },
+        {
+          onSuccess: () => leave(() => router.back()),
+          onError: () => {
+            release();
+            setError('Could not save. Try again.');
+          },
+        },
+      ),
     );
   };
 

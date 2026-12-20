@@ -17,6 +17,7 @@ import {
   useSplitState,
 } from '../../data/queries';
 import { type GroupKind, groupKinds } from '../../data/schema';
+import { saveErrorText } from '../../domain/errors';
 import { inputsToValues, parseDefault, valuesToInputs } from '../../domain/expense-form';
 import { Chips, Field, Group, MultiChips } from '../components/fields';
 import { Gate } from '../components/gate';
@@ -153,7 +154,7 @@ function SettingsForm({
           group
             ? router.back()
             : router.replace({ pathname: '/split/group', params: { id: savedId } }),
-        onError: (e) => setError(e instanceof Error ? e.message : 'Could not save.'),
+        onError: (e) => setError(saveErrorText(e)),
       },
     );
   };

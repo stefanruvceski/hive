@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { type ReactNode, useRef, useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -11,6 +11,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Fonts, Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useTheme } from '@/hooks/use-theme';
 
 import { ColorGrid } from './color-grid';
@@ -59,9 +60,7 @@ export function HabitForm({ testID, title, initial, onSave, isPending, isError, 
   const [goal, setGoal] = useState<Goal | undefined>(initial?.goal);
   const [quit, setQuit] = useState(initial?.quit ?? false);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(initial?.timeOfDay ?? 'anytime');
-  // `isPending` disables Save only after a re-render; this stops a second quick tap before it.
-  // Cleared only on error: after a save the form is on its way out and stays locked.
-  const saving = useRef(false);
+  const guard = useSubmitGuard();
   const leave = useConfirmDiscard({ name, emoji, color, schedule, goal, quit, timeOfDay });
 
   const valid = canSave(name) && isValidSchedule(schedule) && (!goal || isValidGoal(goal));
@@ -69,28 +68,22 @@ export function HabitForm({ testID, title, initial, onSave, isPending, isError, 
   // Back and Save both land on the list, also when the form was opened by deep link.
   const close = () => router.dismissTo('/habits');
 
-  const save = () => {
-    if (saving.current) return;
-    saving.current = true;
-    // The mutation trims and validates the name (07 §7).
-    onSave(
-      {
-        name,
-        emoji,
-        timeOfDay,
-        color,
-        schedule: schedule.type === 'daily' ? undefined : schedule,
-        goal,
-        quit: quit ? true : undefined,
-      },
-      {
-        onSuccess: () => leave(close),
-        onError: () => {
-          saving.current = false;
+  const save = () =>
+    guard((release) =>
+      // The mutation trims and validates the name (07 §7).
+      onSave(
+        {
+          name,
+          emoji,
+          timeOfDay,
+          color,
+          schedule: schedule.type === 'daily' ? undefined : schedule,
+          goal,
+          quit: quit ? true : undefined,
         },
-      },
+        { onSuccess: () => leave(close), onError: release },
+      ),
     );
-  };
 
   return (
     <Wallpaper style={styles.container} testID={`${testID}-screen`}>

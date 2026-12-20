@@ -5,6 +5,7 @@ import { Pressable } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useThemeName } from '@/hooks/use-theme';
 
 import { useCreateCard } from '../../data/queries';
@@ -57,11 +58,14 @@ export function WalletCardNew() {
   const suggestions = suggestBrands(name).filter((b) => b.name !== name.trim());
   const canSave = name.trim().length > 0 && number.trim().length > 0 && !issue && !create.isPending;
 
+  const guard = useSubmitGuard();
   const save = () => {
     if (!canSave) return;
-    create.mutate(
-      { name, number, format, color, note },
-      { onSuccess: () => leave(() => router.back()) },
+    guard((release) =>
+      create.mutate(
+        { name, number, format, color, note },
+        { onSuccess: () => leave(() => router.back()), onError: release },
+      ),
     );
   };
 

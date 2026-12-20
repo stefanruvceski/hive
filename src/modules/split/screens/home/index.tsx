@@ -9,9 +9,11 @@ import { GlassSurface } from '@/components/ui/glass-surface';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { baseCurrency, currencies, formatExact } from '@/utils/amount';
 
 import { type SplitState, useAddPartner, useSplitState } from '../../data/queries';
+import { saveErrorText } from '../../domain/errors';
 import { ledgerOf, myBalance, myTotals, withPeople } from '../../domain/overview';
 import { Chips, Field, Group } from '../components/fields';
 import { Gate } from '../components/gate';
@@ -181,15 +183,21 @@ function FirstRun() {
   const [name, setName] = useState('');
   const [currency, setCurrency] = useState<string>(baseCurrency);
   const [error, setError] = useState<string | null>(null);
+  const guard = useSubmitGuard();
   const start = () => {
     if (!name.trim()) return setError('Enter their name.');
     setError(null);
-    add.mutate(
-      { name, currency },
-      {
-        onSuccess: (id) => openGroup(id),
-        onError: (e) => setError(e instanceof Error ? e.message : 'Could not save.'),
-      },
+    guard((release) =>
+      add.mutate(
+        { name, currency },
+        {
+          onSuccess: (id) => openGroup(id),
+          onError: (e) => {
+            release();
+            setError(saveErrorText(e));
+          },
+        },
+      ),
     );
   };
   return (

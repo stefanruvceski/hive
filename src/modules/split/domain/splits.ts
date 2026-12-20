@@ -1,6 +1,8 @@
 // Pure Split logic: who owes what on one expense. Amounts are integer minor units and the parts
 // always add up to the whole exactly. Tested in splits.test.ts.
 
+import { allocate as allocateAmount } from '@/utils/amount';
+
 import type { SplitMethod } from '../data/schema';
 
 export type ExpenseItem = { name: string; amount: number; people: readonly string[] };
@@ -25,24 +27,14 @@ export type Shares = Record<string, number>;
  * the rounding leftovers go to the biggest fractions (ties: listed order). Zero/negative weights get nothing.
  */
 export function allocate(total: number, weights: readonly (readonly [string, number])[]): Shares {
+  // One largest-remainder implementation for the whole app (utils/amount); Split keys it by person.
   const positive = weights.filter(([, w]) => w > 0);
-  const sum = positive.reduce((s, [, w]) => s + w, 0);
-  if (positive.length === 0 || sum <= 0) return {};
-  const sign = total < 0 ? -1 : 1;
-  const abs = Math.abs(total);
-  const raw = positive.map(([id, w]) => ({ id, value: (abs * w) / sum }));
-  const out: Shares = {};
-  for (const { id, value } of raw) out[id] = Math.floor(value);
-  let left = abs - raw.reduce((s, { id }) => s + (out[id] ?? 0), 0);
-  const order = raw
-    .map((r, index) => ({ ...r, index, frac: r.value - Math.floor(r.value) }))
-    .sort((a, b) => b.frac - a.frac || a.index - b.index);
-  for (let i = 0; left > 0 && order.length > 0; i++, left--) {
-    const id = order[i % order.length]?.id;
-    if (id !== undefined) out[id] = (out[id] ?? 0) + 1;
-  }
-  if (sign < 0) for (const id of Object.keys(out)) out[id] = -(out[id] ?? 0);
-  return out;
+  if (positive.length === 0) return {};
+  const parts = allocateAmount(
+    total,
+    positive.map(([, w]) => w),
+  );
+  return Object.fromEntries(positive.map(([id], i) => [id, parts[i] ?? 0]));
 }
 
 const sumOf = (values: Iterable<number>): number => {

@@ -1,4 +1,5 @@
 import { formatPrinted } from '@/utils/amount';
+import { isFuelName } from '@/utils/fuel';
 import { normalizeSearch } from '@/utils/search-text';
 
 import type { AliasGroup } from './aliases';
@@ -27,10 +28,7 @@ export type StatsReceipt = {
 
 export type Fuel = { liters: number; pricePerLiter: number; amount: number; name: string };
 
-const FUEL =
-  /\b(DIZEL|DIESEL|BENZIN|BMB|TNG|LPG|AUTOGAS|AUTO GAS|CNG|GORIVO|EVRO ?(DIZEL|PREMIUM|PREMIJUM|95|98|100)|EURO ?(DIESEL|95|98|100)|G-DRIVE|Q ?MAX|MAXXMOTION|ULTIMATE|V-POWER)\b/;
-
-export const isFuel = (item: StatsItem) => FUEL.test((latin(item.name) ?? item.name).toUpperCase());
+export const isFuel = (item: StatsItem) => isFuelName(latin(item.name) ?? item.name);
 
 /** The fuel on a receipt (all fuel lines together), or null when there is none. */
 export function fuel(r: Pick<StatsReceipt, 'items'>): Fuel | null {
