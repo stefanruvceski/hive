@@ -1,3 +1,5 @@
+import { sql } from 'drizzle-orm';
+
 import { getDb } from '@/lib/db/client';
 import { openTestDatabase } from '@/lib/db/testing';
 import { readQuery, runMutation } from '@/lib/db/testing/hooks';
@@ -17,7 +19,7 @@ import {
   useSetSimplify,
   useSplitState,
 } from './queries';
-import { splitExpenses, splitItemPeople, splitItems } from './schema';
+import { splitItemPeople, splitItems } from './schema';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
 
@@ -240,25 +242,15 @@ describe('Split data at scale', () => {
     const bo = people.find((p) => p.name === 'Bo')!.id;
     const cy = people.find((p) => p.name === 'Cy')!.id;
     const db = getDb();
-    const createdAt = '2026-12-01T10:00:00.000Z';
-    const rows = Array.from({ length: 33000 }, (_, i) => ({
-      id: `bulk-${i}`,
-      groupId,
-      title: `Coffee ${i}`,
-      amountMinor: 100,
-      currency: 'EUR',
-      rate: 1,
-      date: '2026-12-01',
-      category: 'food',
-      method: 'items' as const,
-      note: '',
-      createdAt,
-    }));
-    for (let at = 0; at < rows.length; at += 500)
-      db.insert(splitExpenses)
-        .values(rows.slice(at, at + 500))
-        .run();
-    const last = rows[rows.length - 1]!.id;
+    // One INSERT … SELECT over a counter, inside SQLite: fast enough for a slow CI runner.
+    db.run(sql`
+      WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 32999)
+      INSERT INTO split_expenses
+        (id, group_id, title, amount_minor, currency, rate, date, category, method, note, created_at)
+      SELECT 'bulk-' || i, ${groupId}, 'Coffee ' || i, 100, 'EUR', 1, '2026-12-01', 'food', 'items',
+        '', '2026-12-01T10:00:00.000Z'
+      FROM n`);
+    const last = 'bulk-32999';
     db.insert(splitItems)
       .values({ id: 'it-1', expenseId: last, name: 'Cake', amountMinor: 100, position: 0 })
       .run();
