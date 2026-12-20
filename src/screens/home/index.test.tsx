@@ -17,7 +17,7 @@ const mockModules: HiveModule[] = [];
 // Getters, because jest.mock is hoisted above this const: a spread would read it too early.
 jest.mock('@/modules/registry', () => ({
   get defaultHomeGroups() {
-    return jest.requireActual('@/modules/registry').defaultHomeGroups;
+    return jest.requireActual('@/modules/home-groups').defaultHomeGroups;
   },
   get hiveModules() {
     return mockModules;

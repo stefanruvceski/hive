@@ -77,3 +77,10 @@ jest.mock('react-native-gesture-handler', () => {
     usePanGesture: () => ({}),
   };
 });
+
+// Leave no timers behind between tests: a test that switched to fake timers and forgot to switch
+// back would leak its pending timers into the next test (and keep the worker alive at the end).
+// Switching back drops the fake clock with everything still queued on it.
+afterEach(() => {
+  jest.useRealTimers();
+});

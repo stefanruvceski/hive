@@ -171,7 +171,8 @@ Typed routes are enabled; never build hrefs from untyped strings.
 ## Releases (how code reaches users)
 
 - PR → GitHub Actions run CI (`ci.yml`) and publish an EAS Update preview with a QR code
-  (`preview.yml`). Reviewers open it in a development build.
+  (`preview.yml`). Reviewers open it in a development build. Every merge to `main` also
+  publishes to the `preview` channel (`preview-ota.yml`) for installed preview builds.
 - Merge to `main` → `.eas/workflows/deploy-to-production.yml` fingerprints native code. If the
   fingerprint matches an existing production build, it publishes an OTA update (minutes). If not,
   it builds and submits to both stores.
