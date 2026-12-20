@@ -27,3 +27,38 @@ reason = "deepmerge (prototype poisoning) via @expo/config; build-time config me
 id = "GHSA-67mh-4wv8-2f99"
 ignoreUntil = 2027-01-01
 reason = "esbuild 0.18 dev-server CORS issue via drizzle-kit (@esbuild-kit); drizzle-kit never runs esbuild's dev server, dev dependency only."
+
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-04-01
+reason = "glob (absolute ignore pattern bypassed when root/cwd contains braces) via Jest coverage (test-exclude) and @expo/cli; Node dev tooling only, never in the app bundle; fix is glob 14, which the dependents don't accept."
+
+[[IgnoredVulns]]
+id = "GHSA-qxr8-q827-836c"
+ignoreUntil = 2027-04-01
+reason = "glob 13 (ignore patterns lack the braceExpandMax limit) via @jest/reporters; Node dev tooling only, never in the app bundle; fix is glob 14, which Jest 30 doesn't accept."
+
+[[IgnoredVulns]]
+id = "GHSA-c859-jr93-m5j4"
+ignoreUntil = 2027-04-01
+reason = "minimatch (escape() output matches more or less than the literal) via Jest coverage and typescript-eslint; Node dev tooling only, never in the app bundle; fix is minimatch 11.0.8, a major the dependents don't accept."
+
+# css-what is a production dependency (react-native-svg > css-select > css-what), but only the
+# `react-native-svg/css` entry (SvgCss, SvgCssUri, LocalSvg) imports css-select. Hive never imports
+# that entry (checked: no `react-native-svg/css`, SvgCss* or LocalSvg in src/), so the parser is not
+# in the app bundle and no user input ever reaches it. Short expiry: re-check at the next Expo SDK
+# update, or as soon as anything starts using SVG with CSS.
+[[IgnoredVulns]]
+id = "GHSA-2xp8-p559-r942"
+ignoreUntil = 2027-03-01
+reason = "css-what 6 (deeply nested selectors overflow the parser stack) via react-native-svg/css; that entry is never imported, so not in the bundle. Fix is css-what 8 (ESM-only), not accepted by css-select 5."
+
+[[IgnoredVulns]]
+id = "GHSA-4x64-245j-54h4"
+ignoreUntil = 2027-03-01
+reason = "css-what 6 (re-emits raw CSS delimiters in selectors) via react-native-svg/css; that entry is never imported, so not in the bundle. Fix is css-what 8 (ESM-only), not accepted by css-select 5."
+
+[[IgnoredVulns]]
+id = "GHSA-9j36-46c5-8qff"
+ignoreUntil = 2027-03-01
+reason = "css-what 6 (serializing deeply nested selector ASTs exhausts the stack) via react-native-svg/css; that entry is never imported, so not in the bundle. Fix is css-what 8 (ESM-only), not accepted by css-select 5."
