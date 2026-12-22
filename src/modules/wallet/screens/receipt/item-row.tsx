@@ -77,79 +77,88 @@ export function ItemRow({
         enabled={draft === null}
         name={name}
         testID={`wallet-receipt-item-${item.id}`}>
-        <GlassSurface
-          kind="glass"
-          // Rows of a long receipt: a live blur behind each one makes scrolling stutter.
-          blur={false}
-          radius={Layout.radius.row}
-          style={styles.item}>
-          <View style={styles.itemHead}>
-            <ThemedText style={styles.itemName}>{name}</ThemedText>
-            <ThemedText testID={`wallet-receipt-item-total-${item.id}`}>
-              {formatAmount(item.total)}
-            </ThemedText>
-          </View>
-          <ThemedText type="footnote">
-            {quantityText}
-            {item.unit ? ` ${unitLabel(item.unit)}` : ''} × {formatAmount(item.unitPrice)}
-          </ThemedText>
-          {edit.isError || remove.isError ? (
-            <FormError
-              message="The change was not saved. Try again."
-              type="footnote"
-              testID={`wallet-receipt-item-failed-${item.id}`}
-            />
-          ) : null}
-          {draft ? (
-            <>
-              <View style={styles.editRow}>
-                <View style={styles.editField}>
-                  <Field
-                    label="Quantity"
-                    value={draft.quantity}
-                    onChangeText={(quantity) => setDraft({ ...draft, quantity })}
-                    keyboardType="decimal-pad"
-                    maxLength={16}
-                    selectTextOnFocus
-                    testID={`wallet-receipt-item-qty-${item.id}`}
+        {(actions) => (
+          <GlassSurface
+            kind="glass"
+            // Rows of a long receipt: a live blur behind each one makes scrolling stutter.
+            blur={false}
+            radius={Layout.radius.row}
+            style={styles.item}>
+            {/* One stop for a screen reader; the fields under it stay reachable on their own. */}
+            <View
+              accessible
+              style={styles.itemText}
+              testID={`wallet-receipt-item-row-${item.id}`}
+              {...actions}>
+              <View style={styles.itemHead}>
+                <ThemedText style={styles.itemName}>{name}</ThemedText>
+                <ThemedText testID={`wallet-receipt-item-total-${item.id}`}>
+                  {formatAmount(item.total)}
+                </ThemedText>
+              </View>
+              <ThemedText type="footnote">
+                {quantityText}
+                {item.unit ? ` ${unitLabel(item.unit)}` : ''} × {formatAmount(item.unitPrice)}
+              </ThemedText>
+            </View>
+            {edit.isError || remove.isError ? (
+              <FormError
+                message="The change was not saved. Try again."
+                type="footnote"
+                testID={`wallet-receipt-item-failed-${item.id}`}
+              />
+            ) : null}
+            {draft ? (
+              <>
+                <View style={styles.editRow}>
+                  <View style={styles.editField}>
+                    <Field
+                      label="Quantity"
+                      value={draft.quantity}
+                      onChangeText={(quantity) => setDraft({ ...draft, quantity })}
+                      keyboardType="decimal-pad"
+                      maxLength={16}
+                      selectTextOnFocus
+                      testID={`wallet-receipt-item-qty-${item.id}`}
+                    />
+                  </View>
+                  <View style={styles.editField}>
+                    <Field
+                      label="Unit price"
+                      value={draft.price}
+                      onChangeText={(price) => setDraft({ ...draft, price })}
+                      keyboardType="decimal-pad"
+                      maxLength={16}
+                      selectTextOnFocus
+                      testID={`wallet-receipt-item-price-${item.id}`}
+                    />
+                  </View>
+                </View>
+                {problem ? (
+                  <FormError
+                    message={problem}
+                    type="footnote"
+                    testID={`wallet-receipt-item-problem-${item.id}`}
+                  />
+                ) : null}
+                <View style={styles.buttons}>
+                  <TextButton
+                    label="Cancel"
+                    onPress={() => setDraft(null)}
+                    testID={`wallet-receipt-item-cancel-${item.id}`}
+                  />
+                  <PrimaryButton
+                    label="Save"
+                    size="compact"
+                    disabled={problem !== null}
+                    onPress={save}
+                    testID={`wallet-receipt-item-save-${item.id}`}
                   />
                 </View>
-                <View style={styles.editField}>
-                  <Field
-                    label="Unit price"
-                    value={draft.price}
-                    onChangeText={(price) => setDraft({ ...draft, price })}
-                    keyboardType="decimal-pad"
-                    maxLength={16}
-                    selectTextOnFocus
-                    testID={`wallet-receipt-item-price-${item.id}`}
-                  />
-                </View>
-              </View>
-              {problem ? (
-                <FormError
-                  message={problem}
-                  type="footnote"
-                  testID={`wallet-receipt-item-problem-${item.id}`}
-                />
-              ) : null}
-              <View style={styles.buttons}>
-                <TextButton
-                  label="Cancel"
-                  onPress={() => setDraft(null)}
-                  testID={`wallet-receipt-item-cancel-${item.id}`}
-                />
-                <PrimaryButton
-                  label="Save"
-                  size="compact"
-                  disabled={problem !== null}
-                  onPress={save}
-                  testID={`wallet-receipt-item-save-${item.id}`}
-                />
-              </View>
-            </>
-          ) : null}
-        </GlassSurface>
+              </>
+            ) : null}
+          </GlassSurface>
+        )}
       </SwipeRow>
     </View>
   );
@@ -159,6 +168,7 @@ const styles = StyleSheet.create({
   itemName: { flex: 1 },
   swipe: { borderRadius: Layout.radius.row, overflow: 'hidden' },
   item: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, alignItems: 'stretch' },
+  itemText: { gap: Spacing.half },
   itemHead: { flexDirection: 'row', gap: Spacing.three, justifyContent: 'space-between' },
   editRow: { flexDirection: 'row', gap: Spacing.three },
   editField: { flex: 1 },

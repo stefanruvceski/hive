@@ -166,6 +166,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: Layout.screenMargin,
   },
-  content: { gap: Spacing.three },
+  content: { gap: Layout.sectionGap },
   card: { padding: Spacing.three, gap: Spacing.two },
 });

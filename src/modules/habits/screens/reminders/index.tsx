@@ -211,7 +211,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: Layout.screenMargin,
   },
-  content: { gap: Spacing.three },
+  content: { gap: Layout.sectionGap },
   intro: { marginHorizontal: Spacing.one },
   card: { paddingHorizontal: Layout.listRow.paddingHorizontal },
   row: {
