@@ -40,3 +40,4 @@ auditConfig:
   ignoreGhsas:
     - GHSA-mrhx-c7xc-m3w5 # zod 3 via @expo/cli; fixed only in zod 4, Expo SDK 58 requires 3
     - GHSA-rwwr-mcmf-whxp # plist 3 via @expo/config-plugins > xcode; parses only our own project files at build time, fix is plist 5 (ESM-only)
+    - GHSA-wp8c-jm64-5g84 # parse5 7 via jest-expo > jsdom; tests only, fix is parse5 8 (ESM-only), not accepted by jsdom 26
