@@ -10,7 +10,7 @@ describe('splitHomeSummary', () => {
       { owed: new Map([['RSD', 50_000]]), owe: new Map([['EUR', 1250]]) },
       2,
     );
-    expect(summary).toMatchObject({ headline: 'You are owed 500 RSD', body: 'You owe 12.50 EUR' });
+    expect(summary).toMatchObject({ headline: 'You are owed 500 RSD', body: 'You owe 12,50 EUR' });
   });
 
   it('says when everything is settled', () => {

@@ -108,30 +108,8 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return (await response.json()) as T;
 }
 
-/**
- * GET JSON from a public, keyless third-party URL (never one that needs a secret: nothing in the
- * bundle is secret). Wrap in a query hook like `api()`. https only (http is upgraded); a redirect
- * to another host or an answer over the host's size limit is an `ApiError` with status 0, and
- * messages never carry the query string.
- */
-export async function publicJson<T>(url: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
-  const { href, parsed } = secureUrl(url);
-  const response = await fetch(href, {
-    signal: AbortSignal.timeout(timeoutMs),
-    headers: { Accept: 'application/json' },
-  });
-  if (!response.ok) throw new ApiError(response.status, `GET ${describe(parsed)} failed`);
-  checkResponse(response, parsed);
-  return (await response.json()) as T;
-}
-
-/**
- * GET a public, keyless third-party URL as text (a server that answers JSON when asked, else an
- * HTML page). Same rules as `publicJson`; wrap in a data function and classify the failures.
- * It asks for JSON on purpose: the fiscal server answers a receipt as JSON when asked, and an
- * HTML-only server (NBS) ignores the header and sends its page anyway.
- */
-export async function publicText(url: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
+/** The body of a GET, refused when it is not https, comes from another host or is too large. */
+async function publicBody(url: string, timeoutMs: number): Promise<string> {
   const { href, parsed } = secureUrl(url);
   const response = await fetch(href, {
     signal: AbortSignal.timeout(timeoutMs),
@@ -145,4 +123,29 @@ export async function publicText(url: string, timeoutMs = DEFAULT_TIMEOUT_MS): P
     throw new ApiError(0, `GET ${describe(parsed)} answered too much`);
   }
   return text;
+}
+
+/**
+ * GET JSON from a public, keyless third-party URL (never one that needs a secret: nothing in the
+ * bundle is secret). Wrap in a query hook like `api()`. https only (http is upgraded); a redirect
+ * to another host, an answer over the host's size limit or one that is not JSON is an `ApiError`
+ * with status 0, and messages never carry the query string.
+ */
+export async function publicJson<T>(url: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<T> {
+  const text = await publicBody(url, timeoutMs);
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new ApiError(0, `GET ${describe(secureUrl(url).parsed)} did not answer with JSON`);
+  }
+}
+
+/**
+ * GET a public, keyless third-party URL as text (a server that answers JSON when asked, else an
+ * HTML page). Same rules as `publicJson`; wrap in a data function and classify the failures.
+ * It asks for JSON on purpose: the fiscal server answers a receipt as JSON when asked, and an
+ * HTML-only server (NBS) ignores the header and sends its page anyway.
+ */
+export function publicText(url: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
+  return publicBody(url, timeoutMs);
 }

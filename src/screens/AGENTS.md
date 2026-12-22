@@ -1,6 +1,6 @@
 # src/screens — shell screens
 
-Only the shell's own screens live here: Home (the module launcher), the group folder, Customize Home and Settings. Module screens live in `src/modules/<id>/screens/` ([src/modules/AGENTS.md](../modules/AGENTS.md)). One folder per screen: `<name>/index.tsx` exports the screen (named export), private pieces in `<name>/components/`. New shell screen: `pnpm new:screen <name>` (screen + test + route), then link to it.
+Only the shell's own screens live here: Home (the module launcher), the group folder, Customize Home, Search, Settings, Licences and the not-found page. Module screens live in `src/modules/<id>/screens/` ([src/modules/AGENTS.md](../modules/AGENTS.md)). One folder per screen: `<name>/index.tsx` exports the screen (named export), private pieces in `<name>/components/`. New shell screen: `pnpm new:screen <name>` (screen + test + route), then link to it.
 
 - **Design first.** Each shell screen has an approved reference in [docs/design/](../../docs/design/README.md) (Home, Settings, Customize, group folder, empty state; dark and light). Implement from it, not from memory or the canvas.
 - **Never import another screen or a module's internals.** Shell screens may import `@/modules/registry`. When a second screen needs a component, promote it to `src/components/`. Lint blocks upward imports (screens → app); screen-to-screen imports are caught in review.

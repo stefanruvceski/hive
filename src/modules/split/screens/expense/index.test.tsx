@@ -144,7 +144,7 @@ describe('SplitExpense', () => {
     await renderScreen({ id: 'e1' });
 
     expect(screen.getByTestId('split-expense-what')).toHaveDisplayValue('Taxi');
-    expect(screen.getByTestId('split-expense-amount')).toHaveDisplayValue('25.00');
+    expect(screen.getByTestId('split-expense-amount')).toHaveDisplayValue('25');
     expect(screen.getByTestId('split-expense-delete')).toBeOnTheScreen();
   });
 

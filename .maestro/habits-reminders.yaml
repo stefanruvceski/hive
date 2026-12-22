@@ -14,6 +14,8 @@ tags:
 - tapOn:
     id: 'home-open-habits'
 - tapOn:
+    id: 'habits-more'
+- tapOn:
     id: 'habits-reminders-link'
 - assertVisible:
     id: 'habits-reminders-screen'

@@ -4,7 +4,7 @@ import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 
 import { Layout } from '@/constants/theme';
 
-import { type HostView, useListDrag } from './list-drag';
+import { type HostView, useDragHandlers, useLiftedKey } from './list-drag';
 import type { TimeOfDay } from '../../../data/schema';
 
 /**
@@ -17,21 +17,23 @@ export function useDropPart(
   card: RefObject<HostView | null>,
   enabled: boolean,
 ) {
-  const drag = useListDrag();
-  const register = enabled ? drag?.registerPart : undefined;
+  const handlers = useDragHandlers();
+  const register = enabled ? handlers?.registerPart : undefined;
   useEffect(() => {
     if (!register) return;
     return register(timeOfDay, section, card);
   }, [register, timeOfDay, section, card]);
-  return drag?.active != null;
+  return useLiftedKey() !== null;
 }
 
 type Props = {
   /** `habit-<id>` or `todo-<id>`. */
   dragKey: string;
   timeOfDay: TimeOfDay;
-  /** What follows the finger; the same row, drawn again. */
-  ghost: ReactNode;
+  /** Draws what follows the finger: the same row again. Only called when a drag starts. */
+  ghost: () => ReactNode;
+  /** Width at the end of the row where a long press belongs to the row's own control. */
+  controlInset?: number;
   children: ReactNode;
 };
 
@@ -39,26 +41,27 @@ type Props = {
  * Long press (350 ms) lifts the row and a drag moves it; a tap, a swipe or a scroll that starts
  * before the press passes through untouched, so the checks, swipe buttons and scrolling work (#60).
  */
-export function DragRow({ dragKey, timeOfDay, ghost, children }: Props) {
-  const drag = useListDrag();
+export function DragRow({ dragKey, timeOfDay, ghost, controlInset = 0, children }: Props) {
+  const handlers = useDragHandlers();
   const ref = useRef<HostView>(null);
-  const register = drag?.registerRow;
+  const register = handlers?.registerRow;
   useEffect(() => {
     if (!register) return;
     return register(dragKey, timeOfDay, ref);
   }, [register, dragKey, timeOfDay]);
-  const lifted = drag?.active?.key === dragKey;
+  const lifted = useLiftedKey() === dragKey;
 
   const pan = usePanGesture({
     runOnJS: true,
-    enabled: drag !== null,
+    enabled: handlers !== null,
     activateAfterLongPress: Layout.listDrag.longPressMs,
+    hitSlop: { right: -controlInset },
     onActivate: (event) =>
-      drag?.begin(dragKey, ref, ghost, { x: event.absoluteX, y: event.absoluteY }),
-    onUpdate: (event) => drag?.update({ x: event.absoluteX, y: event.absoluteY }),
-    onDeactivate: () => drag?.finish(),
+      handlers?.begin(dragKey, ref, ghost, { x: event.absoluteX, y: event.absoluteY }),
+    onUpdate: (event) => handlers?.update({ x: event.absoluteX, y: event.absoluteY }),
+    onDeactivate: () => handlers?.finish(),
     onFinalize: (event) => {
-      if (event.canceled) drag?.cancel();
+      if (event.canceled) handlers?.cancel();
     },
   });
 

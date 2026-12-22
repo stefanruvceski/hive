@@ -2,8 +2,10 @@
 import { getTableColumns, sql } from 'drizzle-orm';
 
 import { batchSize, readAppBackup, replaceFromBackup } from '@/lib/backup/db';
+import { getDb } from '@/lib/db/client';
 import { coreEvents } from '@/lib/db/schema';
 import { openTestDatabase } from '@/lib/db/testing';
+import { consume, type HiveEvent, pending, publish } from '@/lib/events';
 
 import { backupTables } from './backup-tables';
 import { splitExpenses, splitGroups, splitPayers, splitPeople } from './split/data/schema';
@@ -134,5 +136,62 @@ describe('batchSize', () => {
       expect(batchSize(table) * columns).toBeLessThanOrEqual(900);
       expect(batchSize(table)).toBeGreaterThanOrEqual(1);
     }
+  });
+});
+
+describe('what is on its way to Money', () => {
+  const receipt = (receiptId: string): HiveEvent => ({
+    type: 'receipt.scanned',
+    payload: {
+      version: 1,
+      receiptId,
+      sourceRef: `vl-${receiptId}`,
+      shop: 'Shop',
+      pib: null,
+      total: 100,
+      currency: 'RSD',
+      issuedAt: '2026-12-01T10:00:00.000Z',
+      items: [],
+    },
+  });
+  const publishAll = (...ids: string[]) =>
+    getDb().transaction((tx) => ids.forEach((id) => publish(tx, receipt(id))));
+  const waiting = () => {
+    const { registered, events } = pending('money');
+    return { registered, ids: events.map((event) => event.payload.receiptId) };
+  };
+
+  beforeEach(() => openTestDatabase());
+
+  it('comes back with the backup, and what came later does not', () => {
+    publishAll('read');
+    consume('money', () => undefined);
+    publishAll('unread');
+    const backup = readAppBackup(backupTables);
+    publishAll('later');
+    consume('money', () => undefined);
+
+    replaceFromBackup(backupTables, backup);
+
+    expect(waiting()).toEqual({ registered: true, ids: ['unread'] });
+  });
+
+  it('is offered again when Money had not been set up at the backup', () => {
+    publishAll('a');
+    const backup = readAppBackup(backupTables);
+    consume('money', () => undefined);
+
+    replaceFromBackup(backupTables, backup);
+
+    expect(waiting()).toEqual({ registered: false, ids: ['a'] });
+  });
+
+  it('is announced anew for a backup from before it was saved', () => {
+    const { outbox: _saved, ...older } = readAppBackup(backupTables);
+    consume('money', () => undefined);
+
+    replaceFromBackup(backupTables, older, (tx) => publish(tx, receipt('from-wallet')));
+
+    expect(waiting()).toEqual({ registered: true, ids: ['from-wallet'] });
   });
 });

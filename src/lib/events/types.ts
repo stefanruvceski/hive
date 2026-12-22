@@ -11,6 +11,13 @@ export type ReceiptEventItem = {
   line?: number;
 };
 
+/**
+ * What the paper is. Only `normal` and `advance` are money spent: a producer publishes nothing for the
+ * others, and a delete when a receipt turns out to be one of them.
+ */
+export const receiptEventKinds = ['normal', 'advance', 'proforma', 'copy', 'training'] as const;
+export type ReceiptEventKind = (typeof receiptEventKinds)[number];
+
 /** The receipt as a consumer needs it. `version` is part of the payload (ADR 0003 §6). */
 export type ReceiptPayloadV1 = {
   version: 1;
@@ -25,15 +32,17 @@ export type ReceiptPayloadV1 = {
   currency: string;
   /** ISO timestamp the receipt was issued. */
   issuedAt: string;
+  /** Empty when the tax office gives the total only; they may also not add up to `total`. */
   items: ReceiptEventItem[];
   /**
    * Added after v1 shipped, so older events lack them (ADR 0003 §6: consumers handle both).
    * The shop's PIB (who sold; `pib` above is the buyer's), the company as printed, the tax
-   * office's refund flag.
+   * office's refund flag, the kind of receipt (missing = normal).
    */
   shopPib?: string | null;
   company?: string | null;
   refund?: boolean;
+  kind?: ReceiptEventKind;
 };
 
 export type ReceiptDeletedPayloadV1 = { version: 1; receiptId: string; sourceRef: string };
@@ -88,7 +97,8 @@ function isReceipt(payload: Record<string, unknown>): payload is ReceiptPayloadV
     payload.items.every(isItem) &&
     isOptional(payload.shopPib, isString) &&
     isOptional(payload.company, isString) &&
-    isOptional(payload.refund, (v) => typeof v === 'boolean')
+    isOptional(payload.refund, (v) => typeof v === 'boolean') &&
+    isOptional(payload.kind, (v) => receiptEventKinds.some((kind) => kind === v))
   );
 }
 

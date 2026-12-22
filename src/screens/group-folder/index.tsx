@@ -1,6 +1,6 @@
 import { BlurView } from 'expo-blur';
-import { router } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
+import { type Href, router } from 'expo-router';
+import { useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -11,11 +11,14 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import type { AppMenu } from '@/components/app-button';
+import { AppMenuLayer } from '@/components/app-menu-layer';
 import { ThemedText } from '@/components/themed-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { GlassCard } from '@/components/ui/glass-card';
 import { GlassSurface } from '@/components/ui/glass-surface';
+import { Icon } from '@/components/ui/icon';
 import { LoadingState } from '@/components/ui/loading-state';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { Blur, Layout, MaxContentWidth } from '@/constants/theme';
@@ -25,6 +28,7 @@ import { useTheme, useThemeEffects } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 import { defaultHomeGroups, type HiveModule, hiveModules } from '@/modules/registry';
 import { rankByUsage } from '@/utils/app-usage';
+import { tileColumns } from '@/utils/grid';
 import { arrangeHome, findGroup, type HomeGroup } from '@/utils/home-groups';
 import { goBack } from '@/utils/navigation';
 
@@ -40,10 +44,12 @@ export function GroupFolder({ groupId }: { groupId: string }) {
   const { data, error, isError, refetch } = useHomeLayout();
   const group = data ? findGroup(arrangeHome(hiveModules, data, defaultHomeGroups), groupId) : null;
   const close = () => goBack();
+  const [menu, setMenu] = useState<AppMenu | null>(null);
+  const [closeMenu] = useState(() => () => setMenu(null));
 
   // Four states, data first (07 §1). The layout is local, so "error" means the database failed.
   let body;
-  if (data && group) body = <FolderContent group={group} />;
+  if (data && group) body = <FolderContent group={group} onMenu={setMenu} />;
   else if (data) {
     body = (
       <EmptyState
@@ -79,6 +85,7 @@ export function GroupFolder({ groupId }: { groupId: string }) {
           {body}
         </View>
       </ScrollView>
+      <AppMenuLayer menu={menu} onClose={closeMenu} />
     </View>
   );
 }
@@ -104,31 +111,35 @@ function Backdrop() {
   );
 }
 
-/** Columns and the gap between them: four card icons across, fewer on a narrow window. */
-function useGrid() {
-  const { width } = useWindowDimensions();
-  const icon = Layout.icon.card.size;
-  const inner =
-    Math.min(width, MaxContentWidth) - 2 * (Layout.screenMargin + Layout.folder.padding.horizontal);
-  const fits = Math.floor(
-    (inner + Layout.folder.minColumnGap) / (icon + Layout.folder.minColumnGap),
-  );
-  const columns = Math.max(1, Math.min(Layout.folder.columns, fits));
-  return { columnGap: columns > 1 ? (inner - columns * icon) / (columns - 1) : 0 };
-}
+type ContentProps = { group: HomeGroup<HiveModule>; onMenu: (menu: AppMenu) => void };
 
-function FolderContent({ group }: { group: HomeGroup<HiveModule> }) {
+function FolderContent({ group, onMenu }: ContentProps) {
   const theme = useTheme();
   const today = useToday();
   const usage = useAppUsage().data ?? [];
   const recordOpen = useRecordAppOpen();
-  const { columnGap } = useGrid();
+  const { width } = useWindowDimensions();
+  // Four card icons across, fewer on a narrow window.
+  const { gap: columnGap } = tileColumns({
+    width:
+      Math.min(width, MaxContentWidth) -
+      2 * (Layout.screenMargin + Layout.folder.padding.horizontal),
+    tile: Layout.icon.card.size,
+    minGap: Layout.folder.minColumnGap,
+    max: Layout.folder.columns,
+  });
 
   // Close the folder first, then open the app: the stack is Home → app, so Back returns to Home.
-  const openApp = (app: HiveModule) => {
+  const openApp = (app: HiveModule, href?: Href) => {
     recordOpen.mutate({ moduleId: app.id, today });
     router.dismiss();
-    router.navigate(app.href);
+    router.navigate(href ?? app.href);
+  };
+  // Customize Home at this group (#31). Close the folder first: a screen opened over a modal is
+  // presented inside it on iOS (agent-rules/02 §6).
+  const customize = () => {
+    router.dismiss();
+    router.navigate({ pathname: '/customize', params: { group: group.id } });
   };
 
   return (
@@ -139,25 +150,26 @@ function FolderContent({ group }: { group: HomeGroup<HiveModule> }) {
       <GlassCard variant="sheet" style={styles.panel} testID="group-folder-apps">
         <View style={[styles.grid, { columnGap }]}>
           {rankByUsage(group.apps, usage, today).map((app) => (
-            <FolderApp key={app.id} app={app} onOpen={openApp} />
+            <FolderApp
+              key={app.id}
+              app={app}
+              onOpen={openApp}
+              onCustomize={customize}
+              onMenu={onMenu}
+            />
           ))}
         </View>
       </GlassCard>
-      {/* Customize Home at this group (#31). Close the folder first: a screen opened over a
-          modal is presented inside it on iOS (agent-rules/02 §6). */}
       <Pressable
         role="button"
         aria-label="Edit group"
-        onPress={() => {
-          router.dismiss();
-          router.navigate({ pathname: '/customize', params: { group: group.id } });
-        }}
+        onPress={customize}
         hitSlop={(Layout.minTouchAndroid - Layout.minTouch) / 2}
         testID="group-folder-edit">
         {({ pressed }) => (
           <GlassSurface kind="control" radius={Layout.minTouch / 2} style={styles.edit}>
             <View style={[styles.editContent, pressed && styles.pressed]}>
-              <SymbolView
+              <Icon
                 name={{ ios: 'pencil', android: 'edit', web: 'edit' }}
                 size={Layout.folder.edit.glyph}
                 tintColor={theme.accentText}

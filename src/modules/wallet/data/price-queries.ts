@@ -52,9 +52,28 @@ export const priceBookQuery = () =>
     queryKey: priceKeys.all(),
     queryFn: async (): Promise<PriceBook> => {
       const db = getDb();
-      const rows = db.select().from(walletReceipts).all();
+      const rows = db
+        .select({
+          id: walletReceipts.id,
+          status: walletReceipts.status,
+          refund: walletReceipts.refund,
+          kind: walletReceipts.kind,
+          company: walletReceipts.company,
+          shop: walletReceipts.shop,
+          tin: walletReceipts.tin,
+          time: walletReceipts.time,
+          addedAt: walletReceipts.addedAt,
+        })
+        .from(walletReceipts)
+        .all();
       const items = db
-        .select()
+        .select({
+          receiptId: walletReceiptItems.receiptId,
+          name: walletReceiptItems.name,
+          quantity: walletReceiptItems.quantity,
+          unitPrice: walletReceiptItems.unitPrice,
+          unit: walletReceiptItems.unit,
+        })
         .from(walletReceiptItems)
         .orderBy(asc(walletReceiptItems.position))
         .all();

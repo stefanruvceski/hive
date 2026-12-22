@@ -35,6 +35,11 @@ export function chartSeries(
     shop,
     points: [...points]
       .sort((a, b) => a.date.localeCompare(b.date))
+      // The same price twice in a day is one dot, not two on top of each other.
+      .filter((p, i, sorted) => {
+        const before = sorted[i - 1];
+        return before?.date !== p.date || before.unitPrice !== p.unitPrice;
+      })
       .map((p) => ({ x: x(p.date), y: y(p.unitPrice), price: p.unitPrice, date: p.date })),
   }));
   return { series, min, max };

@@ -9,6 +9,9 @@ export const appUsageKeys = {
   all: ['app-usage'] as const,
 };
 
+// Outside the hook: React Compiler can't compile a component or hook with a tagged template in it.
+const oneMore = sql`${homeAppUsage.opens} + 1`;
+
 /** Opens per app and day; ranks the apps on Home's group cards and in a group folder. */
 export const appUsageQuery = () =>
   queryOptions({
@@ -33,7 +36,7 @@ export function useRecordAppOpen() {
           .values({ moduleId, date: today, opens: 1 })
           .onConflictDoUpdate({
             target: [homeAppUsage.moduleId, homeAppUsage.date],
-            set: { opens: sql`${homeAppUsage.opens} + 1` },
+            set: { opens: oneMore },
           })
           .run();
         tx.delete(homeAppUsage)

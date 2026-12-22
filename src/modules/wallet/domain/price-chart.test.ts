@@ -43,3 +43,13 @@ describe('price-chart', () => {
     expect(slug('MLEKO 2.8% 1L')).toBe('mleko-2-8-1l');
   });
 });
+
+describe('two purchases on one day', () => {
+  it('draws the same price once and different prices apart', () => {
+    const day = '2026-10-01';
+    const same = chartSeries([pt('A', day, 500), pt('A', day, 500)], 200, 100);
+    expect(same.series[0]?.points).toHaveLength(1);
+    const two = chartSeries([pt('A', day, 500), pt('A', day, 700)], 200, 100);
+    expect(two.series[0]?.points).toHaveLength(2);
+  });
+});

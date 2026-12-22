@@ -1,16 +1,25 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { eq, or } from 'drizzle-orm';
+import { eq, inArray, or } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
+import { rollback } from '@/lib/optimistic';
 import { toIsoDate } from '@/utils/format-date';
 
-import { habitsKeys, nextPosition } from './queries';
+import { habitsKeys, habitsMutations, settle } from './keys';
+import { cachedNextPosition, nextPosition } from './queries';
 import { habitsTodos, type TimeOfDay } from './schema';
-import { editTodo, moveTodoTo, removeTodo, setTodoDone, type Todo } from '../domain/todos';
+import {
+  editTodo,
+  moveTodosTo,
+  putTodos,
+  removeTodo,
+  setTodoDone,
+  type Todo,
+} from '../domain/todos';
 
 // Under the habits key, so one key-prefix invalidation also reaches them.
-const todoKey = (today: string) => [...habitsKeys.all, 'todos', today] as const;
-const allTodoKeys = [...habitsKeys.all, 'todos'] as const;
+const allTodoKeys = habitsKeys.todos();
+const todoKey = (today: string) => [...allTodoKeys, today] as const;
 
 /** Every open to-do (what is overdue shows from it) and everything dated `today`, done or not. */
 export const habitsTodosQuery = (today: string) =>
@@ -31,23 +40,26 @@ export function useTodos(today: string) {
 /** Optimistic to-do change on every opened to-do list; rolls back on error. */
 function useOptimisticTodos<V>(
   write: (variables: V) => void,
-  apply: (variables: V, todos: Todo[]) => Todo[],
+  apply: (variables: V, todos: Todo[], end: number) => Todo[],
 ) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: habitsMutations.todos,
     mutationFn: async (variables: V) => write(variables),
     onMutate: async (variables) => {
       await queryClient.cancelQueries({ queryKey: allTodoKeys });
       const previous = queryClient.getQueriesData<Todo[]>({ queryKey: allTodoKeys });
+      const end = cachedNextPosition(queryClient);
       queryClient.setQueriesData<Todo[]>({ queryKey: allTodoKeys }, (old) =>
-        old ? apply(variables, old) : old,
+        old ? apply(variables, old, end) : old,
       );
       return { previous };
     },
     onError: (_error, _variables, context) => {
-      for (const [key, data] of context?.previous ?? []) queryClient.setQueryData(key, data);
+      for (const [key, data] of context?.previous ?? [])
+        rollback(queryClient, key, habitsMutations.todos, data);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: allTodoKeys }),
+    onSettled: () => settle(queryClient, habitsMutations.todos, allTodoKeys),
   });
 }
 
@@ -73,7 +85,7 @@ export function useAddTodo() {
           .run();
       });
     },
-    (variables, todos) => [
+    (variables, todos, end) => [
       ...todos,
       {
         id: variables.id,
@@ -82,7 +94,7 @@ export function useAddTodo() {
         timeOfDay: variables.timeOfDay,
         done: false,
         doneAt: null,
-        position: todos.reduce((highest, todo) => Math.max(highest, todo.position), -1) + 1,
+        position: end,
         createdAt: toIsoDate(new Date()),
       },
     ],
@@ -111,28 +123,54 @@ export function useDeleteTodo() {
   );
 }
 
-/** Moves an overdue to-do to another day (today). */
+/** One to-do to move to another day, or several together (they keep their order). */
+export type TodoMove = { id: string; date: string } | { ids: readonly string[]; date: string };
+
+const movedIds = (move: TodoMove) => ('ids' in move ? [...move.ids] : [move.id]);
+
 export function useMoveTodo() {
-  return useOptimisticTodos<{ id: string; date: string }>(
-    ({ id, date }) => {
-      getDb().update(habitsTodos).set({ date }).where(eq(habitsTodos.id, id)).run();
+  return useOptimisticTodos<TodoMove>(
+    (move) => {
+      getDb()
+        .update(habitsTodos)
+        .set({ date: move.date })
+        .where(inArray(habitsTodos.id, movedIds(move)))
+        .run();
     },
-    ({ id, date }, todos) => moveTodoTo(todos, id, date),
+    (move, todos) => moveTodosTo(todos, movedIds(move), move.date),
   );
 }
 
-/** Renames a to-do and/or puts it in another part of the day. Rejects a blank title. */
+/** Puts to-dos back exactly as they were before a change: Undo of a delete, a move or a tick. */
+export function useRestoreTodos() {
+  return useOptimisticTodos<readonly Todo[]>(
+    (todos) => {
+      getDb().transaction((tx) => {
+        for (const { id, title, date, timeOfDay, done, doneAt, position, createdAt } of todos) {
+          const values = { title, date, timeOfDay, done, doneAt, position, createdAt };
+          tx.insert(habitsTodos)
+            .values({ id, ...values })
+            .onConflictDoUpdate({ target: habitsTodos.id, set: values })
+            .run();
+        }
+      });
+    },
+    (rows, todos) => putTodos(todos, rows),
+  );
+}
+
+/** Renames a to-do and/or puts it in another part of the day or on another day. Rejects a blank title. */
 export function useUpdateTodo() {
-  return useOptimisticTodos<{ id: string; title: string; timeOfDay: TimeOfDay }>(
-    ({ id, title, timeOfDay }) => {
+  return useOptimisticTodos<{ id: string; title: string; timeOfDay: TimeOfDay; date?: string }>(
+    ({ id, title, timeOfDay, date }) => {
       const text = title.trim();
       if (!text) throw new Error('A to-do needs a title.');
       getDb()
         .update(habitsTodos)
-        .set({ title: text, timeOfDay })
+        .set({ title: text, timeOfDay, ...(date ? { date } : {}) })
         .where(eq(habitsTodos.id, id))
         .run();
     },
-    ({ id, title, timeOfDay }, todos) => editTodo(todos, id, { title, timeOfDay }),
+    ({ id, ...edit }, todos) => editTodo(todos, id, edit),
   );
 }

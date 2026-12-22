@@ -1,7 +1,9 @@
 import { getTableName, is } from 'drizzle-orm';
 import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
 
-import { backupTables } from './backup-tables';
+import { backupColumnTypes } from '@/lib/backup/app-backup';
+
+import { backupTables, tablesInEveryBackup } from './backup-tables';
 import * as habits from './habits/data/schema';
 import * as money from './money/data/schema';
 import * as split from './split/data/schema';
@@ -37,6 +39,21 @@ describe('backupTables', () => {
     before('split_groups', 'split_expenses');
     before('split_expenses', 'split_payers');
     before('split_items', 'split_item_people');
+  });
+
+  it('has only columns a backup can hold: one other would make every backup "damaged"', () => {
+    const unsupported = backupTables.flatMap((table) =>
+      getTableConfig(table)
+        .columns.filter((column) => !backupColumnTypes.includes(column.dataType))
+        .map((column) => `${getTableName(table)}.${column.name}: ${column.dataType}`),
+    );
+    expect(unsupported).toEqual([]);
+  });
+
+  it('still lists every table the first backups had', () => {
+    expect(backupTables.map((table) => getTableName(table))).toEqual(
+      expect.arrayContaining([...tablesInEveryBackup]),
+    );
   });
 });
 

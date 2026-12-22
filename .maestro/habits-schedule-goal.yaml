@@ -28,11 +28,16 @@ tags:
 - tapOn:
     id: 'habits-new-save'
 - assertVisible: 'Water'
-# Log 2 glasses: the circle turns into a check.
+# A tap adds a step (half a glass for a target of 2).
 - tapOn:
     id: 'habits-amount-.*'
-- tapOn:
-    id: 'habits-amount-input'
+- assertVisible:
+    id: 'habits-note-.*'
+# Holding the circle opens the sheet; the amount so far is selected. 2 glasses: a check.
+- longPressOn:
+    id: 'habits-amount-.*'
+- assertVisible:
+    id: 'habits-amount-sheet'
 - inputText: '2'
 - tapOn:
     id: 'habits-amount-save'

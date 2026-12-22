@@ -1,10 +1,12 @@
-# Home: the fixed header (date, greeting, Settings) and the way to Settings and back.
+# Home: the fixed header (date, greeting, Settings), the way to Settings and back, the first-run card
+# and the long-press menu of an app.
 # Run locally: pnpm test:e2e   (needs a dev build installed on the simulator/emulator)
 appId: com.ruvceski.hive.dev
 tags:
   - home
 ---
-- launchApp
+- launchApp:
+    clearState: true
 - assertVisible:
     id: 'home-date'
 - assertVisible:
@@ -17,3 +19,21 @@ tags:
     id: 'settings-back'
 - assertVisible:
     id: 'home-title'
+# First run: "Not now" puts the welcome card away for good.
+- scrollUntilVisible:
+    element:
+      id: 'home-welcome-dismiss'
+- tapOn:
+    id: 'home-welcome-dismiss'
+- assertNotVisible:
+    id: 'home-welcome'
+# A long press on an app offers its shortcuts.
+- scrollUntilVisible:
+    element:
+      id: 'home-open-habits'
+    direction: UP
+- longPressOn:
+    id: 'home-open-habits'
+- tapOn: 'New habit'
+- assertVisible:
+    id: 'habits-new-name'

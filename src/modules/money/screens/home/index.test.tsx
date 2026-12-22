@@ -5,14 +5,24 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/theme';
 
 import { MoneyHome } from './index';
+import { useBudgets } from '../../data/budget-queries';
 import { useBusinesses } from '../../data/business-queries';
-import { useActiveView, useCategories, useEntries, useSetView } from '../../data/queries';
+import {
+  useActiveView,
+  useCategories,
+  useDeleteEntry,
+  useEntries,
+  useItems,
+  useRestoreEntries,
+  useSetView,
+} from '../../data/queries';
 import { useReceiptSync } from '../../data/receipt-import';
 import { useGenerateRecurring } from '../../data/recurring-queries';
 import type { Business } from '../../domain/owners';
 import { business, category, entry, failed, loaded, metrics, pending } from '../test-data';
 
 jest.mock('../../data/queries');
+jest.mock('../../data/budget-queries');
 jest.mock('../../data/business-queries');
 jest.mock('../../data/receipt-import');
 jest.mock('../../data/recurring-queries');
@@ -22,6 +32,8 @@ jest.mock('@/hooks/use-today', () => ({ useToday: () => '2026-11-02' }));
 
 const setView = jest.fn();
 const generate = jest.fn();
+const remove = jest.fn();
+const restore = jest.fn();
 
 const show = (entries: unknown, view = 'private', businesses: Business[] = []) => {
   jest.mocked(useEntries).mockReturnValue(entries as never);
@@ -34,6 +46,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useSetView).mockReturnValue({ mutate: setView } as never);
   jest.mocked(useGenerateRecurring).mockReturnValue({ mutate: generate } as never);
+  jest.mocked(useItems).mockReturnValue(loaded([]));
+  jest.mocked(useBudgets).mockReturnValue(loaded([]));
+  jest.mocked(useDeleteEntry).mockReturnValue({ mutate: remove } as never);
+  jest.mocked(useRestoreEntries).mockReturnValue({ mutate: restore } as never);
   jest
     .mocked(useReceiptSync)
     .mockReturnValue({ waiting: 0, importNow: jest.fn(), importing: false });
@@ -52,8 +68,8 @@ describe('MoneyHome', () => {
     await renderHome();
 
     const balance = screen.getByTestId('money-total-balance');
-    expect(balance).toHaveTextContent(/−1,200/);
-    expect(within(balance).getByText('−1,200')).toHaveStyle({ color: Colors.light.danger });
+    expect(balance).toHaveTextContent(/−1\.200/);
+    expect(within(balance).getByText('−1.200')).toHaveStyle({ color: Colors.light.danger });
   });
 
   it('lists the month of the open space, newest day first, with totals', async () => {
@@ -73,9 +89,9 @@ describe('MoneyHome', () => {
     await renderHome();
 
     expect(screen.getByTestId('money-month-label')).toHaveTextContent('November 2026');
-    expect(screen.getByTestId('money-total-income')).toHaveTextContent(/5,000/);
-    expect(screen.getByTestId('money-total-expense')).toHaveTextContent(/1,200/);
-    expect(screen.getByTestId('money-total-balance')).toHaveTextContent(/3,800/);
+    expect(screen.getByTestId('money-total-income')).toHaveTextContent(/5\.000/);
+    expect(screen.getByTestId('money-total-expense')).toHaveTextContent(/1\.200/);
+    expect(screen.getByTestId('money-total-balance')).toHaveTextContent(/3\.800/);
     expect(screen.getByTestId('money-entry-a')).toBeOnTheScreen();
     expect(screen.queryByTestId('money-entry-c')).not.toBeOnTheScreen();
     expect(screen.queryByTestId('money-entry-d')).not.toBeOnTheScreen();
@@ -89,8 +105,8 @@ describe('MoneyHome', () => {
     );
     await renderHome();
 
-    expect(screen.getByTestId('money-entry-a')).toHaveTextContent(/1,170 RSD/);
-    expect(screen.getByTestId('money-entry-a')).toHaveTextContent(/10\.00 EUR/);
+    expect(screen.getByTestId('money-entry-a')).toHaveTextContent(/1\.170 RSD/);
+    expect(screen.getByTestId('money-entry-a')).toHaveTextContent(/10,00 EUR/);
   });
 
   it('opens an entry and the other screens', async () => {

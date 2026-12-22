@@ -6,24 +6,36 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Fonts, Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useToday } from '@/hooks/use-today';
 
+import { DayField } from './day-field';
 import type { TimeOfDay } from '../../../data/schema';
 import { canSave, normalizeName, timeOfDayOptions } from '../../../domain/habits';
 
 type Props = {
-  onAdd: (todo: { title: string; timeOfDay: TimeOfDay }) => void;
+  /** `date` only when it is not for today. */
+  onAdd: (todo: { title: string; timeOfDay: TimeOfDay; date?: string }) => void;
 };
 
-/** One line to add a to-do for today; the part of the day to put it in shows once there is a title. */
+/**
+ * One line to add a to-do; the part of the day and the day to put it in show once there is a title.
+ * The keyboard stays open, so a few can be typed in a row.
+ */
 export function TodoAdd({ onAdd }: Props) {
   const theme = useTheme();
   const [title, setTitle] = useState('');
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>('anytime');
+  const today = useToday();
+  // Null = today, also after midnight with the screen open.
+  const [date, setDate] = useState<string | null>(null);
 
   const submit = () => {
     if (!canSave(title)) return;
-    onAdd({ title: normalizeName(title), timeOfDay });
+    const todo = { title: normalizeName(title), timeOfDay };
+    onAdd(date && date !== today ? { ...todo, date } : todo);
     setTitle('');
+    // The next one is for today again: a day chosen once would silently hide the ones after it.
+    setDate(null);
   };
 
   return (
@@ -39,6 +51,7 @@ export function TodoAdd({ onAdd }: Props) {
           cursorColor={theme.accent}
           aria-label="New to-do"
           returnKeyType="done"
+          submitBehavior="submit"
           style={[styles.input, { color: theme.text }]}
           maxLength={120}
           testID="habits-todo-add-input"
@@ -52,13 +65,21 @@ export function TodoAdd({ onAdd }: Props) {
         />
       </View>
       {canSave(title) && (
-        <SegmentedControl
-          label="Part of the day"
-          options={timeOfDayOptions}
-          value={timeOfDay}
-          onChange={setTimeOfDay}
-          testID="habits-todo-add-time"
-        />
+        <>
+          <SegmentedControl
+            label="Part of the day"
+            options={timeOfDayOptions}
+            value={timeOfDay}
+            onChange={setTimeOfDay}
+            testID="habits-todo-add-time"
+          />
+          <DayField
+            value={date ?? today}
+            today={today}
+            onChange={setDate}
+            testID="habits-todo-add-day"
+          />
+        </>
       )}
     </GlassSurface>
   );

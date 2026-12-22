@@ -1,36 +1,39 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import type { Href } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 
+import { AppButton, type AppMenu } from '@/components/app-button';
 import { ThemedText } from '@/components/themed-text';
 import { AppIcon } from '@/components/ui/app-icon';
 import { Layout } from '@/constants/theme';
 import type { HiveModule } from '@/modules/registry';
 
-type Props = { app: HiveModule; onOpen: (app: HiveModule) => void };
+type Props = {
+  app: HiveModule;
+  onOpen: (app: HiveModule, href?: Href) => void;
+  onCustomize: () => void;
+  onMenu: (menu: AppMenu) => void;
+};
 
 /** One app in an open group folder: its icon with the name under it. A tap opens the app. */
-export function FolderApp({ app, onOpen }: Props) {
+export function FolderApp({ app, onOpen, onCustomize, onMenu }: Props) {
   return (
-    <Pressable
-      role="button"
-      aria-label={`Open ${app.title}`}
-      onPress={() => onOpen(app)}
+    <AppButton
+      title={app.title}
+      onOpen={() => onOpen(app)}
+      quickActions={app.quickActions}
+      onQuickAction={(action) => onOpen(app, action.href)}
+      onCustomize={onCustomize}
+      onMenu={onMenu}
       style={styles.app}
       testID={`group-open-${app.id}`}>
-      {({ pressed }) => (
-        <View style={[styles.content, pressed && styles.pressed]}>
-          <AppIcon
-            tint={app.tint}
-            icon={app.icon}
-            label={app.title}
-            testID={`group-folder-icon-${app.id}`}
-          />
-          {/* Wraps under the icon at large text sizes; never cut off. */}
-          <ThemedText type="tileLabel" style={styles.label}>
-            {app.title}
-          </ThemedText>
-        </View>
-      )}
-    </Pressable>
+      <View style={styles.content}>
+        <AppIcon tint={app.tint} icon={app.icon} testID={`group-folder-icon-${app.id}`} />
+        {/* Wraps under the icon at large text sizes; never cut off. */}
+        <ThemedText type="tileLabel" style={styles.label}>
+          {app.title}
+        </ThemedText>
+      </View>
+    </AppButton>
   );
 }
 
@@ -45,8 +48,5 @@ const styles = StyleSheet.create({
   label: {
     alignSelf: 'stretch',
     textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.6,
   },
 });

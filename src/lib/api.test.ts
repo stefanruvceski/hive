@@ -31,8 +31,29 @@ describe('publicJson', () => {
   it('returns the parsed body', async () => {
     jest
       .spyOn(globalThis, 'fetch')
-      .mockResolvedValue({ ok: true, json: async () => ({ a: 1 }) } as Response);
+      .mockResolvedValue({ ok: true, text: async () => '{"a":1}' } as Response);
     await expect(publicJson('https://example.test/x')).resolves.toEqual({ a: 1 });
+  });
+
+  it('refuses a body over the size limit when the server does not say its size', async () => {
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true,
+      text: async () => JSON.stringify('x'.repeat(600 * 1024)),
+    } as Response);
+    await expect(publicJson('https://kurs.resenje.org/api/v1/rates/today')).rejects.toMatchObject({
+      status: 0,
+      message: expect.stringContaining('too much'),
+    });
+  });
+
+  it('is an ApiError, without the answer in it, when the answer is not JSON', async () => {
+    jest
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValue({ ok: true, text: async () => '<html>private</html>' } as Response);
+    await expect(publicJson('https://example.test/x?k=1')).rejects.toMatchObject({
+      name: 'ApiError',
+      message: 'GET https://example.test/x did not answer with JSON',
+    });
   });
 
   it('rejects with ApiError on a bad status', async () => {

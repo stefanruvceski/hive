@@ -1,6 +1,12 @@
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import { type ReactNode, useEffect, useState } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { cloneElement, isValidElement, type ReactNode, useEffect, useState } from 'react';
+import {
+  type AccessibilityActionEvent,
+  type AccessibilityActionInfo,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   ReduceMotion,
@@ -11,6 +17,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { ThemedText } from '@/components/themed-text';
+import { Icon, type IconName } from '@/components/ui/icon';
 import { Layout } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
@@ -45,18 +52,38 @@ type Props = {
   /** The outer button's label (default "Archive"); its testID suffix stays `-archive`. */
   archiveLabel?: string;
   /** The outer button's icon (default a trash can). */
-  archiveIcon?: Exclude<SymbolViewProps['name'], string>;
+  archiveIcon?: IconName;
   /** The leading button's label and icon (default Edit, a pencil); its testID suffix stays `-edit`. */
   editLabel?: string;
-  editIcon?: Exclude<SymbolViewProps['name'], string>;
+  editIcon?: IconName;
   /** Off in reorder mode. */
   enabled: boolean;
   /** The row's name, for the buttons' accessible names. */
   name: string;
   /** Prefix of the buttons' testIDs, e.g. `habits-swipe-<id>`. */
   testID: string;
-  children: ReactNode;
+  /**
+   * The row. A `Pressable` or `View` gets the two actions as custom accessibility actions; a row
+   * component of the caller's own spreads what the function form hands it on the element that
+   * carries the row's name.
+   */
+  children: ReactNode | ((actions: SwipeRowActions) => ReactNode);
 };
+
+/** The swipe's actions for a screen reader, which cannot swipe a row. */
+export type SwipeRowActions = {
+  accessibilityActions: AccessibilityActionInfo[];
+  onAccessibilityAction: (event: AccessibilityActionEvent) => void;
+};
+
+/** Puts the actions on a plain row; one that brings its own, or a component of its own, is left alone. */
+function withActions(row: ReactNode, actions: SwipeRowActions): ReactNode {
+  if (!isValidElement<{ accessibilityActions?: unknown; accessible?: boolean }>(row)) return row;
+  if (row.type !== Pressable && row.type !== View) return row;
+  if (row.props.accessibilityActions !== undefined) return row;
+  // Actions work only on an element a screen reader stops at; a plain View is not one by itself.
+  return cloneElement(row, { accessible: row.props.accessible ?? true, ...actions });
+}
 
 const restingOffset = (side: SwipeSide | null) => {
   'worklet';
@@ -135,6 +162,19 @@ export function SwipeRow({
   const trailing = useAnimatedStyle(() => ({ transform: [{ translateX: width + x.get() }] }));
   const leading = useAnimatedStyle(() => ({ transform: [{ translateX: -width + x.get() }] }));
 
+  const actions: SwipeRowActions = {
+    accessibilityActions: enabled
+      ? [
+          { name: 'edit', label: editLabel },
+          { name: 'archive', label: archiveLabel },
+        ]
+      : [],
+    onAccessibilityAction: (event) => {
+      if (event.nativeEvent.actionName === 'edit') onEdit();
+      if (event.nativeEvent.actionName === 'archive') onArchive();
+    },
+  };
+
   const close = () => onOpenChange(null);
   const run = (action: () => void) => () => {
     close();
@@ -171,7 +211,7 @@ export function SwipeRow({
       </Animated.View>
       <GestureDetector gesture={pan}>
         <Animated.View style={content}>
-          {children}
+          {typeof children === 'function' ? children(actions) : withActions(children, actions)}
           {open !== null && (
             <Pressable
               role="button"
@@ -188,7 +228,7 @@ export function SwipeRow({
 }
 
 type ActionProps = {
-  icon: Exclude<SymbolViewProps['name'], string>;
+  icon: IconName;
   label: string;
   accessibilityLabel: string;
   tone: 'accent' | 'danger';
@@ -217,13 +257,14 @@ function ActionButton({
       aria-label={accessibilityLabel}
       onPress={onPress}
       testID={testID}
-      style={[
+      style={({ pressed }) => [
         styles.grow,
+        pressed && styles.pressed,
         edge === 'start' ? styles.alignStart : styles.alignEnd,
         { backgroundColor: tone === 'danger' ? theme.danger : theme.accent },
       ]}>
       <View style={styles.action}>
-        <SymbolView name={icon} size={Layout.control.glyph} tintColor={ink} />
+        <Icon name={icon} size={Layout.control.glyph} tintColor={ink} />
         <ThemedText type="footnote" style={{ color: ink }}>
           {label}
         </ThemedText>
@@ -245,6 +286,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   grow: { flex: 1 },
+  pressed: { opacity: 0.8 },
   alignStart: { alignItems: 'flex-start' },
   alignEnd: { alignItems: 'flex-end' },
 });

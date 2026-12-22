@@ -71,7 +71,7 @@ describe('axisTicks', () => {
 describe('axisLabel', () => {
   it('shortens thousands and millions', () => {
     expect(axisLabel(25_000_000)).toBe('250K');
-    expect(axisLabel(150_000_000)).toBe('1.5M');
+    expect(axisLabel(150_000_000)).toBe('1,5M');
     expect(axisLabel(50_000)).toBe('500');
   });
 });

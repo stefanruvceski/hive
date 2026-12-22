@@ -61,3 +61,24 @@ describe('AppearanceGate', () => {
     expect(setColorScheme).toHaveBeenCalledWith('unspecified');
   });
 });
+
+describe('AppearanceGate, before the first frame', () => {
+  it('waits, splash up, for whatever else the first screen needs', async () => {
+    mockSettings({ isPending: false, data: defaultAppSettings });
+    const view = await render(
+      <AppearanceGate ready={false}>
+        <Text>App</Text>
+      </AppearanceGate>,
+    );
+    expect(screen.queryByText('App')).not.toBeOnTheScreen();
+    expect(SplashScreen.hideAsync).not.toHaveBeenCalled();
+
+    await view.rerender(
+      <AppearanceGate ready>
+        <Text>App</Text>
+      </AppearanceGate>,
+    );
+    expect(screen.getByText('App')).toBeOnTheScreen();
+    expect(SplashScreen.hideAsync).toHaveBeenCalledTimes(1);
+  });
+});

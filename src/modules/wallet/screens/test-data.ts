@@ -36,6 +36,7 @@ export const receipt = (
   time: '2026-10-25T14:03:11',
   invoiceNumber: 'AB-1',
   refund: false,
+  kind: 'normal',
   payment: 'Card',
   journal: 'ПИБ: 100000001',
   note: '',
@@ -44,6 +45,9 @@ export const receipt = (
   buyerTin: null,
   ownerManual: false,
   starred: false,
+  keepUntil: null,
+  attempts: 0,
+  nextTryAt: null,
   items: [
     {
       id: `${id}-i1`,

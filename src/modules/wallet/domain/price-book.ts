@@ -1,12 +1,15 @@
-import { type AliasGroup, canonical, groupOf, pair } from './aliases';
+import { type AliasGroup, groupIndex, pair } from './aliases';
 import { latin } from './fiscal-parse';
+import { localTime } from './receipt-events';
+import { countsAsSpending, type ReceiptKind } from './receipt-kind';
 import type { StatsReceipt } from './receipt-stats';
 import { shopOf } from './shop-brands';
 
 // Prices of everything on the receipts. Ported from hive-poc PriceBook.kt (pure, tested in
 // price-book.test.ts). Items are matched by a normalized name (Latin, no diacritics, no item codes
 // or unit suffixes, size and unit kept); different brands stay different products. Spellings of one
-// product are only joined by hand (aliases); `suggestions` proposes, it never merges.
+// product are only joined by hand (aliases); `suggestions` proposes, it never merges. A product sold
+// both by weight and by the piece is two products: the prices cannot be compared.
 
 /** A receipt as the price book reads it. Money is para. */
 export type PriceReceipt = Pick<
@@ -15,6 +18,7 @@ export type PriceReceipt = Pick<
 > & {
   id: string;
   refund: boolean;
+  kind?: ReceiptKind;
   tin: string | null;
   items: readonly { name: string; quantity: number; unitPrice: number; unit: string | null }[];
 };
@@ -55,7 +59,7 @@ export type Product = {
   named: boolean;
   aliases: string[];
   unit: string | null;
-  /** Cheapest last price first. */
+  /** Cheapest last price first; prices from long ago come after the recent ones. */
   shops: ShopPrice[];
   /** Newest first. */
   history: PricePoint[];
@@ -89,36 +93,92 @@ export function priceKey(raw: string): string {
   return s.replace(SPACES, ' ').trim();
 }
 
-/** Every priced line of the finished, non-refund receipts. */
+type UnitClass = 'KG' | 'G' | 'L' | 'ML' | 'PIECE';
+
+/** What a price is per; null when the receipt does not say. */
+function unitClass(unit: string | null): UnitClass | null {
+  if (unit === null || unit.trim() === '') return null;
+  const u = unit.trim().toUpperCase();
+  if (u === 'KG' || u === 'G' || u === 'ML') return u;
+  return u === 'L' || u === 'LIT' || u === 'LTR' ? 'L' : 'PIECE';
+}
+
+/** Between a product's key and its unit when one name is sold in two ways ("BANANA @KG"). */
+const UNIT_MARK = ' @';
+
+/**
+ * Gives the lines of a name sold per kilo and per piece two keys. The way it was bought first keeps
+ * the plain key, so merges and names the user already saved stay with it; a line without a unit
+ * stays there too.
+ */
+function splitByUnit(points: PricePoint[]): PricePoint[] {
+  const first = new Map<string, { date: string; unit: UnitClass }>();
+  for (const p of points) {
+    const unit = unitClass(p.unit);
+    if (unit === null) continue;
+    const seen = first.get(p.key);
+    if (!seen || p.date < seen.date) first.set(p.key, { date: p.date, unit });
+  }
+  return points.map((p) => {
+    const unit = unitClass(p.unit);
+    const main = first.get(p.key)?.unit;
+    return unit === null || main === undefined || unit === main
+      ? p
+      : { ...p, key: `${p.key}${UNIT_MARK}${unit}` };
+  });
+}
+
+/** Caches a pure text function for one pass: the same names and shops come back on every receipt. */
+function remembered<T>(compute: (text: string) => T): (text: string) => T {
+  const cache = new Map<string, T>();
+  return (text) => {
+    const known = cache.get(text);
+    if (known !== undefined) return known;
+    const value = compute(text);
+    cache.set(text, value);
+    return value;
+  };
+}
+
+/** Every priced line of the finished receipts that are really purchases (no refund, no proforma). */
 export function pricePoints(
   receipts: readonly PriceReceipt[],
   shopGroups: readonly AliasGroup[] = [],
 ): PricePoint[] {
-  return receipts
-    .filter((r) => r.status === 'ok' && !r.refund)
-    .flatMap((r) => {
-      const date = (r.time ?? new Date(r.addedAt).toISOString()).slice(0, 10);
-      const [shopKey, shop] = shopOf(r, shopGroups);
-      return r.items
-        .filter((i) => i.unitPrice > 0 && i.name.trim() !== '')
-        .map((i) => ({
-          key: priceKey(i.name),
-          name: displayName(i.name),
-          shopKey,
-          shop,
-          date,
-          unitPrice: i.unitPrice,
-          unit: i.unit?.toUpperCase() ?? null,
-          receiptId: r.id,
-        }));
-    });
+  const nameOf = remembered(displayName);
+  const keyOf = remembered(priceKey);
+  const shops = new Map<string, [string, string]>();
+  const points: PricePoint[] = [];
+  for (const r of receipts) {
+    if (r.status !== 'ok' || r.refund || !countsAsSpending(r.kind ?? 'normal')) continue;
+    const date = (r.time ?? localTime(new Date(r.addedAt))).slice(0, 10);
+    const id = JSON.stringify([r.company, r.shop, r.tin]);
+    const [shopKey, shop] = shops.get(id) ?? shopOf(r, shopGroups);
+    shops.set(id, [shopKey, shop]);
+    for (const i of r.items) {
+      if (i.unitPrice <= 0 || i.name.trim() === '') continue;
+      points.push({
+        key: keyOf(i.name),
+        name: nameOf(i.name),
+        shopKey,
+        shop,
+        date,
+        unitPrice: i.unitPrice,
+        unit: i.unit?.toUpperCase() ?? null,
+        receiptId: r.id,
+      });
+    }
+  }
+  return splitByUnit(points);
 }
 
 function groupBy<T>(xs: readonly T[], by: (x: T) => string): Map<string, T[]> {
   const out = new Map<string, T[]>();
   for (const x of xs) {
     const k = by(x);
-    out.set(k, [...(out.get(k) ?? []), x]);
+    const list = out.get(k);
+    if (list) list.push(x);
+    else out.set(k, [x]);
   }
   return out;
 }
@@ -130,11 +190,20 @@ function mostUsed(xs: readonly string[]): string[] {
   return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([x]) => x);
 }
 
+const DAY = 24 * 60 * 60 * 1000;
+/** A price this much older than the product's newest one says little about where it is cheap today. */
+const OLD_PRICE_DAYS = 90;
+
+/** Whether `date` is too long before `newest` (both `YYYY-MM-DD`) to compare the two prices. */
+export const isOldPrice = (date: string, newest: string): boolean =>
+  Date.parse(newest) - Date.parse(date) > OLD_PRICE_DAYS * DAY;
+
 /** Every product (hand merges applied), the most bought first, then the most recent. */
 export function products(points: readonly PricePoint[], groups: readonly AliasGroup[]): Product[] {
+  const groupsByKey = groupIndex(groups);
   const byKey = groupBy(
     points.filter((p) => p.key !== ''),
-    (p) => canonical(groups, p.key),
+    (p) => groupsByKey.get(p.key)?.keys[0] ?? p.key,
   );
   const out: Product[] = [];
   for (const [key, ps] of byKey) {
@@ -152,9 +221,14 @@ export function products(points: readonly PricePoint[], groups: readonly AliasGr
         count: cs.length,
       };
     });
-    shops.sort((a, b) => a.last - b.last);
+    const newestDate = history[0]?.date ?? '';
+    shops.sort(
+      (a, b) =>
+        Number(isOldPrice(a.lastDate, newestDate)) - Number(isOldPrice(b.lastDate, newestDate)) ||
+        a.last - b.last,
+    );
     const aliases = mostUsed(ps.map((p) => p.name));
-    const chosen = groupOf(groups, key)?.name ?? null;
+    const chosen = groupsByKey.get(key)?.name ?? null;
     out.push({
       key,
       keys: [...new Set(ps.map((p) => p.key))],
@@ -173,23 +247,45 @@ export function products(points: readonly PricePoint[], groups: readonly AliasGr
   );
 }
 
+/** A word without its Serbian ending: "JABUKE" → "JABUK", "MLEKO" → "MLEK"; short words stay whole. */
+const stem = (w: string) => (w.length > 4 && !/\d/.test(w) ? w.slice(0, -1).slice(0, 7) : w);
+
 /**
  * Search that forgives Serbian endings and scripts: every word of the query must start a word of one
- * of the product's names, matching on its first letters ("jabuke" → JABU… finds "JABUKA").
+ * of the product's names, its last letter left out ("jabuke" finds "JABUKA", "mleko" does not find
+ * "MLEVENA KAFA"). Names with the words exactly as typed come first.
  */
 export function searchProducts(all: readonly Product[], query: string): Product[] {
   const words = priceKey(query)
     .split(' ')
     .filter((w) => w !== '');
   if (words.length === 0) return [...all];
-  const stems = words.map((w) => (w.length > 4 ? w.slice(0, w.length - 2).slice(0, 6) : w));
-  return all.filter((p) => {
-    const names = [...p.keys, priceKey(p.name)].flatMap((k) => k.split(' '));
-    return stems.every((s) => names.some((n) => n.startsWith(s)));
-  });
+  const stems = words.map(stem);
+  const exact: Product[] = [];
+  const close: Product[] = [];
+  for (const p of all) {
+    const names = namesOf(p);
+    const startsAll = (starts: readonly string[]) =>
+      starts.every((s) => names.some((n) => n.startsWith(s)));
+    if (startsAll(words)) exact.push(p);
+    else if (startsAll(stems)) close.push(p);
+  }
+  return [...exact, ...close];
 }
 
-const tokens = (k: string) => k.split(' ').filter((t) => t !== '');
+/** The words of a product's names, worked out once per product: every key press searches them all. */
+const nameWords = new WeakMap<Product, string[]>();
+function namesOf(p: Product): string[] {
+  const known = nameWords.get(p);
+  if (known) return known;
+  const words = [...new Set([...p.keys, priceKey(p.name)].flatMap((k) => k.split(' ')))];
+  nameWords.set(p, words);
+  return words;
+}
+
+const tokens = (k: string) => k.split(' ').filter((t) => t !== '' && !t.startsWith('@'));
+/** The unit a key was split off for (see `splitByUnit`). */
+const unitMark = (k: string) => k.split(UNIT_MARK)[1] ?? null;
 const numbers = (k: string) => new Set(tokens(k).filter((t) => /\d/.test(t)));
 const wordsOf = (k: string) => tokens(k).filter((t) => !/\d/.test(t) && t.length > 1);
 const sameSet = (a: Set<string>, b: Set<string>) =>
@@ -227,14 +323,16 @@ export function suggestions(
   notSame: readonly string[],
   limit = 3,
 ): Product[] {
+  const different = new Set(notSame);
   const scored: [Product, number][] = [];
   for (const o of all) {
     if (o.key === p.key || o.keys.some((k) => p.keys.includes(k))) continue;
-    if (p.keys.some((a) => o.keys.some((b) => notSame.includes(pair(a, b))))) continue;
+    if (p.keys.some((a) => o.keys.some((b) => different.has(pair(a, b))))) continue;
     let best = 0;
     for (const a of p.keys)
       for (const b of o.keys)
-        if (sameSet(numbers(a), numbers(b)) && wordsOf(a).length > 0)
+        // Per kilo and per piece is a split made on purpose, not two spellings.
+        if (unitMark(a) === unitMark(b) && sameSet(numbers(a), numbers(b)) && wordsOf(a).length > 0)
           best = Math.max(best, similarity(a, b));
     if (best >= 0.6) scored.push([o, best]);
   }

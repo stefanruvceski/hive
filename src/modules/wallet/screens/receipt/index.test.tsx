@@ -1,18 +1,22 @@
 import { fireEvent, render, screen, userEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useBusinesses } from '@/hooks/use-businesses';
+import { handedOver } from '@/utils/expense-draft';
 
 import { WalletReceiptScreen } from './index';
+import { requestKeepPermission } from '../../data/keep-notifications';
 import { useShopGroups } from '../../data/price-queries';
 import {
   useDeleteReceipt,
   useDeleteReceiptItem,
   useEditReceiptItem,
   useEditReceiptNote,
+  useKeepReceipt,
   useReceipt,
+  useRestoreReceiptItems,
   useRetryReceipt,
   useSetReceiptOwner,
 } from '../../data/receipt-queries';
@@ -20,6 +24,9 @@ import { loaded, receipt } from '../test-data';
 
 jest.mock('../../data/receipt-queries');
 jest.mock('../../data/price-queries');
+jest.mock('../../data/keep-notifications', () => ({
+  requestKeepPermission: jest.fn(async () => true),
+}));
 jest.mock('@/hooks/use-businesses', () => ({
   ...jest.requireActual('@/hooks/use-businesses'),
   useBusinesses: jest.fn(),
@@ -36,6 +43,8 @@ const hooks = {
   owner: jest.fn(),
   item: jest.fn(),
   removeItem: jest.fn(),
+  restore: jest.fn(),
+  keep: jest.fn(),
 };
 const firm = {
   id: 'b1',
@@ -66,6 +75,8 @@ beforeEach(() => {
   jest.mocked(useDeleteReceipt).mockReturnValue({ mutate: hooks.remove } as never);
   jest.mocked(useSetReceiptOwner).mockReturnValue({ mutate: hooks.owner } as never);
   jest.mocked(useEditReceiptItem).mockReturnValue({ mutate: hooks.item } as never);
+  jest.mocked(useRestoreReceiptItems).mockReturnValue({ mutate: hooks.restore } as never);
+  jest.mocked(useKeepReceipt).mockReturnValue({ mutate: hooks.keep } as never);
   jest.mocked(useDeleteReceiptItem).mockReturnValue({ mutate: hooks.removeItem } as never);
 });
 
@@ -78,6 +89,43 @@ describe('WalletReceiptScreen', () => {
     expect(screen.getByText('EVRO DIZEL')).toBeOnTheScreen();
     expect(screen.getByTestId('wallet-receipt-item-total-r1-i1')).toHaveTextContent('8.200,00');
     expect(screen.getByText(/40 L × 205,00/)).toBeOnTheScreen();
+  });
+
+  it('lets a screen reader correct an item without swiping (I3)', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1')));
+    await renderScreen();
+    const row = screen.getByTestId('wallet-receipt-item-row-r1-i1');
+    expect(row.props.accessible).toBe(true);
+    await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'edit' } });
+    expect(
+      screen.queryByTestId('wallet-receipt-item-row-r1-i1')?.props.accessibilityActions,
+    ).toEqual([]);
+  });
+
+  it('hands the receipt and its items to Split (H15)', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1')));
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-receipt-menu'));
+    await user.press(screen.getByTestId('wallet-receipt-split'));
+
+    const [href] = jest.mocked(router.push).mock.calls[0] ?? [];
+    expect(href).toMatchObject({ pathname: '/split/expense' });
+    const { from } = (href as unknown as { params: { from: string } }).params;
+    expect(handedOver(from)).toEqual({
+      title: 'Maxi',
+      date: '2026-10-25',
+      amountMinor: 837998,
+      currency: 'RSD',
+      items: [{ name: 'EVRO DIZEL', amountMinor: 820000 }],
+    });
+  });
+
+  it('does not offer to split a refund or a proforma', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1', { kind: 'proforma' })));
+    await renderScreen();
+    await userEvent.setup().press(screen.getByTestId('wallet-receipt-menu'));
+    expect(screen.queryByTestId('wallet-receipt-split')).not.toBeOnTheScreen();
   });
 
   it('shows a refund as negative', async () => {
@@ -278,7 +326,9 @@ describe('WalletReceiptScreen', () => {
       o.onSuccess(receipt('r1')),
     );
     await renderScreen();
-    await userEvent.setup().press(screen.getByTestId('wallet-receipt-delete'));
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-receipt-menu'));
+    await user.press(screen.getByTestId('wallet-receipt-delete'));
 
     expect(hooks.remove).not.toHaveBeenCalled();
     alert.mock.calls[0]?.[2]?.find((b) => b.text === 'Delete')?.onPress?.();
@@ -291,5 +341,96 @@ describe('WalletReceiptScreen', () => {
     await renderScreen();
 
     expect(screen.getByTestId('wallet-receipt-missing')).toBeOnTheScreen();
+  });
+
+  const editItem = async (quantity: string, price?: string) => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1')));
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-receipt-item-r1-i1-edit', hidden));
+    await user.clear(screen.getByTestId('wallet-receipt-item-qty-r1-i1'));
+    await user.type(screen.getByTestId('wallet-receipt-item-qty-r1-i1'), quantity);
+    if (price) {
+      await user.clear(screen.getByTestId('wallet-receipt-item-price-r1-i1'));
+      await user.type(screen.getByTestId('wallet-receipt-item-price-r1-i1'), price);
+    }
+    await user.press(screen.getByTestId('wallet-receipt-item-save-r1-i1'));
+  };
+
+  it('reads 0.535 typed with a dot as 0.535, not 535', async () => {
+    await editItem('0.535', '1299.99');
+    expect(hooks.item).toHaveBeenCalledWith(
+      { receiptId: 'r1', itemId: 'r1-i1', quantity: 0.535, unitPrice: 129999 },
+      expect.anything(),
+    );
+  });
+
+  it('refuses a quantity of zero and says why', async () => {
+    await editItem('0');
+    expect(hooks.item).not.toHaveBeenCalled();
+    expect(screen.getByTestId('wallet-receipt-item-problem-r1-i1')).toHaveTextContent(/quantity/);
+  });
+
+  it('saves the note when the screen is left without leaving the field', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1')));
+    const view = await renderScreen();
+    await userEvent.setup().type(screen.getByTestId('wallet-receipt-note'), 'Trip', {
+      skipBlur: true,
+    });
+    hooks.note.mockClear();
+    await view.unmount();
+    expect(hooks.note).toHaveBeenCalledWith({ id: 'r1', note: 'Trip' });
+  });
+
+  it('does not save a note that was not changed', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1', { note: 'Trip' })));
+    const view = await renderScreen();
+    await view.unmount();
+    expect(hooks.note).not.toHaveBeenCalled();
+  });
+
+  it('says when the items do not add up and puts the printed ones back after asking', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1')));
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+    await renderScreen();
+    expect(screen.getByTestId('wallet-receipt-gap')).toHaveTextContent(/179,98 RSD less/);
+
+    await userEvent.setup().press(screen.getByTestId('wallet-receipt-gap-restore'));
+    expect(hooks.restore).not.toHaveBeenCalled();
+    alert.mock.calls[0]?.[2]?.find((b) => b.text === 'Restore')?.onPress?.();
+    expect(hooks.restore).toHaveBeenCalledWith('r1', expect.anything());
+  });
+
+  it('marks a proforma as not counted', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1', { kind: 'proforma' })));
+    await renderScreen();
+    expect(screen.getByTestId('wallet-receipt-kind')).toHaveTextContent(/Proforma.*not counted/);
+  });
+
+  it('shows the QR code and opens the receipt at the tax office', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1')));
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-receipt-menu'));
+    await user.press(screen.getByTestId('wallet-receipt-open'));
+    expect(openURL).toHaveBeenCalledWith('https://suf.purs.gov.rs/v/?vl=r1');
+
+    await user.press(screen.getByTestId('wallet-receipt-menu'));
+    await user.press(screen.getByTestId('wallet-receipt-qr'));
+    expect(screen.getByTestId('wallet-code-full-screen')).toBeOnTheScreen();
+  });
+
+  it('sets a last day two weeks ahead and says when it cannot remind', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1')));
+    jest.mocked(requestKeepPermission).mockResolvedValueOnce(false);
+    await renderScreen();
+    await userEvent.setup().press(screen.getByTestId('wallet-receipt-keep'));
+
+    expect(hooks.keep).toHaveBeenCalledWith({
+      id: 'r1',
+      keepUntil: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    });
+    expect(await screen.findByTestId('wallet-receipt-keep-silent')).toBeOnTheScreen();
   });
 });

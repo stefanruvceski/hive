@@ -38,6 +38,7 @@ export const expense = (id: string, over: Partial<Expense> = {}): Expense => {
     note: '',
     repeat: null,
     repeatOf: null,
+    repeatThrough: null,
     createdAt: '2026-12-10T19:00:00.000Z',
     paidBy: { me: amount },
     values: {},

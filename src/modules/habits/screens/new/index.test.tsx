@@ -1,4 +1,4 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { fireEvent, render, screen, userEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -7,6 +7,10 @@ import { useCreateHabit } from '../../data/queries';
 
 // The database boundary: the module's query hooks (09 §5).
 jest.mock('../../data/queries');
+// A factory: the real module pulls in the native notifications module, which Jest cannot load.
+jest.mock('../../data/reminder-notifications', () => ({
+  requestReminderPermission: jest.fn().mockResolvedValue(true),
+}));
 jest.mock('expo-router', () => ({
   // The unsaved-changes guard (useConfirmDiscard) has its own test.
   useNavigation: () => ({ dispatch: jest.fn() }),
@@ -152,6 +156,56 @@ describe('HabitsNew', () => {
         quit: true,
         goal: { unit: 'cups', target: 2, aggregation: 'sum' },
       },
+      expect.anything(),
+    );
+  });
+
+  // E9: a limit of 0 could not be saved, and the dimmed Save gave no reason.
+  it('says why a goal cannot be saved, and saves a limit of 0', async () => {
+    await renderForm();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByTestId('habits-new-name'), 'Smoking');
+    await user.press(screen.getByRole('switch', { name: 'Measure an amount' }));
+    expect(screen.getByTestId('habits-new-goal-problem')).toHaveTextContent(/daily target/);
+    await user.press(screen.getByRole('switch', { name: 'Quit habit' }));
+    expect(screen.getByTestId('habits-new-goal-problem')).toHaveTextContent(/unit/);
+    await user.type(screen.getByTestId('habits-new-goal-unit'), 'cigarettes');
+    await user.type(screen.getByTestId('habits-new-goal-target'), '0');
+    expect(screen.queryByTestId('habits-new-goal-problem')).not.toBeOnTheScreen();
+    await user.press(screen.getByTestId('habits-new-save'));
+
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        quit: true,
+        goal: { unit: 'cigarettes', target: 0, aggregation: 'sum' },
+      }),
+      expect.anything(),
+    );
+  });
+
+  it('asks for a name once the field was left empty', async () => {
+    await renderForm();
+
+    expect(screen.getByTestId('habits-new-name')).toHaveProp('autoFocus', true);
+    expect(screen.queryByTestId('habits-new-name-problem')).not.toBeOnTheScreen();
+    await fireEvent(screen.getByTestId('habits-new-name'), 'blur');
+    expect(screen.getByTestId('habits-new-name-problem')).toBeOnTheScreen();
+  });
+
+  it('saves a reminder of its own, at the picked time (E17)', async () => {
+    await renderForm();
+    const user = userEvent.setup();
+
+    await user.type(screen.getByTestId('habits-new-name'), 'Pills');
+    await user.press(screen.getByRole('switch', { name: 'Own reminder' }));
+    await user.press(screen.getByTestId('habits-new-reminder-time'));
+    const picked = new Date(2026, 0, 1, 7, 45);
+    await fireEvent(screen.getByTestId('habits-new-reminder-picker'), 'valueChange', {}, picked);
+    await user.press(screen.getByTestId('habits-new-save'));
+
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Pills', reminderTime: '07:45' }),
       expect.anything(),
     );
   });

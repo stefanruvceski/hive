@@ -82,7 +82,10 @@ export function GlassSurface({
   const effects = useThemeEffects();
   const tokens = useGlassTokens(kind);
   const target = useWallpaperTarget();
-  const canBlur = blur && (Platform.OS !== 'android' || target !== null);
+  // Android blurs only the wallpaper's glow, which is a smooth gradient already: under a card the
+  // blur changes next to nothing and costs a render pass per card (about eight on Home). The Dock,
+  // bars and round controls keep it.
+  const canBlur = blur && (Platform.OS !== 'android' || (target !== null && kind !== 'glass'));
   const round = { borderRadius: radius };
 
   return (

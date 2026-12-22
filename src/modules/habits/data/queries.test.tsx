@@ -61,8 +61,8 @@ describe('Habits data in SQLite', () => {
     await runMutation(useSetAmount, { habitId: water.id, date: '2026-12-02', amount: 3 });
     await runMutation(useSetAmount, { habitId: water.id, date: '2026-12-02', amount: 5 });
     expect(await readQuery(useCompletions)).toEqual([
-      { habitId: water.id, date: '2026-12-01', amount: null },
-      { habitId: water.id, date: '2026-12-02', amount: 5 },
+      { habitId: water.id, date: '2026-12-01', amount: null, done: true, skipped: false },
+      { habitId: water.id, date: '2026-12-02', amount: 5, done: true, skipped: false },
     ]);
 
     await runMutation(useSetCompletion, { habitId: water.id, date: '2026-12-01', done: false });

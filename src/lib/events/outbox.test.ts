@@ -23,6 +23,10 @@ function createFake() {
     minCursor: () => (state.cursors.size ? Math.min(...state.cursors.values()) : null),
     deleteUpTo: (id) => void (state.events = state.events.filter((e) => e.id > id)),
     deleteOlderThan: (t) => void (state.events = state.events.filter((e) => e.createdAt >= t)),
+    // Set-aside events are tested against SQLite, in failures.test.ts.
+    failures: () => [],
+    setFailure: () => undefined,
+    clearFailure: () => undefined,
     transaction(fn) {
       const snapshot = {
         events: [...state.events],

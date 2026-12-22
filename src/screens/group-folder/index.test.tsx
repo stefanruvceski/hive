@@ -157,3 +157,23 @@ describe('GroupFolder', () => {
     expect(refetch).toHaveBeenCalled();
   });
 });
+
+describe('GroupFolder, long press (J2)', () => {
+  it('opens a shortcut of an app in place of the folder, and counts it as an open', async () => {
+    mockModules.push({
+      ...module('books'),
+      quickActions: [
+        { id: 'books-new', label: 'New book', icon: { ios: 'plus', android: 'add' }, href: '/' },
+      ],
+    });
+    await render(folder('creative'));
+    const user = userEvent.setup();
+
+    await user.longPress(screen.getByTestId('group-open-books'));
+    expect(router.navigate).not.toHaveBeenCalled();
+    await user.press(screen.getByRole('menuitem', { name: 'New book' }));
+
+    expect(router.navigate).toHaveBeenCalledWith('/');
+    expect(recordOpen.mutate).toHaveBeenCalledTimes(1);
+  });
+});

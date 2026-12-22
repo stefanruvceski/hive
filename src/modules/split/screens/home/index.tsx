@@ -1,59 +1,64 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
+import { Group } from '@/components/ui/form-fields';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassSurface } from '@/components/ui/glass-surface';
-import { PrimaryButton } from '@/components/ui/primary-button';
+import { KeyboardAvoider } from '@/components/ui/keyboard-avoider';
+import { QueryGate } from '@/components/ui/query-gate';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useSubmitGuard } from '@/hooks/use-submit-guard';
-import { baseCurrency, currencies, formatExact } from '@/utils/amount';
+import { formatExact } from '@/utils/amount';
 import { goBack } from '@/utils/navigation';
 
-import { type SplitState, useAddPartner, useSplitState } from '../../data/queries';
-import { saveErrorText } from '../../domain/errors';
-import { ledgerOf, myBalance, myTotals, withPeople } from '../../domain/overview';
-import { Chips, Field, Group } from '../components/fields';
-import { Gate } from '../components/gate';
+import { type SplitState, useSplitState } from '../../data/queries';
+import { balanceIn, myDebts, peopleOf, totalsOf } from '../../domain/overview';
+import { namesOf } from '../../domain/people';
+import { balanceLine, personLine } from '../components/debt-line';
 import { ListRow } from '../components/rows';
+import { FirstRun } from './components/first-run';
 
 const openGroup = (id: string) => router.push({ pathname: '/split/group', params: { id } });
 
 /** Split's entry screen: what I'm owed and owe, my groups and the people I share with. */
 export function SplitHome() {
   const state = useSplitState();
-  const ready = (state.data?.groups.length ?? 0) > 0;
+  const groups = state.data?.groups ?? [];
   return (
     <Wallpaper style={styles.container} testID="split-screen">
       <SafeAreaView edges={['top', 'right', 'left']} style={styles.container}>
-        <View style={[styles.header, styles.width]}>
-          <GlassButton
-            icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
-            label="Back"
-            onPress={() => goBack()}
-            testID="split-back"
-          />
-          {ready ? (
+        <KeyboardAvoider>
+          <View style={[styles.header, styles.width]}>
+            <GlassButton
+              icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }}
+              label="Back"
+              onPress={() => goBack()}
+              testID="split-back"
+            />
             <View style={styles.actions}>
-              <GlassButton
-                icon={{ ios: 'person.3', android: 'group_add', web: 'group_add' }}
-                label="New group"
-                onPress={() => router.push('/split/group-settings')}
-                testID="split-add-group"
-              />
-              <GlassButton
-                icon={{ ios: 'plus', android: 'add', web: 'add' }}
-                label="Add expense"
-                onPress={() => router.push('/split/expense')}
-                testID="split-add-expense"
-              />
+              {groups.length > 0 ? (
+                <GlassButton
+                  icon={{ ios: 'person.3', android: 'group_add', web: 'group_add' }}
+                  label="New group"
+                  onPress={() => router.push('/split/group-settings')}
+                  testID="split-add-group"
+                />
+              ) : null}
+              {/* An expense needs a group in use. */}
+              {groups.some((g) => !g.archivedAt) ? (
+                <GlassButton
+                  icon={{ ios: 'plus', android: 'add', web: 'add' }}
+                  label="Add expense"
+                  onPress={() => router.push('/split/expense')}
+                  testID="split-add-expense"
+                />
+              ) : null}
             </View>
-          ) : null}
-        </View>
-        <SplitContent state={state} />
+          </View>
+          <SplitContent state={state} />
+        </KeyboardAvoider>
       </SafeAreaView>
     </Wallpaper>
   );
@@ -63,6 +68,7 @@ function SplitContent({ state }: { state: ReturnType<typeof useSplitState> }) {
   const insets = useSafeAreaInsets();
   return (
     <ScrollView
+      keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[
         styles.width,
@@ -73,23 +79,25 @@ function SplitContent({ state }: { state: ReturnType<typeof useSplitState> }) {
       <ThemedText type="title" role="heading" testID="split-title">
         Split
       </ThemedText>
-      <Gate queries={[state]} id="split">
+      <QueryGate queries={[state]} id="split">
         {state.data ? <Overview data={state.data} /> : null}
-      </Gate>
+      </QueryGate>
     </ScrollView>
   );
 }
 
 function Overview({ data }: { data: SplitState }) {
   const me = data.me;
-  if (!me || data.groups.length === 0) return <FirstRun />;
+  if (!me || data.groups.length === 0) return <FirstRun onReady={openGroup} />;
   const live = data.groups.filter((g) => !g.archivedAt);
-  const archivedGroups = data.groups.filter((g) => g.archivedAt);
-  const archived = archivedGroups.length;
-  const totals = myTotals(live, data.expenses, data.payments, me.id);
-  const people = withPeople(data.groups, data.expenses, data.payments, me.id);
-  const names = new Map(data.people.map((p) => [p.id, p.name]));
+  const archived = data.groups.filter((g) => g.archivedAt);
+  const mine = myDebts(data.groups, data.expenses, data.payments, me.id);
+  const totals = totalsOf(live, mine);
+  // Like the totals, only over groups in use: an archived one shows its own balance on its row.
+  const people = peopleOf(live, mine);
+  const name = namesOf(data.people);
   const others = data.people.filter((p) => !p.isMe);
+  const inGroups = new Set(data.groups.flatMap((g) => g.members));
   const sum = (m: Map<string, number>) =>
     [...m].map(([currency, v]) => formatExact(v, currency)).join(' + ') || '0';
   return (
@@ -113,133 +121,51 @@ function Overview({ data }: { data: SplitState }) {
         </View>
       </GlassSurface>
       <Group title="Groups">
-        {live.map((g) => {
-          const balance = myBalance(ledgerOf(g, data.expenses, data.payments), me.id);
+        {live.map((g) => (
+          <ListRow
+            key={g.id}
+            title={g.name}
+            subtitle={g.members.map(name).join(', ')}
+            {...balanceLine(balanceIn(mine, g.id), g.currency, ['you are owed', 'you owe'])}
+            onPress={() => openGroup(g.id)}
+            testID={`split-group-${g.id}`}
+          />
+        ))}
+        {archived.length > 0 ? (
+          <ThemedText type="footnote" themeColor="textTertiary" testID="split-archived">
+            {archived.length === 1 ? '1 archived group' : `${archived.length} archived groups`}
+          </ThemedText>
+        ) : null}
+        {/* Archived groups stay reachable: open one to see its history or unarchive it. */}
+        {archived.map((g) => {
+          const balance = balanceIn(mine, g.id);
           return (
             <ListRow
               key={g.id}
               title={g.name}
-              subtitle={g.members.map((id) => names.get(id) ?? '?').join(', ')}
-              value={balance === 0 ? 'Settled' : formatExact(Math.abs(balance), g.currency)}
-              valueNote={balance > 0 ? 'you are owed' : balance < 0 ? 'you owe' : undefined}
-              valueColor={balance > 0 ? 'accentText' : balance < 0 ? 'danger' : 'textTertiary'}
+              subtitle={balance === 0 ? 'Archived' : 'Archived, not in your totals'}
+              {...balanceLine(balance, g.currency, ['you are owed', 'you owe'])}
               onPress={() => openGroup(g.id)}
               testID={`split-group-${g.id}`}
             />
           );
         })}
-        {archived > 0 ? (
-          <ThemedText type="footnote" themeColor="textTertiary" testID="split-archived">
-            {archived === 1 ? '1 archived group' : `${archived} archived groups`}
-          </ThemedText>
-        ) : null}
-        {/* Archived groups stay reachable: open one to see its history or unarchive it. */}
-        {archivedGroups.map((g) => (
-          <ListRow
-            key={g.id}
-            title={g.name}
-            subtitle="Archived"
-            onPress={() => openGroup(g.id)}
-            testID={`split-group-${g.id}`}
-          />
-        ))}
       </Group>
       {others.length > 0 ? (
         <Group title="People">
-          {others.map((p) => {
-            const byCurrency = [...(people.get(p.id) ?? new Map<string, number>())].filter(
-              ([, v]) => v !== 0,
-            );
-            const owesMe = byCurrency.some(([, v]) => v > 0);
-            const iOwe = byCurrency.some(([, v]) => v < 0);
-            return (
-              <ListRow
-                key={p.id}
-                title={p.name}
-                value={
-                  byCurrency.length === 0
-                    ? 'Settled'
-                    : byCurrency
-                        .map(([currency, v]) => formatExact(Math.abs(v), currency))
-                        .join(' + ')
-                }
-                valueNote={owesMe && !iOwe ? 'owes you' : iOwe && !owesMe ? 'you owe' : undefined}
-                valueColor={
-                  byCurrency.length === 0 ? 'textTertiary' : owesMe ? 'accentText' : 'danger'
-                }
-                onPress={() => router.push({ pathname: '/split/person', params: { id: p.id } })}
-                testID={`split-person-${p.id}`}
-              />
-            );
-          })}
+          {others.map((p) => (
+            <ListRow
+              key={p.id}
+              title={p.name}
+              subtitle={inGroups.has(p.id) ? undefined : 'In no group'}
+              {...personLine(people.get(p.id) ?? new Map<string, number>())}
+              onPress={() => router.push({ pathname: '/split/person', params: { id: p.id } })}
+              testID={`split-person-${p.id}`}
+            />
+          ))}
         </Group>
       ) : null}
     </>
-  );
-}
-
-/** No group yet: the one question that gets Split going. */
-function FirstRun() {
-  const add = useAddPartner();
-  const [name, setName] = useState('');
-  const [currency, setCurrency] = useState<string>(baseCurrency);
-  const [error, setError] = useState<string | null>(null);
-  const guard = useSubmitGuard();
-  const start = () => {
-    if (!name.trim()) return setError('Enter their name.');
-    setError(null);
-    guard((release) =>
-      add.mutate(
-        { name, currency },
-        {
-          onSuccess: (id) => openGroup(id),
-          onError: (e) => {
-            release();
-            setError(saveErrorText(e));
-          },
-        },
-      ),
-    );
-  };
-  return (
-    <View style={styles.first} testID="split-first-run">
-      <ThemedText type="headline" role="heading">
-        Who do you share costs with?
-      </ThemedText>
-      <ThemedText themeColor="textSecondary">
-        Add what each of you pays, split it any way you like, and see who owes whom. More people and
-        groups (a trip, a flat) can come later.
-      </ThemedText>
-      <Group title="Their name">
-        <Field
-          label="Their name"
-          value={name}
-          onChangeText={setName}
-          placeholder="Name"
-          autoCapitalize="words"
-          testID="split-first-name"
-        />
-      </Group>
-      <Group title="Currency">
-        <Chips
-          options={currencies.map((c) => ({ value: c, label: c }))}
-          value={currency}
-          onChange={setCurrency}
-          idPrefix="split-first-currency"
-        />
-      </Group>
-      {error ? (
-        <ThemedText themeColor="danger" role="alert" testID="split-first-error">
-          {error}
-        </ThemedText>
-      ) : null}
-      <PrimaryButton
-        label="Start"
-        onPress={start}
-        disabled={add.isPending}
-        testID="split-first-start"
-      />
-    </View>
   );
 }
 
@@ -259,7 +185,6 @@ const styles = StyleSheet.create({
   },
   actions: { flexDirection: 'row', gap: Spacing.two },
   content: { gap: Layout.sectionGap },
-  totals: { flexDirection: 'row', padding: Spacing.three, gap: Spacing.three },
-  total: { flex: 1, gap: Spacing.half },
-  first: { gap: Layout.sectionGap },
+  totals: { flexDirection: 'row', flexWrap: 'wrap', padding: Spacing.three, gap: Spacing.three },
+  total: { flexGrow: 1, flexShrink: 1, flexBasis: '40%', gap: Spacing.half },
 });

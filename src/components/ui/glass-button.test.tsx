@@ -23,3 +23,18 @@ describe('GlassButton', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('GlassButton when disabled', () => {
+  it('dims the glyph, never the glass around it', async () => {
+    await render(
+      <GlassButton
+        icon={{ ios: 'checkmark', android: 'check', web: 'check' }}
+        label="Save"
+        disabled
+        testID="save"
+      />,
+    );
+    expect(screen.getByTestId('save')).not.toHaveStyle({ opacity: 0.4 });
+    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+  });
+});

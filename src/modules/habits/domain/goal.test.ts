@@ -1,3 +1,5 @@
+import { setAppNumberFormat } from '@/utils/number-format';
+
 import {
   amountProgress,
   amountFractions,
@@ -12,6 +14,10 @@ import {
   periodAmount,
   setAmount,
 } from './goal';
+
+// These cases are written the English way; goal-history.test.ts covers the Serbian default.
+beforeAll(() => setAppNumberFormat('en'));
+afterAll(() => setAppNumberFormat('sr'));
 
 const water = { id: 'water', target: 8 };
 const run = { id: 'run', target: null };
@@ -147,7 +153,7 @@ describe('amountStep', () => {
     [2, 0.5],
     [4.5, 0.5],
     [5, 1],
-    [30, 1],
+    [30, 5],
   ])('target %d steps by %d', (target, step) => {
     expect(amountStep(target)).toBe(step);
   });

@@ -65,3 +65,25 @@ describe('one name per company', () => {
     expect(shopTitle({ company: null, shop: '77 - Kiosk Sabac', tin: null })).toBe('Kiosk Sabac');
   });
 });
+
+describe('names other firms share', () => {
+  it('does not take an unrelated firm for a chain', () => {
+    expect(brandOf('EKO PROMET DOO', '1-Eko promet')).toBeNull();
+    expect(brandOf('DM INŽENJERING DOO', null)).toBeNull();
+    expect(brandOf('METRO GRADNJA PR', null)).toBeNull();
+    expect(brandOf('TEMPO TRADE DOO', null)).toBeNull();
+    expect(brandOf('VILA LAGUNA DOO', null)).toBeNull();
+  });
+
+  it('still knows the chains themselves', () => {
+    expect(brandOf('EKO SERBIA A.D. BEOGRAD', null)).toBe('EKO');
+    expect(brandOf(null, '12-EKO 105')).toBe('EKO');
+    expect(brandOf('dm drogerie markt d.o.o.', null)).toBe('dm');
+    expect(brandOf('METRO CASH & CARRY DOO BEOGRAD', null)).toBe('Metro');
+    expect(brandOf('MOL SERBIA DOO', null)).toBe('MOL');
+    expect(brandOf('CORAL SRB DOO', null)).toBe('Coral');
+    expect(brandOf('AMAN DOO', null)).toBe('Aman');
+    expect(brandOf('LAGUNA DOO BEOGRAD', null)).toBe('Laguna');
+    expect(brandOf('TEMPO', null)).toBe('Tempo');
+  });
+});

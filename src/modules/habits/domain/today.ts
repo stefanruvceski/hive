@@ -2,9 +2,9 @@
 
 import type { HomeSummary } from '@/utils/home-summary';
 
-import { countingCompletions } from './goal';
+import { doneDatesFor, skippedDatesFor } from './goal';
 import { groupByTimeOfDay } from './habits';
-import { isScheduled, scheduleOf, type ScheduleType } from './schedule';
+import { isDue, isScheduled, scheduleOf, type ScheduleType } from './schedule';
 import type { Completion } from './streak';
 import { todoCounts, type Todo } from './todos';
 import type { TimeOfDay } from '../data/schema';
@@ -18,11 +18,26 @@ type ScheduledHabit = {
   scheduleTimes?: number | null;
   target?: number | null;
   quit?: boolean | null;
+  unit?: string | null;
 };
 
-/** The habits that are due on `today`: a weekday habit only on its days. */
-function dueToday<H extends ScheduledHabit>(habits: readonly H[], today: string): H[] {
-  return habits.filter((habit) => isScheduled(scheduleOf(habit), today));
+const none: ReadonlySet<string> = new Set();
+
+/**
+ * The habits that ask for something on a day: a weekday habit only on its days, a weekly one until
+ * its week is complete, and none that was skipped that day. `completions` must hold at least the
+ * whole week of `date`.
+ */
+export function dueOn<H extends ScheduledHabit>(
+  habits: readonly H[],
+  completions: readonly Completion[],
+  date: string,
+): H[] {
+  const done = doneDatesFor(habits, completions);
+  const skipped = skippedDatesFor(completions);
+  return habits.filter((habit) =>
+    isDue(scheduleOf(habit), date, done.get(habit.id) ?? none, skipped.get(habit.id) ?? none),
+  );
 }
 
 /**
@@ -34,14 +49,12 @@ export function countDoneToday(
   completions: readonly Completion[],
   today: string,
 ): DoneCount {
-  const due = dueToday(habits, today);
-  const ids = new Set(due.map((habit) => habit.id));
-  const done = new Set(
-    countingCompletions(habits, completions)
-      .filter((completion) => completion.date === today && ids.has(completion.habitId))
-      .map((completion) => completion.habitId),
-  );
-  return { done: done.size, total: ids.size };
+  const doneDates = doneDatesFor(habits, completions);
+  const due = dueOn(habits, completions, today);
+  return {
+    done: due.filter((habit) => doneDates.get(habit.id)?.has(today)).length,
+    total: due.length,
+  };
 }
 
 /**
@@ -70,27 +83,30 @@ export function habitsHomeSummary<
       label: 'no habits yet',
     };
   }
-  const due = dueToday(habits, today);
+  const due = dueOn(habits, completions, today);
   if (due.length === 0 && tasks.total === 0) {
+    // Weekly habits complete for the week, or everything skipped, is not "nothing planned".
+    const finished = habits.some((habit) => isScheduled(scheduleOf(habit), today));
     return {
       kind: 'message',
-      headline: 'Nothing today',
-      body: 'No habits are scheduled',
-      label: 'no habits scheduled today',
+      headline: finished ? 'All set' : 'Nothing today',
+      body: finished ? 'Nothing left for today' : 'No habits are scheduled',
+      label: finished ? 'nothing left for today' : 'no habits scheduled today',
     };
   }
   const counted = countDoneToday(habits, completions, today);
   const done = counted.done + tasks.done;
   const total = counted.total + tasks.total;
-  const doneIds = new Set(
-    countingCompletions(habits, completions)
-      .filter((completion) => completion.date === today)
-      .map((completion) => completion.habitId),
-  );
+  const doneDates = doneDatesFor(habits, completions);
   const upNext = groupByTimeOfDay(due)
     .flatMap((group) => group.habits)
-    .filter((habit) => !doneIds.has(habit.id))
-    .map((habit) => ({ id: habit.id, icon: habit.emoji, name: habit.name }));
+    .filter((habit) => !doneDates.get(habit.id)?.has(today))
+    .map((habit) => ({
+      id: habit.id,
+      icon: habit.emoji,
+      // "Smoking" alone would read as something to do.
+      name: habit.quit ? `Avoid · ${habit.name}` : habit.name,
+    }));
   const openTasks = todos
     .filter((todo) => todo.date === today && !todo.done)
     .map((todo) => ({ id: `todo-${todo.id}`, icon: '📝', name: todo.title }));

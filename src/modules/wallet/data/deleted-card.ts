@@ -1,26 +1,11 @@
-import { useSyncExternalStore } from 'react';
-
 import type { WalletCard } from './queries';
+import { undoStack } from './undo-stack';
 
-// The card that was just deleted, kept so the list can offer Undo after the card screen closed.
-let deleted: WalletCard | null = null;
-const listeners = new Set<() => void>();
+// Deleted cards, kept so the list can offer Undo after the card screen closed.
+const deleted = undoStack<WalletCard>();
 
-const emit = () => listeners.forEach((listener) => listener());
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-
-export const rememberDeletedCard = (card: WalletCard | null) => {
-  deleted = card;
-  emit();
-};
-export const useDeletedCard = () =>
-  useSyncExternalStore(
-    subscribe,
-    () => deleted,
-    () => null,
-  );
+/** Remembers a deleted card on top of the earlier ones; null forgets them all. */
+export const rememberDeletedCard = deleted.remember;
+/** Takes the last one off (it was put back), which offers the one before it. */
+export const forgetDeletedCard = deleted.pop;
+export const useDeletedCard = deleted.useLast;

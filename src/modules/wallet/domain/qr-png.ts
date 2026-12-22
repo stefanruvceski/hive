@@ -64,14 +64,16 @@ export function qrPng(text: string, { scale = 8, margin = 4 }: QrPngOptions = {}
 
   const stride = size + 1; // filter byte (0 = none) + one byte per pixel
   const raw = new Uint8Array(stride * size).fill(255);
-  for (let y = 0; y < size; y++) {
-    raw[y * stride] = 0;
-    const row = Math.floor(y / scale) - margin;
-    if (row < 0 || row >= modules) continue;
-    for (let x = 0; x < size; x++) {
-      const col = Math.floor(x / scale) - margin;
-      if (col >= 0 && col < modules && qr.cells[row * modules + col]) raw[y * stride + 1 + x] = 0;
+  for (let y = 0; y < size; y++) raw[y * stride] = 0;
+  // One pixel row per row of modules, copied down `scale` times.
+  for (let row = 0; row < modules; row++) {
+    const top = (margin + row) * scale * stride;
+    for (let col = 0; col < modules; col++) {
+      if (!qr.cells[row * modules + col]) continue;
+      const left = top + 1 + (margin + col) * scale;
+      raw.fill(0, left, left + scale);
     }
+    for (let copy = 1; copy < scale; copy++) raw.copyWithin(top + copy * stride, top, top + stride);
   }
 
   return concat([

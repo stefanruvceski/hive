@@ -25,14 +25,18 @@ export function SettingsGroup({
   children,
   padded = false,
   testID,
-  titleTestID = `${testID}-title`,
+  titleTestID,
 }: Props) {
   const theme = useTheme();
   const rows = Children.toArray(children);
 
   return (
     <View style={styles.group} testID={testID}>
-      <ThemedText type="listHeader" role="heading" style={styles.inset} testID={titleTestID}>
+      <ThemedText
+        type="listHeader"
+        role="heading"
+        style={styles.inset}
+        testID={titleTestID ?? `${testID}-title`}>
         {title}
       </ThemedText>
       <GlassSurface
@@ -57,8 +61,9 @@ export function SettingsGroup({
 
 const styles = StyleSheet.create({
   group: {
-    gap: Spacing.two,
-    marginBottom: Spacing.three,
+    gap: Layout.labelGap,
+    // With the list's own small gap: a little more than between cards, as the groups have footnotes.
+    marginBottom: Layout.sectionGap,
   },
   inset: {
     marginHorizontal: Layout.listRow.paddingHorizontal,

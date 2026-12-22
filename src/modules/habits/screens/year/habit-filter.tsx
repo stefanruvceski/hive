@@ -1,11 +1,12 @@
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { pressFade } from '@/components/ui/press-feedback';
 import { Layout, Spacing } from '@/constants/theme';
 import { useTheme, useThemeName } from '@/hooks/use-theme';
 
 import type { YearHabit } from '../../domain/year';
-import { habitColor } from '../../habit-color';
+import { habitColor, withAlpha } from '../../habit-color';
 
 type Props = {
   habits: readonly YearHabit[];
@@ -43,11 +44,12 @@ export function HabitFilter({ habits, selectedId, onSelect }: Props) {
             aria-label={id === null ? 'All habits' : name}
             onPress={() => onSelect(id)}
             testID={`habits-year-filter-${id ?? 'all'}`}
-            style={[
+            style={({ pressed }) => [
               styles.pill,
               selected
-                ? { backgroundColor: `${color}33`, borderColor: color }
+                ? { backgroundColor: withAlpha(color, 0.2), borderColor: color }
                 : { backgroundColor: theme.control, borderColor: theme.controlBorder },
+              pressFade(pressed),
             ]}>
             <View style={[styles.dot, { backgroundColor: color }]} />
             <ThemedText numberOfLines={1} style={styles.name}>
@@ -65,13 +67,13 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
   },
   pill: {
-    height: Layout.control.size,
+    minHeight: Layout.minTouchAndroid,
     maxWidth: 200,
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
     paddingHorizontal: Spacing.three,
-    borderRadius: Layout.control.size / 2,
+    borderRadius: Layout.minTouchAndroid / 2,
     borderWidth: 1,
   },
   dot: {

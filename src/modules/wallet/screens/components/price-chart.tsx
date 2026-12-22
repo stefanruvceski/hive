@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
-import Svg, { Circle, G, Line, Path, Text as SvgText } from 'react-native-svg';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import Svg, { G, Line, Path, Text as SvgText } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
 import { HabitColors, Spacing } from '@/constants/theme';
@@ -16,6 +16,19 @@ const PAD = 8;
 /** Room on the left for the price labels. */
 const GUTTER = 52;
 const LABEL_SIZE = 11;
+/** Past this the labels would take the room of the line itself. */
+const MAX_LABEL_SCALE = 1.6;
+const MARK = 4;
+
+/** Each shop has its own mark as well as its color, for who cannot tell the colors apart. */
+const marks: readonly ((x: number, y: number) => string)[] = [
+  (x, y) =>
+    `M${x - MARK} ${y}a${MARK} ${MARK} 0 1 0 ${2 * MARK} 0a${MARK} ${MARK} 0 1 0 ${-2 * MARK} 0z`,
+  (x, y) => `M${x - MARK} ${y - MARK}h${2 * MARK}v${2 * MARK}h${-2 * MARK}z`,
+  (x, y) => `M${x} ${y - MARK}L${x + MARK} ${y + MARK}H${x - MARK}z`,
+  (x, y) => `M${x} ${y - MARK - 1}L${x + MARK + 1} ${y}L${x} ${y + MARK + 1}L${x - MARK - 1} ${y}z`,
+];
+const markOf = (i: number, x: number, y: number) => marks[i % marks.length]?.(x, y) ?? '';
 
 /** Price over time: one line per shop (a legend names them), highest price at the top. */
 export function PriceChart({
@@ -28,7 +41,11 @@ export function PriceChart({
   const [width, setWidth] = useState(0);
   const mode = useThemeName();
   const theme = useTheme();
-  const plotWidth = Math.max(width - GUTTER - PAD, 0);
+  // The numbers follow the phone's text size, and so does the room for them.
+  const scale = Math.min(Math.max(useWindowDimensions().fontScale, 1), MAX_LABEL_SCALE);
+  const gutter = GUTTER * scale;
+  const labelSize = LABEL_SIZE * scale;
+  const plotWidth = Math.max(width - gutter - PAD, 0);
   const { series, min, max } = chartSeries(history, plotWidth, HEIGHT - PAD * 2);
   const ticks = min === max ? [max] : [max, Math.round((max + min) / 2), min];
   const tickY = (price: number) =>
@@ -52,7 +69,7 @@ export function PriceChart({
             {ticks.map((price) => (
               <G key={price}>
                 <Line
-                  x1={GUTTER}
+                  x1={gutter}
                   x2={width}
                   y1={tickY(price)}
                   y2={tickY(price)}
@@ -60,40 +77,44 @@ export function PriceChart({
                   strokeWidth={1}
                 />
                 <SvgText
-                  x={GUTTER - PAD}
-                  y={tickY(price) + LABEL_SIZE / 3}
+                  x={gutter - PAD}
+                  y={tickY(price) + labelSize / 3}
                   fill={theme.textTertiary}
-                  fontSize={LABEL_SIZE}
+                  fontSize={labelSize}
                   textAnchor="end">
                   {formatAmount(price)}
                 </SvgText>
               </G>
             ))}
             {series.map((s, i) => {
-              const line = curvePath(s.points.map((p) => ({ x: p.x + GUTTER, y: p.y + PAD })));
+              const line = curvePath(s.points.map((p) => ({ x: p.x + gutter, y: p.y + PAD })));
               return (
                 <G key={s.shopKey}>
                   {s.points.length > 1 ? (
                     <Path d={line} fill="none" stroke={color(i)} strokeWidth={2} />
                   ) : null}
-                  {s.points.map((p) => (
-                    <Circle key={p.date} cx={p.x + GUTTER} cy={p.y + PAD} r={3.5} fill={color(i)} />
-                  ))}
+                  <Path
+                    d={s.points.map((p) => markOf(i, p.x + gutter, p.y + PAD)).join('')}
+                    fill={color(i)}
+                  />
                 </G>
               );
             })}
           </Svg>
         ) : null}
       </View>
-      <View style={styles.axis}>
+      <View style={[styles.axis, { paddingLeft: gutter }]}>
         <ThemedText type="footnote">{first}</ThemedText>
         <ThemedText type="footnote">{last}</ThemedText>
       </View>
       <View style={styles.legend}>
         {series.map((s, i) => (
-          <ThemedText key={s.shopKey} type="footnote" style={{ color: color(i) }}>
-            ● {s.shop}
-          </ThemedText>
+          <View key={s.shopKey} style={styles.legendItem}>
+            <Svg width={3 * MARK} height={3 * MARK}>
+              <Path d={markOf(i, 1.5 * MARK, 1.5 * MARK)} fill={color(i)} />
+            </Svg>
+            <ThemedText type="footnote">{s.shop}</ThemedText>
+          </View>
         ))}
       </View>
     </View>
@@ -103,6 +124,7 @@ export function PriceChart({
 const styles = StyleSheet.create({
   box: { gap: Spacing.one },
   plot: { height: HEIGHT },
-  axis: { flexDirection: 'row', justifyContent: 'space-between', paddingLeft: GUTTER },
+  axis: { flexDirection: 'row', justifyContent: 'space-between' },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.three },
 });

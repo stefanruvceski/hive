@@ -1,12 +1,13 @@
 import { Stack } from 'expo-router';
 
-import { HabitsMonth } from '@/modules/habits/screens/month';
+import { HabitsHistory } from '@/modules/habits/screens/history';
 
+/** History, opened on the month. */
 export default function HabitsMonthRoute() {
   return (
     <>
-      <Stack.Screen options={{ title: 'Month', headerShown: false }} />
-      <HabitsMonth />
+      <Stack.Screen options={{ title: 'History', headerShown: false }} />
+      <HabitsHistory initialView="month" />
     </>
   );
 }

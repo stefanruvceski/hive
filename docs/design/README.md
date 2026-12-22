@@ -42,6 +42,8 @@ Placeholders in the screens are not product copy: `[AMOUNT]`, `[DESCRIPTION]`, `
 - Liquid Glass only on floating controls (header buttons, Dock, action bars); content sits on frosted
   cards over a fixed wallpaper glow.
 - Scrolling: the header stays put; content slides under it and under the Dock with a soft fade.
+- Search (`/search`, across all apps) opens from a second header button on Home, left of Settings. It has no
+  canvas yet: it uses the module frame, a glass field and one glass group per app.
 - Accent teal `#2DD4BF`; light theme uses `#0F766E` for teal text.
 
 ## Rules for agents

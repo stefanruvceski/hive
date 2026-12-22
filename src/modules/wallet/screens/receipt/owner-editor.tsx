@@ -1,13 +1,12 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Layout } from '@/constants/theme';
+import { Chips, Field, Group } from '@/components/ui/form-fields';
 import { businessByPib, useBusinesses } from '@/hooks/use-businesses';
+import { isValidPib } from '@/utils/pib';
 
 import { type Receipt, useSetReceiptOwner } from '../../data/receipt-queries';
 import { isPib } from '../../domain/receipt-events';
-import { Chips, Field } from '../components/form';
 
 const PERSONAL = 'personal';
 const OTHER = 'other';
@@ -42,6 +41,11 @@ export function useOwnerEditor(receipt: Receipt) {
       : null;
   const valid = choice === PERSONAL || (target !== null && isPib(target));
   const changed = target !== receipt.buyerTin;
+  // Only a warning: the number is on paper in front of the user, who may know better.
+  const doubt =
+    choice === OTHER && isPib(typed) && !isValidPib(typed)
+      ? "This PIB's last digit doesn't fit the others. Check it against the receipt."
+      : null;
   return {
     options,
     choice,
@@ -49,6 +53,8 @@ export function useOwnerEditor(receipt: Receipt) {
     pib,
     setPib,
     problem,
+    doubt,
+    failed: setOwner.isError,
     canSave: changed && valid,
     save: () => setOwner.mutate({ id: receipt.id, buyerTin: target }),
   };
@@ -56,13 +62,13 @@ export function useOwnerEditor(receipt: Receipt) {
 
 export function OwnerEditor({ editor }: { editor: ReturnType<typeof useOwnerEditor> }) {
   return (
-    <View style={styles.block}>
+    <Group title="Belongs to">
       <Chips
         label="Belongs to"
         options={editor.options}
         value={editor.choice}
         onChange={editor.setChoice}
-        testID="wallet-receipt-owner"
+        idPrefix="wallet-receipt-owner"
       />
       {editor.choice === OTHER ? (
         <Field
@@ -79,10 +85,11 @@ export function OwnerEditor({ editor }: { editor: ReturnType<typeof useOwnerEdit
           {editor.problem}
         </ThemedText>
       ) : null}
-    </View>
+      {editor.doubt ? (
+        <ThemedText role="status" type="hint" testID="wallet-receipt-owner-doubt">
+          {editor.doubt}
+        </ThemedText>
+      ) : null}
+    </Group>
   );
 }
-
-const styles = StyleSheet.create({
-  block: { gap: Layout.labelGap },
-});

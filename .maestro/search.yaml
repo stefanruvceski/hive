@@ -1,0 +1,33 @@
+# Search across apps: opens from Home, says when nothing matches, finds a habit and opens it.
+appId: com.ruvceski.hive.dev
+tags:
+  - search
+---
+- launchApp:
+    clearState: true
+- scrollUntilVisible:
+    element:
+      id: 'home-open-habits'
+- longPressOn:
+    id: 'home-open-habits'
+- tapOn: 'New habit'
+- tapOn:
+    id: 'habits-new-name'
+- inputText: 'Maestro stretch'
+- hideKeyboard
+- tapOn:
+    id: 'habits-new-save'
+- launchApp
+- tapOn:
+    id: 'home-search'
+- tapOn:
+    id: 'search-query'
+- inputText: 'zzzz'
+- assertVisible:
+    id: 'search-empty'
+- eraseText
+- inputText: 'stretch'
+- hideKeyboard
+- tapOn:
+    id: 'search-result-.*'
+- assertVisible: '.*Maestro stretch.*'

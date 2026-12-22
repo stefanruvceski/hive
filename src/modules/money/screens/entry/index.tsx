@@ -1,24 +1,31 @@
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet } from 'react-native';
+import { Alert } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { PrimaryButton } from '@/components/ui/primary-button';
 import { SaveButton } from '@/components/ui/save-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { showSnackbar } from '@/components/ui/snackbar';
+import { TextButton } from '@/components/ui/text-button';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import {
+  amountError,
   baseCurrency,
   currencies,
-  formatMinor,
-  minorToText,
+  formatExact,
+  minorToField,
   parseAmount,
-  parseRate,
   tryRsdMinor,
 } from '@/utils/amount';
+import { handedOver } from '@/utils/expense-draft';
 import { goBack } from '@/utils/navigation';
 
-import { ReceiptEntry } from './receipt-entry';
+import { DuplicateHint } from './duplicate-hint';
+import { type RateChoice, rateOf, RateFields } from './rate-fields';
+import { ReceiptCategory } from './receipt-category';
+import { RefundRow } from './refund-row';
 import {
   type Category,
   type Entry,
@@ -28,14 +35,16 @@ import {
   useEntries,
   useItems,
   useRates,
+  useRestoreEntries,
   useSaveEntry,
 } from '../../data/queries';
 import { useNbsRate } from '../../data/rate-queries';
 import type { EntryKind } from '../../data/schema';
 import { addDays, isIsoDate } from '../../domain/dates';
+import { byRecentUse } from '../../domain/entries';
 import { checkItems } from '../../domain/items';
 import { type Business, ownerForView, ownerOf, spaceOfOwner } from '../../domain/owners';
-import { pickRate } from '../../domain/rates';
+import { type RateRow, suggestRate } from '../../domain/rates';
 import { receiptIdOf } from '../../domain/receipt-entries';
 import { DateField } from '../components/date-field';
 import { Chips, Field, Group } from '../components/fields';
@@ -49,15 +58,45 @@ const kindOptions = [
   { value: 'payout', label: 'Payout' },
 ] as const;
 
+/** How far back the categories used last are looked for. */
+const recentDays = 90;
+
+type Props = {
+  /** Edits this entry. */
+  id?: string;
+  /** Starts a new entry from this one ("Repeat"). */
+  copy?: string;
+  /** The day a new entry starts with; today without it. */
+  date?: string;
+  /** Starts a new entry from what another app handed over (your share of a Split expense). */
+  from?: string;
+};
+
+/** What the next entry starts with after "Save and add another". */
+type Carried = Pick<FormStart, 'kind' | 'date' | 'currency' | 'categoryId'> & {
+  owner: string;
+  from: string | null;
+};
+
 /** Add or edit an entry. With an `id` it edits that entry; without one it adds to the open space. */
-export function MoneyEntry({ id }: { id?: string }) {
-  const entries = useEntries();
-  const items = useItems();
+export function MoneyEntry({ id, copy, date, from }: Props) {
+  const today = useToday();
+  const sourceId = id ?? copy;
+  // A new entry reads nothing by id: no entry has an empty one.
+  const entries = useEntries({ id: sourceId ?? '' });
+  const items = useItems({ id: sourceId ?? '' });
+  const recent = useEntries({ from: addDays(today, -recentDays) });
   const categories = useCategories();
   const rates = useRates();
   const scope = useMoneyView();
+  // Counts the entries added one after another: each starts a fresh form.
+  const [added, setAdded] = useState<{ count: number; carried: Carried | null }>({
+    count: 0,
+    carried: null,
+  });
   const queries = [entries, items, categories, rates, ...scope.queries];
-  const entry = id ? entries.data?.find((row) => row.id === id) : undefined;
+  const source = sourceId ? entries.data?.find((row) => row.id === sourceId) : undefined;
+  const entry = id ? source : undefined;
 
   const title = id ? 'Edit entry' : 'New entry';
 
@@ -71,62 +110,95 @@ export function MoneyEntry({ id }: { id?: string }) {
     );
   }
   if (entry && receiptIdOf(entry.sourceRef)) {
-    return (
-      <ReceiptEntry
-        entry={entry}
-        category={categories.data?.find((c) => c.id === entry.categoryId)?.name ?? null}
-      />
-    );
+    return <ReceiptCategory key={entry.id} entry={entry} categories={categories.data ?? []} />;
   }
+
+  const { carried } = added;
+  const given = sourceId ? undefined : handedOver(from);
+  const startDate = given ? given.date : date && isIsoDate(date) ? date : today;
+  const firstOwner = source ? ownerOf(source) : ownerForView(scope.view);
+  const start: FormStart = {
+    kind: source?.kind ?? 'expense',
+    amountMinor: source?.amountMinor ?? given?.amountMinor ?? null,
+    currency: source?.currency ?? given?.currency ?? baseCurrency,
+    date: entry?.date ?? startDate,
+    note: source?.note ?? given?.title ?? '',
+    categoryId: source?.categoryId ?? null,
+    items: items.data?.filter((item) => item.entryId === sourceId) ?? [],
+    owner: firstOwner,
+    businessId: source?.businessId ?? null,
+    ...(carried
+      ? { ...carried, amountMinor: null, note: '', items: [], businessId: carried.from }
+      : {}),
+  };
   return (
     <EntryForm
+      key={`${sourceId ?? 'new'}-${added.count}`}
       title={title}
       entry={entry}
-      entryItems={items.data?.filter((item) => item.entryId === id) ?? []}
-      categories={categories.data ?? []}
+      start={start}
+      categories={chosenFirst(
+        byRecentUse(categories.data ?? [], recent.data ?? []),
+        start.categoryId,
+      )}
       rates={rates.data ?? []}
       businesses={scope.businesses}
-      startOwner={entry ? ownerOf(entry) : ownerForView(scope.view)}
+      onAnother={(next) => setAdded({ count: added.count + 1, carried: next })}
     />
   );
 }
 
+/** The category the form opens with leads the row, so it is in sight without scrolling to it. */
+const chosenFirst = (categories: Category[], id: string | null): Category[] => [
+  ...categories.filter((category) => category.id === id),
+  ...categories.filter((category) => category.id !== id),
+];
+
+type FormStart = {
+  kind: EntryKind;
+  /** Null for an empty field. */
+  amountMinor: number | null;
+  currency: string;
+  date: string;
+  note: string;
+  categoryId: string | null;
+  items: Item[];
+  /** `private` or a business id. */
+  owner: string;
+  businessId: string | null;
+};
+
 type FormProps = {
   title: string;
+  /** The entry being edited; undefined for a new one. */
   entry: Entry | undefined;
-  entryItems: Item[];
+  start: FormStart;
   categories: Category[];
-  rates: { currency: string; date: string; rate: number; source: 'nbs' | 'manual' }[];
+  rates: RateRow[];
   businesses: Business[];
-  /** `private` or a business id. */
-  startOwner: string;
+  onAnother: (carried: Carried) => void;
 };
 
 // The form owns its fields from the first render, so it mounts only once the data is in.
-function EntryForm({
-  title,
-  entry,
-  entryItems,
-  categories,
-  rates,
-  businesses,
-  startOwner,
-}: FormProps) {
+function EntryForm({ title, entry, start, categories, rates, businesses, onAnother }: FormProps) {
   const today = useToday();
   const save = useSaveEntry();
   const remove = useDeleteEntry();
-  const [kind, setKind] = useState<EntryKind>(entry?.kind ?? 'expense');
-  const [amount, setAmount] = useState(entry ? minorToText(entry.amountMinor) : '');
-  const [currency, setCurrency] = useState(entry?.currency ?? baseCurrency);
-  // null = follow the suggested rate for the currency and date.
-  const [rateText, setRateText] = useState<string | null>(
-    entry && entry.currency !== baseCurrency ? String(entry.rate) : null,
+  const restore = useRestoreEntries();
+  const [kind, setKind] = useState<EntryKind>(start.kind);
+  const [amount, setAmount] = useState(
+    start.amountMinor === null ? '' : minorToField(Math.abs(start.amountMinor)),
   );
-  const [date, setDate] = useState(entry?.date ?? today);
-  const [note, setNote] = useState(entry?.note ?? '');
-  const [categoryId, setCategoryId] = useState<string | null>(entry?.categoryId ?? null);
+  const [refund, setRefund] = useState((start.amountMinor ?? 0) < 0);
+  const [currency, setCurrency] = useState(start.currency);
+  const [choice, setChoice] = useState<RateChoice>(
+    entry && entry.currency !== baseCurrency ? { by: 'saved', rate: entry.rate } : null,
+  );
+  const [date, setDate] = useState(start.date);
+  const [note, setNote] = useState(start.note);
+  const [categoryId, setCategoryId] = useState<string | null>(start.categoryId);
   // Items arrive from a Wallet receipt; this form never edits them. An entry that has some keeps them.
-  const keptItems = entryItems.map((item) => ({
+  const keptItems = start.items.map((item) => ({
     name: item.name,
     amountMinor: item.amountMinor,
     categoryId: item.categoryId,
@@ -135,16 +207,17 @@ function EntryForm({
   const [error, setError] = useState<string | null>(null);
   // Who the entry belongs to, and for a payout the business it comes from.
   const live = businesses.filter((b) => !b.archivedAt || b.id === entry?.businessId);
-  const [owner, setOwner] = useState(startOwner);
+  const [owner, setOwner] = useState(start.owner);
   const [from, setFrom] = useState<string | null>(
-    entry?.businessId ?? (startOwner === 'private' ? (live[0]?.id ?? null) : startOwner),
+    start.businessId ?? (start.owner === 'private' ? (live[0]?.id ?? null) : start.owner),
   );
   const space = spaceOfOwner(owner);
   const leave = useConfirmDiscard({
     kind,
     amount,
+    refund,
     currency,
-    rateText,
+    choice,
     date,
     note,
     categoryId,
@@ -156,7 +229,8 @@ function EntryForm({
     (category) =>
       category.space === space &&
       category.kind === (kind === 'income' ? 'income' : 'expense') &&
-      !category.archivedAt,
+      // An archived category the entry already has stays choosable while editing it.
+      (!category.archivedAt || (entry !== undefined && category.id === entry.categoryId)),
   );
   const options = choices.map((category) => ({
     value: category.id,
@@ -166,24 +240,40 @@ function EntryForm({
 
   const foreign = currency !== baseCurrency;
   const nbs = useNbsRate(foreign && isIsoDate(date) ? currency : null, date, today);
-  // The bank's rate for that day, else the latest one already known.
-  const suggestion = nbs.data ?? pickRate(rates, currency, date)?.rate ?? null;
-  const shownRate = rateText ?? (suggestion === null ? '' : String(suggestion));
+  const suggestion = suggestRate(rates, nbs.data ?? null, currency, date);
   const minor = parseAmount(amount);
-  const rate = foreign ? parseRate(shownRate) : 1;
+  const rate = foreign ? rateOf(choice, minor, suggestion) : 1;
   const rsd = minor !== null && rate !== null ? tryRsdMinor(minor, rate) : null;
   const isPayout = kind === 'payout';
+  const isRefund = refund && kind === 'expense';
+
+  // A rate belongs to a currency and a day: another one starts from its own suggestion.
+  const changeCurrency = (next: string) => {
+    if (next === currency) return;
+    setCurrency(next);
+    setChoice(
+      entry && next === entry.currency && next !== baseCurrency && date === entry.date
+        ? { by: 'saved', rate: entry.rate }
+        : null,
+    );
+  };
+  const changeDate = (next: string) => {
+    setDate(next);
+    // What the user typed stays; a rate the app filled in follows the day.
+    if (next !== date && choice?.by === 'saved') setChoice(null);
+  };
 
   const guard = useSubmitGuard();
-  const submit = () => {
-    if (minor === null) return setError('Enter an amount greater than zero.');
+  const submit = (another: boolean) => {
+    if (minor === null) return setError(amountError(amount));
     if (rate === null) return setError('Enter the exchange rate for this currency.');
-    if (!isIsoDate(date)) return setError('Enter the date as YYYY-MM-DD.');
+    if (rsd === null || rsd === 0) return setError('Check the amount and the exchange rate.');
+    if (!isIsoDate(date)) return setError('Pick a date.');
     if (isPayout && !from) return setError('Add a business first (Money › Businesses).');
     if (!isPayout && hasItems) {
       if (!checkItems(minor, keptItems).ok) {
         const sum = keptItems.reduce((total, item) => total + item.amountMinor, 0);
-        return setError(`Its items add up to ${formatMinor(sum, currency)}, so the amount stays.`);
+        return setError(`Its items add up to ${formatExact(sum, currency)}, so the amount stays.`);
       }
     } else if (!isPayout && !chosenCategory) {
       return setError('Choose a category.');
@@ -196,16 +286,21 @@ function EntryForm({
           space: isPayout ? 'business' : space,
           businessId: isPayout ? from : owner === 'private' ? null : owner,
           kind,
-          amountMinor: minor,
+          amountMinor: isRefund ? -minor : minor,
           currency,
           rate,
+          rateTyped: foreign ? choice?.by === 'typed' : undefined,
           date,
           note,
           categoryId: isPayout ? null : chosenCategory,
           items: isPayout ? [] : keptItems,
         },
         {
-          onSuccess: () => leave(() => goBack()),
+          onSuccess: () => {
+            if (!another) return leave(() => goBack());
+            showSnackbar({ message: `Saved ${formatExact(minor, currency)}` });
+            onAnother({ kind, date, currency, categoryId: chosenCategory, owner, from });
+          },
           onError: () => {
             release();
             setError('Could not save. Try again.');
@@ -224,7 +319,14 @@ function EntryForm({
         style: 'destructive',
         onPress: () =>
           remove.mutate(entry.id, {
-            onSuccess: () => leave(() => goBack()),
+            onSuccess: (removed) => {
+              leave(() => goBack());
+              showSnackbar({
+                message: 'Entry deleted',
+                actionLabel: 'Undo',
+                onAction: () => restore.mutate(removed),
+              });
+            },
             onError: () => Alert.alert('Could not delete', 'Nothing was removed. Try again.'),
           }),
       },
@@ -235,8 +337,13 @@ function EntryForm({
     <MoneyScreen
       id="money-entry"
       title={title}
+      error={error}
       trailing={
-        <SaveButton onPress={submit} disabled={save.isPending} testID="money-entry-save" />
+        <SaveButton
+          onPress={() => submit(false)}
+          disabled={save.isPending}
+          testID="money-entry-save"
+        />
       }>
       <SegmentedControl
         options={kindOptions}
@@ -259,6 +366,7 @@ function EntryForm({
             ]}
             value={owner}
             onChange={setOwner}
+            label="Owner"
             idPrefix="money-entry-owner"
           />
         </Group>
@@ -274,104 +382,111 @@ function EntryForm({
               options={live.map((b) => ({ value: b.id, label: b.name }))}
               value={from}
               onChange={setFrom}
+              label="From business"
               idPrefix="money-entry-from"
             />
           )}
         </Group>
       ) : null}
-      <Group title="Amount">
+      <Group>
         <Field
           label="Amount"
           value={amount}
           onChangeText={setAmount}
-          placeholder="0.00"
+          placeholder="0"
           keyboardType="decimal-pad"
+          autoFocus={!entry}
+          selectTextOnFocus
           testID="money-entry-amount"
         />
         <Chips
           options={currencies.map((code) => ({ value: code, label: code }))}
           value={currency}
-          onChange={setCurrency}
+          onChange={changeCurrency}
+          label="Currency"
           idPrefix="money-entry-currency"
         />
         {foreign ? (
-          <>
-            {suggestion === null ? (
-              <Field
-                label={`Rate, RSD per ${currency}`}
-                value={shownRate}
-                onChangeText={setRateText}
-                placeholder={`RSD per 1 ${currency}`}
-                keyboardType="decimal-pad"
-                testID="money-entry-rate"
-              />
-            ) : null}
-            <ThemedText type="footnote" themeColor="textTertiary" testID="money-entry-rsd">
-              {rsd !== null
-                ? `= ${formatMinor(rsd)} at ${shownRate}${rateText === null && nbs.data ? ' (NBS middle rate)' : ''}`
-                : nbs.isFetching
-                  ? 'Getting the NBS rate…'
-                  : `Could not get the NBS rate${nbs.failure ? `: ${nbs.failure}` : ''}. Enter one.`}
-            </ThemedText>
-          </>
+          <RateFields
+            currency={currency}
+            date={date}
+            amountMinor={minor}
+            choice={choice}
+            onChoice={setChoice}
+            suggestion={suggestion}
+            nbs={nbs}
+          />
+        ) : null}
+        {kind === 'expense' && !hasItems ? <RefundRow value={refund} onChange={setRefund} /> : null}
+        {!entry && kind === 'expense' && !refund && rsd !== null ? (
+          <DuplicateHint
+            amountRsdMinor={rsd}
+            date={date}
+            space={space}
+            businessId={owner === 'private' ? null : owner}
+          />
         ) : null}
       </Group>
-      <Group title="Date">
-        <DateField label="Date" value={date} onChange={setDate} testID="money-entry-date" />
+      {isPayout ? null : (
+        <Group title={hasItems ? 'Category (set per item)' : 'Category'}>
+          {hasItems ? (
+            <ThemedText type="footnote" themeColor="textTertiary">
+              Each item has its own category.
+            </ThemedText>
+          ) : options.length === 0 ? (
+            <ThemedText themeColor="textTertiary" testID="money-entry-no-category">
+              No categories here yet. Add one in Money settings › Categories.
+            </ThemedText>
+          ) : (
+            <Chips
+              options={options}
+              value={chosenCategory}
+              onChange={setCategoryId}
+              label="Category"
+              idPrefix="money-entry-category"
+            />
+          )}
+        </Group>
+      )}
+      <Group>
+        <DateField label="Date" value={date} onChange={changeDate} testID="money-entry-date" />
         <Chips
           options={[
             { value: 'today', label: 'Today' },
             { value: 'yesterday', label: 'Yesterday' },
           ]}
           value={date === today ? 'today' : date === addDays(today, -1) ? 'yesterday' : null}
-          onChange={(value) => setDate(value === 'today' ? today : addDays(today, -1))}
+          onChange={(value) => changeDate(value === 'today' ? today : addDays(today, -1))}
+          label="Quick date"
           idPrefix="money-entry-day"
         />
       </Group>
-      {isPayout ? null : (
-        <Group title={hasItems ? 'Category (set per item)' : 'Category'}>
-          {!hasItems ? (
-            <Chips
-              options={options}
-              value={chosenCategory}
-              onChange={setCategoryId}
-              idPrefix="money-entry-category"
-            />
-          ) : (
-            <ThemedText type="footnote" themeColor="textTertiary">
-              Each item has its own category.
-            </ThemedText>
-          )}
-        </Group>
-      )}
-      <Group title="Note">
+      <Group>
         <Field
           label="Note"
           value={note}
           onChangeText={setNote}
           placeholder="Optional"
+          returnKeyType="done"
           testID="money-entry-note"
         />
       </Group>
-      {error ? (
-        <ThemedText themeColor="danger" role="alert" testID="money-entry-error">
-          {error}
-        </ThemedText>
-      ) : null}
       {entry ? (
-        <Pressable
-          role="button"
-          aria-label="Delete entry"
+        <TextButton
+          label="Delete entry"
+          destructive
+          align="start"
           onPress={confirmDelete}
           testID="money-entry-delete"
-          style={styles.remove}>
-          <ThemedText themeColor="danger">Delete entry</ThemedText>
-        </Pressable>
-      ) : null}
+        />
+      ) : (
+        <PrimaryButton
+          label="Save and add another"
+          onPress={() => submit(true)}
+          disabled={save.isPending}
+          testID="money-entry-save-another"
+        />
+      )}
     </MoneyScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  remove: { minHeight: 44, justifyContent: 'center' },
-});

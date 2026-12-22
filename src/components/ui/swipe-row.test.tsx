@@ -1,5 +1,5 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
-import { Text } from 'react-native';
+import { fireEvent, render, screen, userEvent } from '@testing-library/react-native';
+import { Text, View } from 'react-native';
 
 import type { SwipeSide } from '@/utils/swipe';
 
@@ -63,5 +63,55 @@ describe('SwipeRow', () => {
 
     expect(onOpenChange).toHaveBeenCalledWith(null);
     expect(onArchive).not.toHaveBeenCalled();
+  });
+});
+
+describe('SwipeRow for a screen reader, which cannot swipe', () => {
+  const renderPlain = (row: React.ComponentProps<typeof SwipeRow>['children']) =>
+    render(
+      <SwipeRow
+        open={null}
+        onOpenChange={onOpenChange}
+        onEdit={onEdit}
+        onArchive={onArchive}
+        editLabel="Restore"
+        archiveLabel="Delete"
+        enabled
+        name="Run"
+        testID="swipe">
+        {row}
+      </SwipeRow>,
+    );
+  const act = (actionName: string) =>
+    fireEvent(screen.getByTestId('row'), 'accessibilityAction', { nativeEvent: { actionName } });
+
+  it('offers both actions on the row itself', async () => {
+    await renderPlain(
+      <View testID="row">
+        <Text>Run</Text>
+      </View>,
+    );
+    const row = screen.getByTestId('row');
+    expect(row.props.accessible).toBe(true);
+    expect(row.props.accessibilityActions).toEqual([
+      { name: 'edit', label: 'Restore' },
+      { name: 'archive', label: 'Delete' },
+    ]);
+
+    await act('edit');
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    await act('archive');
+    expect(onArchive).toHaveBeenCalledTimes(1);
+  });
+
+  it('hands the actions to a row that places them itself', async () => {
+    await renderPlain((actions) => <Text testID="row" {...actions} />);
+    await act('archive');
+    expect(onArchive).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves a row that brings its own actions alone', async () => {
+    await renderPlain(<View testID="row" accessibilityActions={[{ name: 'moveUp' }]} />);
+    expect(screen.getByTestId('row').props.accessibilityActions).toEqual([{ name: 'moveUp' }]);
   });
 });

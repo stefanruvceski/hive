@@ -18,6 +18,8 @@ import { type TodayModule, TodayWidget } from './today-widget';
 
 type Props = {
   modules: readonly TodayModule[];
+  /** Ids of the apps behind the lock: their widgets show no numbers. */
+  locked: readonly string[];
   onOpen: (module: TodayModule) => void;
 };
 
@@ -26,7 +28,7 @@ type Props = {
  * snapping per card, with page dots that follow the strip and move it when tapped. At the largest
  * text sizes each widget is full width, one per page (LargeText.dc.html).
  */
-export function TodaySection({ modules, onOpen }: Props) {
+export function TodaySection({ modules, locked, onOpen }: Props) {
   const theme = useTheme();
   const { width, fontScale } = useWindowDimensions();
   const layout = todayLayout({ width, fontScale, count: modules.length });
@@ -74,7 +76,13 @@ export function TodaySection({ modules, onOpen }: Props) {
         ]}
         testID="home-today-scroll">
         {modules.map((module) => (
-          <TodayWidget key={module.id} module={module} width={layout.widgetWidth} onOpen={onOpen} />
+          <TodayWidget
+            key={module.id}
+            module={module}
+            width={layout.widgetWidth}
+            locked={locked.includes(module.id)}
+            onOpen={onOpen}
+          />
         ))}
       </ScrollView>
       {layout.positions > 1 && (
@@ -93,7 +101,7 @@ export function TodaySection({ modules, onOpen }: Props) {
                 style={[
                   styles.dot,
                   index === current
-                    ? { width: Layout.today.dot.activeWidth, backgroundColor: theme.accent }
+                    ? { width: Layout.today.dot.activeWidth, backgroundColor: theme.accentStrong }
                     : { backgroundColor: theme.dotOff },
                 ]}
               />

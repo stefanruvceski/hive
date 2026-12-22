@@ -1,4 +1,13 @@
-import { encode, guess, problem, readable, spaced, validCheck } from './barcodes';
+import {
+  encode,
+  guess,
+  problem,
+  readable,
+  scannedCard,
+  spaced,
+  trueFormat,
+  validCheck,
+} from './barcodes';
 import { fromScanner } from './card-format';
 
 // Ported from hive-poc wallet/.../domain/BarcodesTest.kt
@@ -73,5 +82,39 @@ describe('barcodes', () => {
     expect(spaced('1234', 'EAN_13')).toBe('1234');
     expect(spaced('1234 5678', 'CODE_128')).toBe('1234 5678');
     expect(spaced('https://example.com/card/42', 'QR_CODE')).toBe('https://example.com/card/42');
+  });
+});
+
+describe('UPC-A scanned on an iPhone', () => {
+  // iOS takes the leading 0 off and says "ean13" (A9).
+  it('is read as UPC-A, not as a 12-digit EAN-13', () => {
+    expect(scannedCard('ean13', '036000291452')).toEqual({
+      number: '036000291452',
+      format: 'UPC_A',
+    });
+    expect(scannedCard('ean13', '4006381333931')).toEqual({
+      number: '4006381333931',
+      format: 'EAN_13',
+    });
+    expect(scannedCard('nope', '1')).toBeNull();
+  });
+
+  it('draws the bars that were scanned for a card saved with the wrong type', () => {
+    const format = trueFormat('036000291452', 'EAN_13');
+    expect(encode('036000291452', format)).toEqual(encode('0036000291452', 'EAN_13'));
+    expect(encode('036000291452', format)).not.toEqual(encode('036000291452', 'EAN_13'));
+  });
+
+  it('leaves every other number and type alone', () => {
+    expect(trueFormat('123456789013', 'EAN_13')).toBe('EAN_13'); // no check digit typed
+    expect(trueFormat('4006381333931', 'EAN_13')).toBe('EAN_13');
+    expect(trueFormat('036000291452', 'CODE_128')).toBe('CODE_128');
+  });
+});
+
+describe('UPC-E', () => {
+  it('asks for the lengths it can draw', () => {
+    expect(problem('1234567', 'UPC_E')).toBe('UPC-E needs 6 or 8 digits');
+    expect(problem('123456', 'UPC_E')).toBeNull();
   });
 });

@@ -16,10 +16,11 @@ const habit: Backup['habits'][number] = {
   target: null,
   aggregation: 'sum',
   quit: false,
+  reminderTime: null,
 };
 const tables: Pick<Backup, 'habits' | 'completions' | 'todos' | 'mood' | 'reminders'> = {
   habits: [habit],
-  completions: [{ habitId: 'run', date: '2026-11-02', amount: null }],
+  completions: [{ habitId: 'run', date: '2026-11-02', amount: null, done: null, skipped: false }],
   todos: [
     {
       id: 'call',

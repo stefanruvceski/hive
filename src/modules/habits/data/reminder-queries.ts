@@ -1,7 +1,9 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { getDb } from '@/lib/db/client';
+import { rollback } from '@/lib/optimistic';
 
+import { settle } from './keys';
 import { habitsReminders } from './schema';
 import { defaultReminders, type ReminderSetting } from '../domain/reminders';
 
@@ -9,6 +11,7 @@ import { defaultReminders, type ReminderSetting } from '../domain/reminders';
 export const reminderKeys = {
   all: ['habits', 'reminders'] as const,
   settings: () => [...reminderKeys.all, 'settings'] as const,
+  save: () => ['habits', 'write-reminders'] as const,
 };
 
 /** The reminder of each part of the day; a part never saved has its default time, off. */
@@ -40,6 +43,7 @@ export function useReminderSettings() {
 export function useSaveReminder() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: reminderKeys.save(),
     mutationFn: async (setting: ReminderSetting) => {
       const { enabled, hour, minute } = setting;
       getDb()
@@ -60,8 +64,9 @@ export function useSaveReminder() {
       return { previous };
     },
     onError: (_error, _setting, context) => {
-      queryClient.setQueryData(reminderKeys.settings(), context?.previous);
+      rollback(queryClient, reminderKeys.settings(), reminderKeys.save(), context?.previous);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: reminderKeys.settings() }),
+    // Tapping "15 minutes later" a few times in a row must not step back in between.
+    onSettled: () => settle(queryClient, reminderKeys.save(), reminderKeys.settings()),
   });
 }

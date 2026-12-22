@@ -32,6 +32,7 @@ describe('receipt entries', () => {
     const plan = planEvent(
       scanned(
         payload({
+          total: 10000,
           items: [
             { line: 1, name: 'HLEB', quantity: 1, unitPrice: 10000, total: 10000, vatLabel: null },
           ],
@@ -118,6 +119,7 @@ describe('receipt entries', () => {
     const after = planEvent(
       scanned(
         payload({
+          total: 31000,
           items: [
             { name: 'MLEKO', quantity: 2, unitPrice: 11000, total: 22000, vatLabel: null },
             { name: 'SIR', quantity: 1, unitPrice: 5000, total: 5000, vatLabel: null },

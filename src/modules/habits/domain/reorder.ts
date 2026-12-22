@@ -140,3 +140,25 @@ export function withChanges<T extends { id: string; timeOfDay: TimeOfDay; positi
     return change ? { ...item, position: change.position, timeOfDay: change.timeOfDay } : item;
   });
 }
+
+/**
+ * How far a drag may scroll the list. It can't be past where the list already is, which may be in
+ * the empty space under the last row.
+ */
+export function scrollLimit({
+  contentEnd,
+  viewport,
+  scrolled,
+}: {
+  /** Where the rows end, from the top of the scrolled content. */
+  contentEnd: number;
+  viewport: number;
+  scrolled: number;
+}): number {
+  return Math.max(0, scrolled, contentEnd - viewport);
+}
+
+/** The next position while a dragged row is held at an edge: never above the top or past `limit`. */
+export function scrollBy(from: number, by: number, limit: number): number {
+  return Math.min(limit, Math.max(0, from + by));
+}

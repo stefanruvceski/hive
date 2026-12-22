@@ -5,8 +5,11 @@ import { HabitsHome } from './index';
 import {
   type Habit,
   useArchivedHabits,
+  useArchiveHabit,
   useCompletions,
+  useCreateHabit,
   useHabits,
+  useRestoreHabit,
   useSetAmount,
   useSetCompletion,
 } from '../../data/queries';
@@ -15,8 +18,10 @@ import {
   useAddTodo,
   useDeleteTodo,
   useMoveTodo,
+  useRestoreTodos,
   useToggleTodo,
   useTodos,
+  useUpdateTodo,
 } from '../../data/todo-queries';
 
 jest.mock('../../data/queries');
@@ -52,8 +57,19 @@ const show = (habits: Habit[], completions: object[] = []) => {
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useTodos).mockReturnValue({ data: [] } as never);
-  for (const hook of [useAddTodo, useToggleTodo, useDeleteTodo, useMoveTodo]) {
-    jest.mocked(hook).mockReturnValue({ mutate: jest.fn() } as never);
+  const mutations: unknown[] = [
+    useAddTodo,
+    useToggleTodo,
+    useDeleteTodo,
+    useMoveTodo,
+    useUpdateTodo,
+    useRestoreTodos,
+    useArchiveHabit,
+    useRestoreHabit,
+    useCreateHabit,
+  ];
+  for (const hook of mutations) {
+    (hook as jest.Mock).mockReturnValue({ mutate: jest.fn(), mutateAsync: jest.fn() });
   }
   jest.mocked(useSetCompletion).mockReturnValue({ mutate: jest.fn() } as never);
   jest.mocked(useSetAmount).mockReturnValue({ mutate: logAmount } as never);
@@ -119,16 +135,28 @@ describe('HabitsHome measurable habits', () => {
 
     expect(screen.queryByTestId('habits-check-water')).not.toBeOnTheScreen();
     expect(screen.getByTestId('habits-amount-water')).toBeOnTheScreen();
-    // The circle shows the progress; no "3 of 8" line repeats it.
-    expect(screen.queryByTestId('habits-note-water')).not.toBeOnTheScreen();
+    // The circle has no room for the target: the row says it (E4).
+    expect(screen.getByTestId('habits-note-water')).toHaveTextContent('3 of 8 glasses');
   });
 
-  it('opens the amount sheet and saves an amount', async () => {
+  it('adds one step with a tap, without opening the sheet', async () => {
+    show([water], [{ habitId: 'water', date: '2026-11-02', amount: 3 }]);
+    await renderHabits();
+
+    await userEvent.setup().press(screen.getByTestId('habits-amount-water'));
+    expect(logAmount).toHaveBeenCalledWith(
+      { habitId: 'water', date: '2026-11-02', amount: 4 },
+      expect.anything(),
+    );
+    expect(screen.queryByTestId('habits-amount-sheet')).not.toBeOnTheScreen();
+  });
+
+  it('opens the amount sheet with a long press and saves an amount', async () => {
     show([water], [{ habitId: 'water', date: '2026-11-02', amount: 3 }]);
     await renderHabits();
     const user = userEvent.setup();
 
-    await user.press(screen.getByTestId('habits-amount-water'));
+    await user.longPress(screen.getByTestId('habits-amount-water'));
     expect(screen.getByTestId('habits-amount-input').props.value).toBe('3');
     await user.press(screen.getByTestId('habits-amount-plus'));
     await user.press(screen.getByTestId('habits-amount-save'));
@@ -144,7 +172,7 @@ describe('HabitsHome measurable habits', () => {
     await renderHabits();
     const user = userEvent.setup();
 
-    await user.press(screen.getByTestId('habits-amount-water'));
+    await user.longPress(screen.getByTestId('habits-amount-water'));
     await user.press(screen.getByTestId('habits-amount-clear'));
     expect(logAmount).toHaveBeenCalledWith(
       { habitId: 'water', date: '2026-11-02', amount: null },

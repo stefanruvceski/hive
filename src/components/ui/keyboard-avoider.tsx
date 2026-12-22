@@ -7,7 +7,7 @@ import { KeyboardAvoidingView, StyleSheet } from 'react-native';
  */
 export function KeyboardAvoider({ children }: { children: ReactNode }) {
   return (
-    <KeyboardAvoidingView behavior="padding" style={styles.fill}>
+    <KeyboardAvoidingView behavior="padding" pointerEvents="box-none" style={styles.fill}>
       {children}
     </KeyboardAvoidingView>
   );

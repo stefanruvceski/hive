@@ -3,18 +3,23 @@
 import { formatWhole } from '@/utils/amount';
 import type { HomeSummary } from '@/utils/home-summary';
 
-import { type BudgetRow, effectiveLimit } from './budgets';
+import { type BudgetRow, budgetsInUse } from './budgets';
 import { monthOf } from './dates';
-import { type EntryLike, type ItemLike, spendingByCategory, totalsOf } from './entries';
+import { type EntryLike, type ItemLike, totalsOf } from './entries';
 import { type Business, inView, type Owned, type View } from './owners';
 
 type SummaryEntry = EntryLike & Owned;
-type SummaryCategory = { id: string; space: 'private' | 'business'; kind: string };
+type SummaryCategory = {
+  id: string;
+  space: 'private' | 'business';
+  kind: string;
+  archivedAt?: string | null;
+};
 
 /**
  * The month's balance as the headline (the currency is a footnote), what was spent under it, and a
- * ring: how much of the month's budgets is used, or, with no budgets, how much of the income was
- * spent. A prompt when nothing is in yet.
+ * ring: how much of the month's budgets is used, or, with no budgets, how much of the money that
+ * came in was spent (a payout from a business is money in for Private). A prompt when nothing is in yet.
  */
 export function moneyHomeSummary(
   entries: readonly SummaryEntry[],
@@ -26,7 +31,8 @@ export function moneyHomeSummary(
   today: string,
 ): HomeSummary {
   const month = monthOf(today);
-  const mine = entries.filter((entry) => inView(entry, view) && monthOf(entry.date) === month);
+  const ofMonth = entries.filter((entry) => monthOf(entry.date) === month);
+  const mine = ofMonth.filter((entry) => inView(entry, view));
   const viewName =
     view === 'all'
       ? 'All'
@@ -46,27 +52,15 @@ export function moneyHomeSummary(
   const headline = formatWhole(totals.balance);
   const body = `${formatWhole(totals.expense)} spent`;
 
-  const spent = spendingByCategory(mine, items);
-  let limit = 0;
-  let used = 0;
-  for (const category of categories) {
-    if (category.kind !== 'expense') continue;
-    if (
-      view === 'private'
-        ? category.space !== 'private'
-        : view !== 'all' && category.space !== 'business'
-    )
-      continue;
-    const cap = effectiveLimit(budgets, category.id, month);
-    if (cap === null) continue;
-    limit += cap;
-    used += spent.get(category.id) ?? 0;
-  }
+  const inUse = budgetsInUse(ofMonth, items, categories, budgets, view, month);
+  const limit = inUse.reduce((sum, budget) => sum + budget.limit, 0);
+  const used = inUse.reduce((sum, budget) => sum + budget.spent, 0);
+  const moneyIn = totals.income + Math.max(totals.payout, 0);
   const ring =
     limit > 0
-      ? { share: used / limit, what: 'of budget used' }
-      : totals.income > 0
-        ? { share: totals.expense / totals.income, what: 'of income spent' }
+      ? { share: Math.max(used, 0) / limit, what: 'of budget used' }
+      : moneyIn > 0
+        ? { share: Math.max(totals.expense, 0) / moneyIn, what: 'of money in spent' }
         : null;
   const percent = ring ? `${Math.round(ring.share * 100)}%` : null;
 
@@ -77,6 +71,6 @@ export function moneyHomeSummary(
     body,
     footnote: 'RSD',
     ring: ring && percent ? { share: ring.share, text: percent } : undefined,
-    label: `Balance this month, ${viewName}: ${headline} RSD, ${body}${ring ? `, ${percent} ${ring.what}` : ''}`,
+    label: `Left this month, ${viewName}: ${headline} RSD, ${body}${ring ? `, ${percent} ${ring.what}` : ''}`,
   };
 }

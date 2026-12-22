@@ -1,9 +1,10 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { Layout, Spacing } from '@/constants/theme';
+import { Field, MultiChips } from '@/components/ui/form-fields';
+import { TextButton } from '@/components/ui/text-button';
+import { Spacing } from '@/constants/theme';
 
-import { Field, MultiChips } from '../../components/fields';
+import { UnitField } from '../../components/unit-field';
 
 export type ItemDraft = { name: string; amount: string; people: string[] };
 
@@ -24,38 +25,25 @@ export function ItemsEditor({
   return (
     <View style={styles.items}>
       {items.map((item, i) => (
-        <View key={i} style={styles.item} testID={`split-item-${i}`}>
-          <View style={styles.amountRow}>
-            <View style={styles.flex}>
-              <Field
-                label={`Item ${i + 1} name`}
-                value={item.name}
-                onChangeText={(name) => update(i, { name })}
-                placeholder="Item"
-                testID={`split-item-${i}-name`}
-              />
-            </View>
-            <View style={styles.itemAmount}>
-              <Field
-                label={`Item ${i + 1} amount`}
-                value={item.amount}
-                onChangeText={(amount) => update(i, { amount })}
-                placeholder="0.00"
-                keyboardType="decimal-pad"
-                testID={`split-item-${i}-amount`}
-              />
-            </View>
-            <ThemedText themeColor="textTertiary">{currency}</ThemedText>
-            <Pressable
-              role="button"
-              aria-label={`Remove item ${i + 1}`}
-              onPress={() => onChange(items.filter((_, j) => j !== i))}
-              testID={`split-item-${i}-remove`}
-              style={styles.remove}>
-              <ThemedText themeColor="danger">✕</ThemedText>
-            </Pressable>
-          </View>
+        <View key={i} testID={`split-item-${i}`}>
+          <Field
+            label={`Item ${i + 1}`}
+            value={item.name}
+            onChangeText={(name) => update(i, { name })}
+            placeholder="Pizza, wine…"
+            autoCapitalize="sentences"
+            testID={`split-item-${i}-name`}
+          />
+          <UnitField
+            label={`Item ${i + 1} amount`}
+            value={item.amount}
+            onChangeText={(amount) => update(i, { amount })}
+            placeholder="0"
+            unit={currency}
+            testID={`split-item-${i}-amount`}
+          />
           <MultiChips
+            label={`Who had item ${i + 1}`}
             options={options}
             value={item.people}
             onToggle={(pid) =>
@@ -67,33 +55,25 @@ export function ItemsEditor({
             }
             idPrefix={`split-item-${i}-person`}
           />
+          <TextButton
+            label={`Remove item ${i + 1}`}
+            destructive
+            align="start"
+            onPress={() => onChange(items.filter((_, j) => j !== i))}
+            testID={`split-item-${i}-remove`}
+          />
         </View>
       ))}
-      <Pressable
-        role="button"
-        aria-label="Add item"
+      <TextButton
+        label="Add item"
+        align="start"
         onPress={() =>
           onChange([...items, { name: '', amount: '', people: options.map((o) => o.value) }])
         }
         testID="split-item-add"
-        style={styles.addItem}>
-        <ThemedText themeColor="accentText">+ Add item</ThemedText>
-      </Pressable>
+      />
     </View>
   );
 }
 
-const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  amountRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  items: { gap: Spacing.three },
-  item: { gap: Spacing.one },
-  itemAmount: { width: 96 },
-  remove: {
-    minWidth: Layout.minTouchAndroid,
-    minHeight: Layout.minTouchAndroid,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addItem: { minHeight: Layout.minTouchAndroid, justifyContent: 'center' },
-});
+const styles = StyleSheet.create({ items: { gap: Spacing.three } });

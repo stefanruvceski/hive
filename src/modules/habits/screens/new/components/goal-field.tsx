@@ -6,9 +6,9 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Fonts, Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { normalizeDecimal } from '@/utils/amount';
+import { normalizeDecimal, numberToField } from '@/utils/amount';
 
-import { type Goal, aggregations } from '../../../domain/goal';
+import { type Goal, aggregations, goalProblem } from '../../../domain/goal';
 
 type Props = {
   /** The goal, or undefined for a plain yes/no habit. */
@@ -28,21 +28,29 @@ export function GoalField({ value, onChange, quit = false, onQuitChange, testID 
   const theme = useTheme();
   // What was typed, kept as text so "2." or "" survive until the number is complete.
   const [targetText, setTargetText] = useState(
-    value && value.target > 0 ? String(value.target) : '',
+    value && (value.target > 0 || quit) ? numberToField(value.target) : '',
   );
+  const problem = value ? goalProblem(value, quit) : null;
   const inputStyle = [styles.input, { color: theme.text, borderColor: theme.controlBorder }];
 
   return (
     <View style={styles.field}>
       {onQuitChange && (
-        <View style={styles.switchRow}>
-          <ThemedText>Quit habit</ThemedText>
-          <ToggleSwitch
-            value={quit}
-            onValueChange={onQuitChange}
-            label="Quit habit"
-            testID={`${testID}-quit`}
-          />
+        <View>
+          <View style={styles.switchRow}>
+            <ThemedText>Quit habit</ThemedText>
+            <ToggleSwitch
+              value={quit}
+              onValueChange={onQuitChange}
+              label="Quit habit"
+              testID={`${testID}-quit`}
+            />
+          </View>
+          <ThemedText type="footnote" themeColor="textSecondary">
+            {quit && value
+              ? 'A day counts when you stay at or under your limit.'
+              : 'Something to stop doing: tick the days you held out.'}
+          </ThemedText>
         </View>
       )}
       <View style={styles.switchRow}>
@@ -92,6 +100,15 @@ export function GoalField({ value, onChange, quit = false, onQuitChange, testID 
               testID={`${testID}-target`}
             />
           </View>
+          {problem ? (
+            <ThemedText type="footnote" themeColor="danger" testID={`${testID}-problem`}>
+              {problem}
+            </ThemedText>
+          ) : value.target === 0 ? (
+            <ThemedText type="footnote" themeColor="textSecondary" testID={`${testID}-zero`}>
+              {`The limit is 0: a day counts when you log 0 ${value.unit.trim()}.`}
+            </ThemedText>
+          ) : null}
           <SegmentedControl
             label="Combine amounts"
             options={aggregations}
@@ -99,6 +116,9 @@ export function GoalField({ value, onChange, quit = false, onQuitChange, testID 
             onChange={(aggregation) => onChange({ ...value, aggregation })}
             testID={`${testID}-aggregation`}
           />
+          <ThemedText type="footnote" themeColor="textSecondary">
+            {"How the days add up to a week and a month on the habit's page."}
+          </ThemedText>
         </>
       )}
     </View>
@@ -110,7 +130,7 @@ const styles = StyleSheet.create({
     gap: Spacing.three,
   },
   switchRow: {
-    minHeight: Layout.minTouch,
+    minHeight: Layout.minTouchAndroid,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -121,7 +141,7 @@ const styles = StyleSheet.create({
   },
   // ThemedText's `row` type (17, system font); a TextInput can't use ThemedText.
   input: {
-    minHeight: Layout.minTouch,
+    minHeight: Layout.minTouchAndroid,
     borderWidth: 1,
     borderRadius: Layout.listRow.icon.radius,
     paddingHorizontal: Spacing.three,

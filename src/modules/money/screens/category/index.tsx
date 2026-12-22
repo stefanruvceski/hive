@@ -6,9 +6,10 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { goBack } from '@/utils/navigation';
 
+import { ManageCategory } from './manage-category';
 import { type Category, useCategories, useSaveCategory } from '../../data/queries';
 import { type CategoryKind } from '../../data/schema';
-import { nameTaken, normalizeName } from '../../domain/categories';
+import { nameTaken, normalizeName, singleEmoji } from '../../domain/categories';
 import { Field, Group } from '../components/fields';
 import { Gate } from '../components/gate';
 import { MoneyScreen } from '../components/money-screen';
@@ -22,6 +23,9 @@ const spaceOptions = [
   { value: 'private', label: 'Private' },
   { value: 'business', label: 'Business' },
 ] as const;
+
+/** What a category without an emoji of its own gets. */
+const defaultEmoji = '🏷️';
 
 type Props = { id?: string; space: Category['space'] };
 
@@ -77,7 +81,7 @@ function CategoryForm({
   const [space, setSpace] = useState(editing?.space ?? startSpace);
   const [kind, setKind] = useState<CategoryKind>(editing?.kind ?? 'expense');
   const [name, setName] = useState(editing?.name ?? '');
-  const [emoji, setEmoji] = useState(editing?.emoji ?? '🏷️');
+  const [emoji, setEmoji] = useState(editing?.emoji ?? defaultEmoji);
   const [error, setError] = useState<string | null>(null);
 
   const submit = () => {
@@ -85,10 +89,12 @@ function CategoryForm({
     if (!clean) return setError('A category needs a name.');
     const others = categories.filter((c) => c.space === space && c.id !== editing?.id);
     if (nameTaken(others, kind, clean)) return setError('That name is already used.');
+    const symbol = emoji.trim() ? singleEmoji(emoji) : defaultEmoji;
+    if (symbol === null) return setError('Use one emoji for the icon.');
     setError(null);
     guard((release) =>
       save.mutate(
-        { id: editing?.id, space, kind, name: clean, emoji: emoji.trim() || '🏷️' },
+        { id: editing?.id, space, kind, name: clean, emoji: symbol },
         {
           onSuccess: () => goBack(),
           onError: () => {
@@ -104,6 +110,7 @@ function CategoryForm({
     <MoneyScreen
       id="money-category"
       title={title}
+      error={error}
       trailing={
         <SaveButton onPress={submit} disabled={save.isPending} testID="money-category-save" />
       }>
@@ -130,7 +137,10 @@ function CategoryForm({
           label="Emoji"
           value={emoji}
           onChangeText={setEmoji}
-          maxLength={4}
+          // One emoji can be up to 14 code units (a family with skin tones); Save checks it is one.
+          maxLength={32}
+          selectTextOnFocus
+          autoCorrect={false}
           testID="money-category-emoji"
         />
         <Field
@@ -140,12 +150,16 @@ function CategoryForm({
           placeholder="Name"
           testID="money-category-name"
         />
-        {error ? (
-          <ThemedText themeColor="danger" role="alert" testID="money-category-error">
-            {error}
-          </ThemedText>
-        ) : null}
       </Group>
+      {editing ? (
+        <ManageCategory
+          category={editing}
+          siblings={categories.filter(
+            (c) => c.space === editing.space && c.kind === editing.kind && !c.archivedAt,
+          )}
+          onError={setError}
+        />
+      ) : null}
     </MoneyScreen>
   );
 }

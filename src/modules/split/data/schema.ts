@@ -84,12 +84,11 @@ export const splitExpenses = sqliteTable(
     category: text('category').notNull(),
     method: text('method', { enum: splitMethods }).notNull(),
     note: text('note').notNull().default(''),
-    /**
-     * Reserved for recurring expenses (a template with `repeat`, copies with `repeatOf`). Nothing
-     * writes them yet: the generator is a later feature, and the columns stay so it needs no migration.
-     */
+    /** Recurring expenses: the template has `repeat`, its copies point back with `repeatOf`. */
     repeat: text('repeat', { enum: repeats }),
     repeatOf: text('repeat_of'),
+    /** On a template: copies were made up to and including this day; only later ones are created. */
+    repeatThrough: text('repeat_through'),
     createdAt: text('created_at').notNull(),
   },
   (table) => [

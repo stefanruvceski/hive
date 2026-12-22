@@ -1,9 +1,10 @@
-import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { Icon } from '@/components/ui/icon';
 import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { tapHaptic } from '@/lib/haptics';
 
 import type { Todo } from '../../../domain/todos';
 
@@ -23,7 +24,7 @@ type Props = {
 
 /**
  * A one-off to-do, laid out like a habit's row so a list reads as one: an icon, the title, and the
- * "done" check at the end: square where a habit's is round. Star, Edit and Delete are swipe buttons.
+ * "done" check at the end: square where a habit's is round. Edit and Delete are swipe buttons.
  */
 export function TodoRow({ todo, onToggle, onEdit, onDelete, onMoveUp, onMoveDown }: Props) {
   const theme = useTheme();
@@ -37,7 +38,7 @@ export function TodoRow({ todo, onToggle, onEdit, onDelete, onMoveUp, onMoveDown
   return (
     <View style={styles.row} testID={`habits-todo-${todo.id}`}>
       <View style={styles.icon} aria-hidden>
-        <SymbolView
+        <Icon
           name={{ ios: 'checkmark', android: 'check', web: 'check' }}
           size={Layout.control.glyph}
           tintColor={theme.accentText}
@@ -69,7 +70,10 @@ export function TodoRow({ todo, onToggle, onEdit, onDelete, onMoveUp, onMoveDown
         aria-checked={todo.done}
         aria-label={`To-do: ${todo.title}`}
         hitSlop={7}
-        onPress={() => onToggle(!todo.done)}
+        onPress={() => {
+          tapHaptic();
+          onToggle(!todo.done);
+        }}
         testID={`habits-todo-${todo.id}-check`}
         style={({ pressed }) => [styles.touch, pressed && styles.pressed]}>
         <View
@@ -77,10 +81,10 @@ export function TodoRow({ todo, onToggle, onEdit, onDelete, onMoveUp, onMoveDown
             styles.box,
             todo.done
               ? { backgroundColor: theme.accent, borderColor: theme.accent }
-              : { backgroundColor: theme.control, borderColor: theme.accent, borderWidth: 2 },
+              : { backgroundColor: theme.control, borderColor: theme.accentStrong, borderWidth: 2 },
           ]}>
           {todo.done && (
-            <SymbolView
+            <Icon
               name={{ ios: 'checkmark', android: 'check', web: 'check' }}
               size={Layout.control.glyph - 4}
               tintColor={theme.onAccent}

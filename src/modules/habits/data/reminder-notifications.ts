@@ -15,7 +15,13 @@ import {
 } from 'expo-notifications';
 import { Platform } from 'react-native';
 
-import { isReminderData, reminderData, type PlannedReminder } from '../domain/reminders';
+import {
+  isReminderData,
+  type PlannedReminder,
+  reminderChanges,
+  reminderData,
+  reminderKey,
+} from '../domain/reminders';
 
 const channelId = 'habit-reminders';
 
@@ -54,20 +60,35 @@ export async function requestReminderPermission(): Promise<boolean> {
 // Syncs never overlap: each waits for the one before it.
 let queue: Promise<void> = Promise.resolve();
 
-/** Replaces every scheduled Habits reminder with `planned`; other notifications are left alone. */
+/** What a scheduled reminder was planned as; null for one from before that was kept with it. */
+const scheduledKey = (data: unknown): string | null =>
+  typeof data === 'object' && data !== null && 'key' in data && typeof data.key === 'string'
+    ? data.key
+    : null;
+
+/**
+ * Makes the phone hold exactly `planned`, leaving what is already scheduled as it should be (and
+ * every other notification) alone: after a tick usually one reminder changes, not two weeks of them.
+ */
 export function scheduleReminders(planned: readonly PlannedReminder[]): Promise<void> {
   queue = queue
     .catch(() => undefined)
     .then(async () => {
+      const scheduled = (await getAllScheduledNotificationsAsync())
+        .filter((request) => isReminderData(request.content.data))
+        .map((request) => ({
+          id: request.identifier,
+          key: scheduledKey(request.content.data),
+        }));
+      const { cancel, schedule } = reminderChanges(scheduled, planned);
+      for (const id of cancel) await cancelScheduledNotificationAsync(id);
+      if (schedule.length === 0) return;
       await ensureChannel();
-      for (const request of await getAllScheduledNotificationsAsync()) {
-        if (isReminderData(request.content.data))
-          await cancelScheduledNotificationAsync(request.identifier);
-      }
-      for (const { id, at, title, body } of planned) {
+      for (const reminder of schedule) {
+        const { id, at, title, body } = reminder;
         await scheduleNotificationAsync({
           identifier: id,
-          content: { title, body, data: reminderData },
+          content: { title, body, data: { ...reminderData, key: reminderKey(reminder) } },
           trigger: { type: SchedulableTriggerInputTypes.DATE, date: at, channelId },
         });
       }

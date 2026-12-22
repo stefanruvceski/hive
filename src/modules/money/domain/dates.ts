@@ -16,6 +16,9 @@ export const isoWeekday = (date: string): number => utc(date).getUTCDay() || 7;
 
 export const monthOf = (date: string): string => date.slice(0, 7);
 
+/** Whether a text (a route param) is a `YYYY-MM` month. */
+export const isMonth = (text: string): boolean => /^\d{4}-(0[1-9]|1[0-2])$/.test(text);
+
 export const daysInMonth = (month: string): number => {
   const [year = 0, mon = 1] = month.split('-').map(Number);
   return new Date(Date.UTC(year, mon, 0)).getUTCDate();
@@ -53,6 +56,16 @@ export const monthBounds = (month: string): { from: string; to: string } => ({
   from: `${month}-01`,
   to: `${month}-${String(daysInMonth(month)).padStart(2, '0')}`,
 });
+
+/** A month with the ones before and after it: what a screen that steps through months reads. */
+export const monthWindow = (month: string, back = 1): { from: string; to: string } => ({
+  from: monthBounds(shiftMonth(month, -back)).from,
+  to: monthBounds(shiftMonth(month, 1)).to,
+});
+
+/** `day`'s place in another month, clamped to its last day: what a new entry there starts with. */
+export const sameDayIn = (month: string, day: string): string =>
+  `${month}-${String(Math.min(Number(day.slice(8, 10)), daysInMonth(month))).padStart(2, '0')}`;
 
 export { isIsoDate, isoToDate } from '@/utils/iso-date';
 

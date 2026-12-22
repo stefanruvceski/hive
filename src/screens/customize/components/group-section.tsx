@@ -1,10 +1,17 @@
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
-import { type LayoutChangeEvent, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import {
+  type LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  TextInput,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { AppIcon } from '@/components/ui/app-icon';
 import { GlassCard } from '@/components/ui/glass-card';
+import { Icon, type IconName } from '@/components/ui/icon';
 import { Fonts, Layout } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { HiveModule } from '@/modules/registry';
@@ -65,7 +72,7 @@ export function GroupSection({
             }>
             {/* Long-press and drag only; the up / down buttons are the accessible way (#48). */}
             <View aria-hidden style={styles.handle} testID={`${testID}-drag-handle`}>
-              <SymbolView
+              <Icon
                 name={{ ios: 'line.3.horizontal', android: 'drag_handle', web: 'drag_handle' }}
                 size={Layout.customize.controlGlyph}
                 tintColor={theme.textSecondary}
@@ -73,33 +80,35 @@ export function GroupSection({
             </View>
           </Draggable>
           <NameField group={group} onEdit={onEdit} testID={`${testID}-name`} />
-          <IconButton
-            icon={{ ios: 'chevron.up', android: 'keyboard_arrow_up', web: 'keyboard_arrow_up' }}
-            label={`Move group ${group.name} up`}
-            disabled={!canMoveUp}
-            onPress={() => onEdit({ kind: 'move-group', groupId: group.id, by: -1 })}
-            testID={`${testID}-up`}
-          />
-          <IconButton
-            icon={{
-              ios: 'chevron.down',
-              android: 'keyboard_arrow_down',
-              web: 'keyboard_arrow_down',
-            }}
-            label={`Move group ${group.name} down`}
-            disabled={!canMoveDown}
-            onPress={() => onEdit({ kind: 'move-group', groupId: group.id, by: 1 })}
-            testID={`${testID}-down`}
-          />
-          {canDelete && (
+          <View style={styles.controls} testID={`${testID}-controls`}>
             <IconButton
-              icon={{ ios: 'trash', android: 'delete', web: 'delete' }}
-              label={`Delete group ${group.name}`}
-              danger
-              onPress={() => onEdit({ kind: 'delete-group', groupId: group.id })}
-              testID={`${testID}-delete`}
+              icon={{ ios: 'chevron.up', android: 'keyboard_arrow_up', web: 'keyboard_arrow_up' }}
+              label={`Move group ${group.name} up`}
+              disabled={!canMoveUp}
+              onPress={() => onEdit({ kind: 'move-group', groupId: group.id, by: -1 })}
+              testID={`${testID}-up`}
             />
-          )}
+            <IconButton
+              icon={{
+                ios: 'chevron.down',
+                android: 'keyboard_arrow_down',
+                web: 'keyboard_arrow_down',
+              }}
+              label={`Move group ${group.name} down`}
+              disabled={!canMoveDown}
+              onPress={() => onEdit({ kind: 'move-group', groupId: group.id, by: 1 })}
+              testID={`${testID}-down`}
+            />
+            {canDelete && (
+              <IconButton
+                icon={{ ios: 'trash', android: 'delete', web: 'delete' }}
+                label={`Delete group ${group.name}`}
+                danger
+                onPress={() => onEdit({ kind: 'delete-group', groupId: group.id })}
+                testID={`${testID}-delete`}
+              />
+            )}
+          </View>
         </View>
         {group.apps.length > 0 && (
           <TileGrid>
@@ -112,7 +121,6 @@ export function GroupSection({
                   <AppIcon
                     tint={app.tint}
                     icon={app.icon}
-                    label={app.title}
                     testID={`customize-app-${app.id}-ghost`}
                   />
                 }>
@@ -170,6 +178,8 @@ function NameField({
   testID: string;
 }) {
   const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const { minWidth, maxWidth } = Layout.customize.field;
   // Null while not editing, so the field follows the saved name (and a rolled-back save).
   const [draft, setDraft] = useState<string | null>(null);
   // The rename still owed if the screen closes (Done) before the field reports the end of editing.
@@ -214,7 +224,13 @@ function NameField({
       cursorColor={theme.accent}
       style={[
         styles.field,
-        { backgroundColor: theme.field, borderColor: theme.fieldBorder, color: theme.text },
+        {
+          // Room for a readable name; where the controls leave less, they move to a second row.
+          flexBasis: Math.min(minWidth * fontScale, maxWidth),
+          backgroundColor: theme.field,
+          borderColor: theme.fieldBorder,
+          color: theme.text,
+        },
       ]}
       testID={testID}
     />
@@ -229,7 +245,7 @@ function IconButton({
   onPress,
   testID,
 }: {
-  icon: Exclude<SymbolViewProps['name'], string>;
+  icon: IconName;
   label: string;
   disabled?: boolean;
   danger?: boolean;
@@ -249,7 +265,7 @@ function IconButton({
       testID={testID}>
       {({ pressed }) => (
         <View style={(pressed || disabled) && styles.pressed}>
-          <SymbolView
+          <Icon
             name={icon}
             size={Layout.customize.controlGlyph}
             tintColor={danger ? theme.danger : theme.iconMuted}
@@ -274,12 +290,14 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: Layout.customize.rowGap,
   },
   // Text style for the field: Text types don't apply to TextInput (the `field` type's values).
   field: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
     minWidth: 0,
     minHeight: Layout.minTouchAndroid,
     paddingHorizontal: Layout.customize.field.paddingHorizontal,
@@ -288,6 +306,12 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.sans,
     fontSize: 16,
     fontWeight: 600,
+  },
+  // Stays at the end of the row, also on a row of its own.
+  controls: {
+    flexDirection: 'row',
+    gap: Layout.customize.rowGap,
+    marginStart: 'auto',
   },
   handle: {
     width: Layout.minTouchAndroid,

@@ -109,7 +109,13 @@ const rules: Rule[] = [
 export function findBrand(name: string): CardBrand | null {
   const text = (latin(name) ?? name).toUpperCase().trim();
   if (text === '') return null;
-  return rules.find((rule) => rule.pattern.test(text))?.brand ?? null;
+  return rules.find((rule) => atWordStart(rule.pattern, text))?.brand ?? null;
+}
+
+/** Whether `pattern` is found where a word starts: "Minecraft" is not Craftica. */
+function atWordStart(pattern: RegExp, text: string): boolean {
+  const index = pattern.exec(text)?.index;
+  return index !== undefined && !/\p{L}/u.test(text.charAt(index - 1));
 }
 
 /** Web addresses printed in a program's QR codes (ported from hive-poc), by program name. */
@@ -175,6 +181,12 @@ const scanHosts: readonly (readonly [string, string])[] = [
   ['srbijavoz.rs', 'Srbija Voz SRB PLUS'],
 ];
 
+/** Whether `domain` (or a subdomain) is an address in `text`: "dis.rs" is not inside "paradis.rs". */
+function hasHost(text: string, domain: string): boolean {
+  const at = new RegExp(`(?<![a-z0-9-])${domain.replace(/\./g, '\\.')}(?![a-z0-9-]|\\.[a-z])`);
+  return at.test(text);
+}
+
 /**
  * The program a scan points at, or null: an address of a known program inside the scanned
  * content, else a program word in it. Pure digits say nothing (no number ranges are known).
@@ -182,8 +194,10 @@ const scanHosts: readonly (readonly [string, string])[] = [
 export function recognizeCard(scanned: string): CardBrand | null {
   const text = scanned.trim().toLowerCase();
   if (text.length < 3 || /^[\d\s-]+$/.test(text)) return null;
-  const host = scanHosts.find(([domain]) => text.includes(domain));
+  const host = scanHosts.find(([domain]) => hasHost(text, domain));
   if (host) return findBrand(host[1]);
+  // Any other address: its path and tokens are random letters, not a program's name.
+  if (text.includes('://') || text.startsWith('www.')) return null;
   return findBrand(text);
 }
 
@@ -257,3 +271,21 @@ export function suggestBrands(query: string, limit = 5): CardBrand[] {
 /** A name cut to its first words, enough to tell cards apart: "Metro klub prijatelja" is "Metro klub". */
 export const shortName = (name: string, words = 2): string =>
   name.trim().split(/\s+/).slice(0, words).join(' ');
+
+/**
+ * What each card is called in the list: its first two words, or the whole name when another card
+ * would read the same ("Lidl Plus Ana" and "Lidl Plus Marko").
+ */
+export function cardLabels(
+  cards: readonly { id: string; name: string }[],
+): ReadonlyMap<string, string> {
+  const uses = new Map<string, number>();
+  const short = (name: string) => shortName(name).toLowerCase();
+  for (const card of cards) uses.set(short(card.name), (uses.get(short(card.name)) ?? 0) + 1);
+  return new Map(
+    cards.map((card) => [
+      card.id,
+      (uses.get(short(card.name)) ?? 0) > 1 ? card.name.trim() : shortName(card.name),
+    ]),
+  );
+}

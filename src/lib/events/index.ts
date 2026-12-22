@@ -1,11 +1,12 @@
 import { getDb } from '@/lib/db/client';
+import { logAppError } from '@/lib/error-log';
 
 import { EVENT_CONSUMERS } from './consumers';
-import { appendEvent, consumeEvents, pendingEvents } from './outbox';
+import { appendEvent, consumeEvents, countSetAside, pendingEvents } from './outbox';
 import { type DbTx, drizzleEventStore } from './store';
 import type { HiveEvent } from './types';
 
-export type { HiveEvent, ReceiptEventItem, ReceiptPayloadV1 } from './types';
+export type { HiveEvent, ReceiptEventItem, ReceiptEventKind, ReceiptPayloadV1 } from './types';
 export type { DbTx } from './store';
 export { EVENT_CONSUMERS } from './consumers';
 
@@ -42,8 +43,19 @@ function committed(id: number) {
 
 /** Handles the events this consumer has not seen; `handler` must be idempotent (ADR 0003). */
 export function consume(consumer: string, handler: (event: HiveEvent, tx: DbTx) => void) {
-  return consumeEvents(drizzleEventStore(getDb()), consumer, handler, Date.now(), EVENT_CONSUMERS);
+  return consumeEvents(
+    drizzleEventStore(getDb()),
+    consumer,
+    handler,
+    Date.now(),
+    EVENT_CONSUMERS,
+    (event, error) => logAppError(`event ${event.type}`, error),
+  );
 }
+
+/** How many events `consumer` keeps failing to handle; they are tried again once a day. */
+export const setAsideCount = (consumer: string) =>
+  countSetAside(drizzleEventStore(getDb()), consumer);
 
 /** What `consumer` has not handled yet and whether it is registered, without changing either. */
 export function pending(consumer: string) {

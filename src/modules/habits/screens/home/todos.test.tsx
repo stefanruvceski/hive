@@ -6,8 +6,11 @@ import { HabitsHome } from './index';
 import {
   type Habit,
   useArchivedHabits,
+  useArchiveHabit,
   useCompletions,
+  useCreateHabit,
   useHabits,
+  useRestoreHabit,
   useSetAmount,
   useSetCompletion,
 } from '../../data/queries';
@@ -16,6 +19,7 @@ import {
   useAddTodo,
   useDeleteTodo,
   useMoveTodo,
+  useRestoreTodos,
   useToggleTodo,
   useTodos,
   useUpdateTodo,
@@ -77,6 +81,9 @@ beforeEach(() => {
   jest.mocked(useSetAmount).mockReturnValue({ mutate: jest.fn() } as never);
   jest.mocked(useReorder).mockReturnValue({ mutate: jest.fn() } as never);
   jest.mocked(useArchivedHabits).mockReturnValue({ data: [] } as never);
+  for (const hook of [useArchiveHabit, useRestoreHabit, useCreateHabit, useRestoreTodos]) {
+    jest.mocked(hook).mockReturnValue({ mutate: jest.fn(), mutateAsync: jest.fn() } as never);
+  }
   jest.mocked(useAddTodo).mockReturnValue({ mutate: mutate.add } as never);
   jest.mocked(useToggleTodo).mockReturnValue({ mutate: mutate.toggle } as never);
   jest.mocked(useDeleteTodo).mockReturnValue({ mutate: mutate.remove } as never);

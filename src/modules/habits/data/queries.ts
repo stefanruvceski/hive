@@ -1,15 +1,27 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { and, asc, eq, isNotNull, isNull, max } from 'drizzle-orm';
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
+import { and, asc, eq, gt, gte, isNotNull, isNull, lt, max } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
+import { rollback } from '@/lib/optimistic';
 import { toIsoDate } from '@/utils/format-date';
 
+import { habitsKeys, habitsMutations, settle } from './keys';
 import { habitsCompletions, habitsHabits, habitsTodos } from './schema';
-import { type AmountChange, type Goal, setAmount } from '../domain/goal';
+import { type Goal, isCompletionDone, isMeasurable } from '../domain/goal';
 import { type NewHabit, newHabitId, normalizeName } from '../domain/habits';
 import { endPosition } from '../domain/order';
 import { type Schedule, formatDays } from '../domain/schedule';
-import { type Completion, setCompletion } from '../domain/streak';
+import type { Completion } from '../domain/streak';
+
+export { useSetAmount, useSetCompletion, useSetSkipped } from './completion-writes';
+export type { CompletionChange } from './completion-writes';
+export { habitsKeys };
 
 export type Habit = typeof habitsHabits.$inferSelect;
 
@@ -31,14 +43,6 @@ function goalColumns(goal?: Goal) {
   };
 }
 
-// Hierarchical key factory — every key for this module comes from here (07 §1).
-export const habitsKeys = {
-  all: ['habits'] as const,
-  lists: () => [...habitsKeys.all, 'list'] as const,
-  archived: () => [...habitsKeys.all, 'archived'] as const,
-  completions: () => [...habitsKeys.all, 'completions'] as const,
-};
-
 /**
  * The position after everything on the list: habits and to-dos share one sequence (they are
  * dragged among each other), so the end is the highest position in either table.
@@ -53,6 +57,18 @@ export function nextPosition(db: Pick<ReturnType<typeof getDb>, 'select'>): numb
     .from(habitsTodos)
     .get();
   return Math.max(habit?.position ?? -1, todo?.position ?? -1) + 1;
+}
+
+/** The same end of the list worked out from the caches, so an optimistic row does not jump. */
+export function cachedNextPosition(queryClient: QueryClient): number {
+  const rows = [
+    ...(queryClient.getQueryData<Habit[]>(habitsKeys.lists()) ?? []),
+    ...(queryClient.getQueryData<Habit[]>(habitsKeys.archived()) ?? []),
+    ...queryClient
+      .getQueriesData<{ position: number }[]>({ queryKey: habitsKeys.todos() })
+      .flatMap(([, todos]) => todos ?? []),
+  ];
+  return endPosition(rows);
 }
 
 /** Every active (not archived) habit, in list order. */
@@ -107,104 +123,79 @@ export function useCreateHabit() {
             ...scheduleColumns(input.schedule),
             ...goalColumns(input.goal),
             quit: input.quit ?? false,
+            reminderTime: input.reminderTime ?? null,
             position: nextPosition(tx),
             createdAt: toIsoDate(new Date()),
           })
           .run();
       });
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: habitsKeys.lists() }),
+    // Every Habits query: an opened year or month lists the new habit too.
+    onSettled: () => queryClient.invalidateQueries({ queryKey: habitsKeys.all }),
   });
 }
 
-/** Every day each habit was done. Streaks and "done today" are worked out from it in `domain/`. */
-export const habitsCompletionsQuery = () =>
+/** What each habit was given on every day, or from a day on (`since`) for what only looks at now. */
+export const habitsCompletionsQuery = (since?: string) =>
   queryOptions({
-    queryKey: habitsKeys.completions(),
-    queryFn: async (): Promise<Completion[]> => getDb().select().from(habitsCompletions).all(),
-  });
-
-export function useCompletions() {
-  return useQuery(habitsCompletionsQuery());
-}
-
-export type CompletionChange = Completion & { done: boolean };
-
-/**
- * Marks a habit done or not done on a day (the caller passes the day it shows). Optimistic: the
- * row changes at once and rolls back if the write fails.
- */
-export function useSetCompletion() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ habitId, date, done }: CompletionChange) => {
-      if (done) {
-        getDb().insert(habitsCompletions).values({ habitId, date }).onConflictDoNothing().run();
-      } else {
-        getDb()
-          .delete(habitsCompletions)
-          .where(and(eq(habitsCompletions.habitId, habitId), eq(habitsCompletions.date, date)))
-          .run();
-      }
-    },
-    onMutate: async (change) => {
-      await queryClient.cancelQueries({ queryKey: habitsKeys.completions() });
-      const previous = queryClient.getQueryData<Completion[]>(habitsKeys.completions());
-      if (previous) {
-        queryClient.setQueryData(habitsKeys.completions(), setCompletion(previous, change));
-      }
-      return { previous };
-    },
-    onError: (_error, _change, context) => {
-      queryClient.setQueryData(habitsKeys.completions(), context?.previous);
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: habitsKeys.completions() }),
-  });
-}
-
-/**
- * Logs how much of a measurable habit was done on a day; `null` clears it. Optimistic on every
- * completions query (the list and each opened month), rolls back if the write fails, and settling
- * refreshes them (streaks, Today).
- */
-export function useSetAmount() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ habitId, date, amount }: AmountChange) => {
-      if (amount === null) {
-        getDb()
-          .delete(habitsCompletions)
-          .where(and(eq(habitsCompletions.habitId, habitId), eq(habitsCompletions.date, date)))
-          .run();
-        return;
-      }
+    queryKey: since ? habitsKeys.completionsSince(since) : habitsKeys.completions(),
+    queryFn: async (): Promise<Completion[]> =>
       getDb()
-        .insert(habitsCompletions)
-        .values({ habitId, date, amount })
-        .onConflictDoUpdate({
-          target: [habitsCompletions.habitId, habitsCompletions.date],
-          set: { amount },
-        })
-        .run();
-    },
-    onMutate: async (change) => {
-      await queryClient.cancelQueries({ queryKey: habitsKeys.completions() });
-      const previous = queryClient.getQueriesData<Completion[]>({
-        queryKey: habitsKeys.completions(),
-      });
-      queryClient.setQueriesData<Completion[]>({ queryKey: habitsKeys.completions() }, (old) =>
-        old ? setAmount(old, change) : old,
-      );
-      return { previous };
-    },
-    onError: (_error, _change, context) => {
-      for (const [key, data] of context?.previous ?? []) queryClient.setQueryData(key, data);
-    },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: habitsKeys.completions() }),
+        .select()
+        .from(habitsCompletions)
+        .where(since ? gte(habitsCompletions.date, since) : undefined)
+        .all(),
   });
+
+export function useCompletions(since?: string) {
+  return useQuery(habitsCompletionsQuery(since));
 }
 
 export type HabitEdit = NewHabit & { id: string };
+
+type Transaction = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
+
+/**
+ * Before a goal changes, days logged without a stored outcome (from before outcomes were stored)
+ * get the one the old goal gave them: what the user sees in the past must not change. Today is
+ * still going on, so it is judged by the new goal.
+ */
+function keepOutcomes(
+  tx: Transaction,
+  before: Habit,
+  after: Pick<Habit, 'target' | 'quit' | 'unit'>,
+) {
+  const target = before.target ?? 0;
+  const undecided = and(
+    eq(habitsCompletions.habitId, before.id),
+    isNull(habitsCompletions.done),
+    eq(habitsCompletions.skipped, false),
+  );
+  if (isMeasurable(before)) {
+    tx.update(habitsCompletions)
+      .set({ done: false })
+      .where(
+        and(
+          undecided,
+          before.quit ? gt(habitsCompletions.amount, target) : lt(habitsCompletions.amount, target),
+        ),
+      )
+      .run();
+  }
+  tx.update(habitsCompletions).set({ done: true }).where(undecided).run();
+
+  const today = and(
+    eq(habitsCompletions.habitId, before.id),
+    eq(habitsCompletions.date, toIsoDate(new Date())),
+    isNotNull(habitsCompletions.amount),
+    eq(habitsCompletions.skipped, false),
+  );
+  const row = tx.select().from(habitsCompletions).where(today).get();
+  if (row) {
+    const done = isCompletionDone(after, { ...row, done: null });
+    tx.update(habitsCompletions).set({ done }).where(today).run();
+  }
+}
 
 /** Saves the edit form. A habit that changes part of the day goes to the end of the new part. */
 export function useUpdateHabit() {
@@ -216,6 +207,10 @@ export function useUpdateHabit() {
       getDb().transaction((tx) => {
         const current = tx.select().from(habitsHabits).where(eq(habitsHabits.id, input.id)).get();
         if (!current) throw new Error('Habit not found.');
+        const goal = { ...goalColumns(input.goal), quit: input.quit ?? false };
+        if (goal.target !== current.target || goal.quit !== current.quit) {
+          keepOutcomes(tx, current, goal);
+        }
         tx.update(habitsHabits)
           .set({
             name,
@@ -223,8 +218,10 @@ export function useUpdateHabit() {
             timeOfDay: input.timeOfDay,
             color: input.color ?? null,
             ...scheduleColumns(input.schedule),
-            ...goalColumns(input.goal),
-            quit: input.quit ?? false,
+            ...goal,
+            // Left out = as it was: only the form asks about it.
+            reminderTime:
+              input.reminderTime === undefined ? current.reminderTime : input.reminderTime,
             ...(current.timeOfDay === input.timeOfDay ? {} : { position: nextPosition(tx) }),
           })
           .where(eq(habitsHabits.id, input.id))
@@ -241,10 +238,12 @@ function useOptimisticHabits<V>(
   apply: (
     variables: V,
     lists: { active: Habit[]; archived: Habit[] },
+    end: number,
   ) => { active: Habit[]; archived: Habit[] },
 ) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: habitsMutations.lists,
     mutationFn: async (variables: V) => write(variables),
     onMutate: async (variables) => {
       await queryClient.cancelQueries({ queryKey: habitsKeys.all });
@@ -252,19 +251,21 @@ function useOptimisticHabits<V>(
         active: queryClient.getQueryData<Habit[]>(habitsKeys.lists()),
         archived: queryClient.getQueryData<Habit[]>(habitsKeys.archived()),
       };
-      const next = apply(variables, {
-        active: previous.active ?? [],
-        archived: previous.archived ?? [],
-      });
+      const next = apply(
+        variables,
+        { active: previous.active ?? [], archived: previous.archived ?? [] },
+        cachedNextPosition(queryClient),
+      );
       if (previous.active) queryClient.setQueryData(habitsKeys.lists(), next.active);
       if (previous.archived) queryClient.setQueryData(habitsKeys.archived(), next.archived);
       return { previous };
     },
     onError: (_error, _variables, context) => {
-      queryClient.setQueryData(habitsKeys.lists(), context?.previous.active);
-      queryClient.setQueryData(habitsKeys.archived(), context?.previous.archived);
+      const { active, archived } = context?.previous ?? {};
+      rollback(queryClient, habitsKeys.lists(), habitsMutations.lists, active);
+      rollback(queryClient, habitsKeys.archived(), habitsMutations.lists, archived);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: habitsKeys.all }),
+    onSettled: () => settle(queryClient, habitsMutations.lists, habitsKeys.all),
   });
 }
 
@@ -292,24 +293,30 @@ export function useArchiveHabit() {
   );
 }
 
-/** Restores an archived habit to the end of its part of the day. */
+/** A habit to restore; with `position` it goes back to where it was (Undo). */
+export type HabitRestore = string | { id: string; position: number };
+
+const restoreOf = (restore: HabitRestore) =>
+  typeof restore === 'string' ? { id: restore, position: undefined } : restore;
+
+/** Restores an archived habit, to the end of its part of the day unless a position is given. */
 export function useRestoreHabit() {
-  return useOptimisticHabits<string>(
-    (id) => {
+  return useOptimisticHabits<HabitRestore>(
+    (restore) => {
+      const { id, position } = restoreOf(restore);
       getDb().transaction((tx) => {
         tx.update(habitsHabits)
-          .set({ archivedAt: null, position: nextPosition(tx) })
+          .set({ archivedAt: null, position: position ?? nextPosition(tx) })
           .where(eq(habitsHabits.id, id))
           .run();
       });
     },
-    (id, { active, archived }) => {
+    (restore, { active, archived }, end) => {
+      const { id, position } = restoreOf(restore);
       const habit = archived.find((item) => item.id === id);
       return {
         active: habit
-          ? [...active, { ...habit, archivedAt: null, position: endPosition(active) }].sort(
-              byPosition,
-            )
+          ? [...active, { ...habit, archivedAt: null, position: position ?? end }].sort(byPosition)
           : active,
         archived: archived.filter((item) => item.id !== id),
       };

@@ -44,7 +44,11 @@ export type DayGroup<T extends EntryLike> = { date: string; entries: T[]; net: n
 /** Newest day first; inside a day, the last saved first. */
 export function groupByDay<T extends EntryLike>(entries: readonly T[]): DayGroup<T>[] {
   const days = new Map<string, T[]>();
-  for (const entry of entries) days.set(entry.date, [...(days.get(entry.date) ?? []), entry]);
+  for (const entry of entries) {
+    const day = days.get(entry.date);
+    if (day) day.push(entry);
+    else days.set(entry.date, [entry]);
+  }
   return [...days.entries()]
     .sort(([a], [b]) => (a < b ? 1 : -1))
     .map(([date, list]) => {
@@ -55,6 +59,36 @@ export function groupByDay<T extends EntryLike>(entries: readonly T[]): DayGroup
 
 export type ItemLike = { entryId: string; amountMinor: number; categoryId: string };
 
+/** Items by the entry they belong to, in their given order. */
+export function groupItems<T extends { entryId: string }>(items: readonly T[]): Map<string, T[]> {
+  const itemsOf = new Map<string, T[]>();
+  for (const item of items) {
+    const list = itemsOf.get(item.entryId);
+    if (list) list.push(item);
+    else itemsOf.set(item.entryId, [item]);
+  }
+  return itemsOf;
+}
+
+/**
+ * Categories with the ones used last in front, so the usual pick is one tap away; those not used in
+ * `entries` keep the order of the list behind them.
+ */
+export function byRecentUse<T extends { id: string }>(
+  categories: readonly T[],
+  entries: readonly Pick<EntryLike, 'categoryId' | 'createdAt'>[],
+): T[] {
+  const last = new Map<string, string>();
+  for (const { categoryId, createdAt } of entries) {
+    if (categoryId && createdAt > (last.get(categoryId) ?? '')) last.set(categoryId, createdAt);
+  }
+  // Array.sort is stable, so equal ones stay in list order.
+  return [...categories].sort((a, b) => {
+    const [x, y] = [last.get(a.id) ?? '', last.get(b.id) ?? ''];
+    return x === y ? 0 : x < y ? 1 : -1;
+  });
+}
+
 /**
  * How much of an expense goes to each category, in RSD. An entry with items splits its RSD value
  * over the items (the parts add up exactly); one without goes whole to its own category.
@@ -63,8 +97,7 @@ export function spendingByCategory(
   entries: readonly EntryLike[],
   items: readonly ItemLike[],
 ): Map<string, number> {
-  const itemsOf = new Map<string, ItemLike[]>();
-  for (const item of items) itemsOf.set(item.entryId, [...(itemsOf.get(item.entryId) ?? []), item]);
+  const itemsOf = groupItems(items);
   const spent = new Map<string, number>();
   const add = (categoryId: string, minor: number) =>
     spent.set(categoryId, (spent.get(categoryId) ?? 0) + minor);

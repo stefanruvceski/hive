@@ -1,4 +1,4 @@
-# Wallet: opens from its Home card, adds a card by typing its number, opens it and deletes it with Undo.
+# Wallet: opens from its Home card, adds a card by typing its number, edits it, opens it and deletes it with Undo.
 appId: com.ruvceski.hive.dev
 tags:
   - wallet
@@ -26,6 +26,24 @@ tags:
 - tapOn: 'Maestro card'
 - assertVisible:
     id: 'wallet-card-barcode'
+- tapOn:
+    id: 'wallet-card-enlarge'
+- tapOn:
+    id: 'wallet-code-full-screen'
+# Pin, Edit and Delete are in the menu.
+- tapOn:
+    id: 'wallet-card-menu'
+- tapOn:
+    id: 'wallet-card-edit'
+- tapOn:
+    id: 'wallet-card-note'
+- inputText: 'Edited'
+- hideKeyboard
+- tapOn:
+    id: 'wallet-card-save'
+- assertVisible: 'Edited'
+- tapOn:
+    id: 'wallet-card-menu'
 - tapOn:
     id: 'wallet-card-delete'
 - tapOn: 'Delete'

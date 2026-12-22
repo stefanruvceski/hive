@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react';
+import type { ReactElement, Ref } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -14,22 +14,37 @@ type ListProps<T> = {
   data: readonly T[];
   keyExtractor: (item: T) => string;
   renderItem: (item: T) => ReactElement;
+  /** What scrolls under the rows. */
+  footer?: ReactElement;
+  listRef?: Ref<FlatList<T>>;
 };
 
 /**
  * A growing list as the body of a `WalletScreen scrolls={false}`: only the rows on screen are
  * rendered, with the same width, gaps and bottom inset as the scrolling body.
  */
-export function WalletList<T>({ id, header, data, keyExtractor, renderItem }: ListProps<T>) {
+export function WalletList<T>({
+  id,
+  header,
+  data,
+  keyExtractor,
+  renderItem,
+  footer,
+  listRef,
+}: ListProps<T>) {
   const insets = useSafeAreaInsets();
   return (
     <FlatList
+      ref={listRef}
       data={data}
       keyExtractor={keyExtractor}
       renderItem={({ item }) => renderItem(item)}
       ListHeaderComponent={header}
       ListHeaderComponentStyle={styles.listHeader}
+      ListFooterComponent={footer}
+      ListFooterComponentStyle={styles.listFooter}
       ItemSeparatorComponent={Separator}
+      keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={[styles.width, { paddingBottom: insets.bottom + Spacing.five }]}
       testID={`${id}-content`}
@@ -49,5 +64,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Layout.screenMargin,
   },
   listHeader: { gap: Layout.sectionGap, marginBottom: Spacing.two },
+  listFooter: { gap: Layout.sectionGap, marginTop: Layout.sectionGap },
   separator: { height: Spacing.two },
 });

@@ -1,22 +1,35 @@
 import { useState } from 'react';
+import { Alert } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { SaveButton } from '@/components/ui/save-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
+import { useFormatDate } from '@/hooks/use-format-date';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
-import { baseCurrency, currencies, minorToText, parseAmount } from '@/utils/amount';
+import { amountError, baseCurrency, currencies, minorToField, parseAmount } from '@/utils/amount';
 import { goBack } from '@/utils/navigation';
 
 import { type Category, useCategories } from '../../data/queries';
-import { type Rule, useRecurring, useSaveRule } from '../../data/recurring-queries';
+import {
+  type Rule,
+  useCatchUpRecurring,
+  useRecurring,
+  useSaveRule,
+} from '../../data/recurring-queries';
 import type { CategoryKind, Frequency } from '../../data/schema';
-import { isIsoDate } from '../../domain/dates';
+import { addDays, isIsoDate, isoWeekday } from '../../domain/dates';
 import { type Business, ownerForView, ownerOf, spaceOfOwner } from '../../domain/owners';
-import { weekdayName } from '../../domain/recurring';
+import {
+  describeRule,
+  nextOccurrence,
+  occurrences,
+  usesWeekday,
+  weekdayShortNames,
+} from '../../domain/recurring';
 import { DateField } from '../components/date-field';
-import { Chips, Field, Group } from '../components/fields';
+import { Chips, Field, FieldLabel, Group } from '../components/fields';
 import { Gate } from '../components/gate';
 import { MoneyScreen } from '../components/money-screen';
 import { useMoneyView } from '../components/use-money-view';
@@ -25,16 +38,19 @@ const kindOptions = [
   { value: 'expense', label: 'Expense' },
   { value: 'income', label: 'Income' },
 ] as const;
-/** 1 (Monday) to 7 (Sunday) for a `YYYY-MM-DD` day. */
-function isoWeekday(iso: string): number {
-  const [year = 0, month = 1, date = 1] = iso.split('-').map(Number);
-  return ((new Date(year, month - 1, date).getDay() + 6) % 7) + 1;
-}
 
 const frequencyOptions = [
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'weekly', label: 'Weekly' },
+  { value: 'weekly', label: 'Every week' },
+  { value: 'fortnightly', label: 'Every 2 weeks' },
+  { value: 'monthly', label: 'Every month' },
+  { value: 'quarterly', label: 'Every 3 months' },
+  { value: 'yearly', label: 'Every year' },
 ] as const;
+
+const weekdayOptions = weekdayShortNames.map((label, index) => ({
+  value: String(index + 1),
+  label,
+}));
 
 /** Add or edit a recurring rule. Editing changes what comes next; entries already made stay. */
 export function MoneyRule({ id }: { id?: string }) {
@@ -69,7 +85,7 @@ export function MoneyRule({ id }: { id?: string }) {
       title={title}
       rule={rule}
       categories={categories.data ?? []}
-      businesses={scope.live}
+      businesses={scope.businesses.filter((b) => !b.archivedAt || b.id === rule?.businessId)}
       startOwner={rule ? ownerOf(rule) : ownerForView(scope.view)}
     />
   );
@@ -89,10 +105,12 @@ function RuleForm({
   startOwner: string;
 }) {
   const today = useToday();
+  const formatDate = useFormatDate();
   const save = useSaveRule();
+  const catchUp = useCatchUpRecurring();
   const guard = useSubmitGuard();
   const [kind, setKind] = useState<CategoryKind>(rule?.kind ?? 'expense');
-  const [amount, setAmount] = useState(rule ? minorToText(rule.amountMinor) : '');
+  const [amount, setAmount] = useState(rule ? minorToField(rule.amountMinor) : '');
   const [currency, setCurrency] = useState(rule?.currency ?? baseCurrency);
   const [categoryId, setCategoryId] = useState<string | null>(rule?.categoryId ?? null);
   const [note, setNote] = useState(rule?.note ?? '');
@@ -119,51 +137,69 @@ function RuleForm({
     (c) => c.space === space && c.kind === kind && (!c.archivedAt || c.id === rule?.categoryId),
   );
 
+  const weekly = usesWeekday(frequency);
   const changeFrequency = (next: Frequency) => {
     setFrequency(next);
-    const current = Number(day);
-    if (next === 'weekly' && !(Number.isInteger(current) && current >= 1 && current <= 7))
-      setDay(String(isoWeekday(today)));
+    // 1-7 is a weekday and 1-31 a day of the month: one means nothing as the other.
+    if (usesWeekday(next) !== weekly) {
+      setDay(String(usesWeekday(next) ? isoWeekday(today) : Number(start.slice(8, 10))));
+    }
   };
   const chosen = choices.some((c) => c.id === categoryId) ? categoryId : null;
+  const dayNumber = Number(day);
+  const dayFits = Number.isInteger(dayNumber) && dayNumber >= 1 && dayNumber <= (weekly ? 7 : 31);
+  const schedule =
+    dayFits && isIsoDate(start)
+      ? { frequency, day: dayNumber, startDate: start, endDate: rule?.endDate ?? null }
+      : null;
+  const next = schedule ? nextOccurrence(schedule, addDays(today, rule ? 0 : -1)) : null;
 
   const submit = () => {
     const minor = parseAmount(amount);
-    const dayNumber = Number(day);
-    const max = frequency === 'weekly' ? 7 : 31;
-    if (minor === null) return setError('Enter an amount greater than zero.');
+    if (minor === null) return setError(amountError(amount));
     if (!chosen) return setError('Choose a category.');
-    if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > max)
-      return setError(
-        frequency === 'weekly'
-          ? 'Weekday must be 1 (Monday) to 7 (Sunday).'
-          : 'Day must be 1 to 31.',
-      );
-    if (!isIsoDate(start)) return setError('Enter the start date as YYYY-MM-DD.');
+    if (!schedule) return setError('Day must be 1 to 31.');
     setError(null);
-    guard((release) =>
-      save.mutate(
-        {
-          id: rule?.id,
-          space,
-          businessId: owner === 'private' ? null : owner,
-          kind,
-          amountMinor: minor,
-          currency,
-          categoryId: chosen,
-          note,
-          frequency,
-          day: dayNumber,
-          startDate: start,
-        },
-        {
-          onSuccess: () => leave(() => goBack()),
-          onError: () => {
-            release();
-            setError('Could not save. Try again.');
+    const draft = {
+      id: rule?.id,
+      space,
+      businessId: owner === 'private' ? null : owner,
+      kind,
+      amountMinor: minor,
+      currency,
+      categoryId: chosen,
+      note,
+      frequency,
+      day: dayNumber,
+      startDate: start,
+    };
+    const send = (skipPast?: boolean) =>
+      guard((release) =>
+        save.mutate(
+          { ...draft, skipPast },
+          {
+            onSuccess: () => {
+              // What is due already appears right away, not the next time Money opens.
+              catchUp.mutate(today);
+              leave(() => goBack());
+            },
+            onError: () => {
+              release();
+              setError('Could not save. Try again.');
+            },
           },
-        },
-      ),
+        ),
+      );
+    const past = rule ? 0 : occurrences(schedule, start, addDays(today, -1)).length;
+    if (past === 0) return send();
+    Alert.alert(
+      'This rule starts in the past',
+      `It was due ${past} ${past === 1 ? 'time' : 'times'} since ${formatDate(start)}. Add ${past === 1 ? 'that entry' : 'those entries'} too?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Only from today', onPress: () => send(true) },
+        { text: `Add ${past} ${past === 1 ? 'entry' : 'entries'}`, onPress: () => send() },
+      ],
     );
   };
 
@@ -171,6 +207,7 @@ function RuleForm({
     <MoneyScreen
       id="money-rule"
       title={title}
+      error={error}
       trailing={<SaveButton onPress={submit} disabled={save.isPending} testID="money-rule-save" />}>
       <SegmentedControl
         options={kindOptions}
@@ -188,6 +225,7 @@ function RuleForm({
             ]}
             value={owner}
             onChange={setOwner}
+            label="Owner"
             idPrefix="money-rule-owner"
           />
         </Group>
@@ -197,14 +235,17 @@ function RuleForm({
           label="Amount"
           value={amount}
           onChangeText={setAmount}
-          placeholder="0.00"
+          placeholder="0"
           keyboardType="decimal-pad"
+          autoFocus={!rule}
+          selectTextOnFocus
           testID="money-rule-amount"
         />
         <Chips
           options={currencies.map((c) => ({ value: c, label: c }))}
           value={currency}
           onChange={setCurrency}
+          label="Currency"
           idPrefix="money-rule-currency"
         />
       </Group>
@@ -213,31 +254,46 @@ function RuleForm({
           options={choices.map((c) => ({ value: c.id, label: `${c.emoji} ${c.name}` }))}
           value={chosen}
           onChange={setCategoryId}
+          label="Category"
           idPrefix="money-rule-category"
         />
       </Group>
       <Group title="Repeats">
-        <SegmentedControl
+        <Chips<Frequency>
           options={frequencyOptions}
           value={frequency}
           onChange={changeFrequency}
-          label="Frequency"
-          testID="money-rule-frequency"
+          label="Repeats"
+          idPrefix="money-rule-frequency"
         />
-        <Field
-          label={frequency === 'weekly' ? 'Weekday, 1 to 7' : 'Day of month, 1 to 31'}
-          value={day}
-          onChangeText={setDay}
-          keyboardType="number-pad"
-          maxLength={2}
-          testID="money-rule-day"
-        />
-        {frequency === 'weekly' && Number(day) >= 1 && Number(day) <= 7 ? (
-          <ThemedText
-            type="footnote"
-            themeColor="textTertiary">{`Every ${weekdayName(Number(day))}`}</ThemedText>
-        ) : null}
+        {weekly ? (
+          <>
+            <FieldLabel>On</FieldLabel>
+            <Chips
+              options={weekdayOptions}
+              value={day}
+              onChange={setDay}
+              label="Weekday"
+              idPrefix="money-rule-weekday"
+            />
+          </>
+        ) : (
+          <Field
+            label="Day of the month, 1 to 31"
+            value={day}
+            onChangeText={setDay}
+            keyboardType="number-pad"
+            maxLength={2}
+            selectTextOnFocus
+            testID="money-rule-day"
+          />
+        )}
         <DateField label="Starts" value={start} onChange={setStart} testID="money-rule-start" />
+        {schedule ? (
+          <ThemedText type="footnote" themeColor="textTertiary" testID="money-rule-schedule">
+            {`${describeRule(schedule)}${next ? ` · next on ${formatDate(next)}` : ''}`}
+          </ThemedText>
+        ) : null}
       </Group>
       <Group title="Note">
         <Field
@@ -248,11 +304,6 @@ function RuleForm({
           testID="money-rule-note"
         />
       </Group>
-      {error ? (
-        <ThemedText themeColor="danger" role="alert" testID="money-rule-error">
-          {error}
-        </ThemedText>
-      ) : null}
     </MoneyScreen>
   );
 }

@@ -37,43 +37,35 @@ const importPath = moduleId
   : `@/screens/${screenName}`;
 const routePath = moduleId ? `src/app/${moduleId}/${screenName}.tsx` : `src/app/${screenName}.tsx`;
 
-const screen = `import { ScrollView, StyleSheet } from 'react-native';
-
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+const screen = `import { ThemedText } from '@/components/themed-text';
+import { ModuleScreen } from '@/components/ui/module-screen';
 
 export function ${component}() {
   return (
-    <ThemedView style={styles.container} testID="${testId}-screen">
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.content}>
-        <ThemedText themeColor="textSecondary">${title}</ThemedText>
-      </ScrollView>
-    </ThemedView>
+    <ModuleScreen id="${testId}" title="${title}">
+      <ThemedText themeColor="textSecondary">${title}</ThemedText>
+    </ModuleScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
-});
 `;
 
 const test = `import { render, screen } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ${component} } from './index';
 
+const metrics = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 47, left: 0, right: 0, bottom: 34 },
+};
+
 describe('${component}', () => {
   it('renders', async () => {
-    await render(<${component} />);
+    await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <${component} />
+      </SafeAreaProvider>,
+    );
 
     expect(screen.getByTestId('${testId}-screen')).toBeOnTheScreen();
   });
@@ -87,7 +79,7 @@ import { ${component} } from '${importPath}';
 export default function ${component}Route() {
   return (
     <>
-      <Stack.Screen options={{ title: '${title}' }} />
+      <Stack.Screen options={{ title: '${title}', headerShown: false }} />
       <${component} />
     </>
   );

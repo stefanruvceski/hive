@@ -4,7 +4,9 @@ import { getTableColumns, getTableName, type Table } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 
 import { getDb, withoutForeignKeys } from '@/lib/db/client';
-import { coreEvents } from '@/lib/db/schema';
+import { schemaVersion } from '@/lib/db/schema-version';
+import type { DbTx } from '@/lib/events';
+import { clearOutbox, readOutbox, restoreOutbox } from '@/lib/events/outbox-backup';
 
 import { type AppBackup, buildAppBackup } from './app-backup';
 
@@ -19,7 +21,7 @@ export function readAppBackup(tables: readonly Table[], now = new Date()): AppBa
       .select()
       .from(table as SQLiteTable)
       .all();
-  return buildAppBackup(rows, now);
+  return buildAppBackup(rows, now, { schema: schemaVersion(), outbox: readOutbox() });
 }
 
 /**
@@ -36,12 +38,18 @@ export const batchSize = (table: Table): number =>
  *
  * Events not yet consumed are dropped in the same transaction: they describe the data being
  * replaced, and a consumer reading them after the restore would rebuild rows the backup does not
- * have (a receipt saved after the backup would come back as a phantom money entry).
+ * have (a receipt saved after the backup would come back as a phantom money entry). The backup's own
+ * waiting events take their place; for a file from before those were saved, `republish` announces
+ * the restored data again.
  */
-export function replaceFromBackup(tables: readonly Table[], backup: AppBackup): void {
+export function replaceFromBackup(
+  tables: readonly Table[],
+  backup: AppBackup,
+  republish: (tx: DbTx) => void = () => undefined,
+): void {
   withoutForeignKeys(() =>
     getDb().transaction((tx) => {
-      tx.delete(coreEvents).run();
+      clearOutbox(tx);
       for (const table of [...tables].reverse()) tx.delete(table as SQLiteTable).run();
       for (const table of tables) {
         const rows = backup.tables[getTableName(table)] ?? [];
@@ -52,6 +60,8 @@ export function replaceFromBackup(tables: readonly Table[], backup: AppBackup): 
             .run();
         }
       }
+      if (backup.outbox) restoreOutbox(tx, backup.outbox);
+      else republish(tx);
     }),
   );
 }

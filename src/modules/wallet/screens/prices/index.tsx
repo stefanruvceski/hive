@@ -5,10 +5,14 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
+import { FormError } from '@/components/ui/form-error';
+import { Field, Group } from '@/components/ui/form-fields';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { LoadingState } from '@/components/ui/loading-state';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { TextButton } from '@/components/ui/text-button';
 import { Layout, Spacing } from '@/constants/theme';
+import { useFormatDate } from '@/hooks/use-format-date';
 
 import {
   type PriceBook,
@@ -22,8 +26,7 @@ import { groupOf } from '../../domain/aliases';
 import { searchProducts } from '../../domain/price-book';
 import { slug } from '../../domain/price-chart';
 import { formatAmount } from '../../domain/receipt-stats';
-import { TextButton } from '../components/text-button';
-import { TextField } from '../components/text-field';
+import { SearchField } from '../components/search-field';
 import { rowLines, useStackedRow } from '../components/use-stacked-row';
 import { WalletList, WalletScreen } from '../components/wallet-screen';
 
@@ -86,9 +89,16 @@ function usePicks() {
   return { picked, toggle, clear: () => setPicked([]) };
 }
 
+function NotSaved() {
+  return (
+    <FormError message="That change was not saved. Try again." testID="wallet-prices-failed" />
+  );
+}
+
 function Products({ book, viewPicker }: { book: PriceBook; viewPicker: ReactElement }) {
   const stacked = useStackedRow();
   const lines = rowLines(stacked);
+  const formatDate = useFormatDate();
   const [query, setQuery] = useState('');
   const [merging, setMerging] = useState(false);
   const { picked, toggle, clear } = usePicks();
@@ -98,7 +108,7 @@ function Products({ book, viewPicker }: { book: PriceBook; viewPicker: ReactElem
   const header = (
     <View style={styles.list}>
       {viewPicker}
-      <TextField
+      <SearchField
         label="Search products"
         placeholder="Search products"
         value={query}
@@ -128,6 +138,7 @@ function Products({ book, viewPicker }: { book: PriceBook; viewPicker: ReactElem
           />
         ) : null}
       </View>
+      {merge.isError ? <NotSaved /> : null}
       {shown.length === 0 ? (
         <ThemedText themeColor="textSecondary" testID="wallet-prices-no-match">
           No product matches &ldquo;{query}&rdquo;.
@@ -147,9 +158,13 @@ function Products({ book, viewPicker }: { book: PriceBook; viewPicker: ReactElem
         return (
           <Pressable
             key={p.key}
-            role="button"
-            aria-label={p.name}
-            aria-selected={merging ? chosen : undefined}
+            role={merging ? 'checkbox' : 'button'}
+            aria-checked={merging ? chosen : undefined}
+            aria-label={
+              cheapest
+                ? `${p.name}, cheapest in ${cheapest.shop}, ${formatAmount(cheapest.last)} RSD${p.unit ? ` per ${p.unit}` : ''}, ${formatDate(cheapest.lastDate)}`
+                : p.name
+            }
             testID={`wallet-prices-product-${slug(p.key)}`}
             onPress={() =>
               merging
@@ -168,7 +183,7 @@ function Products({ book, viewPicker }: { book: PriceBook; viewPicker: ReactElem
                 </ThemedText>
                 <ThemedText type="footnote" numberOfLines={lines}>
                   {p.count}× · {p.shops.length} {p.shops.length === 1 ? 'shop' : 'shops'}
-                  {cheapest ? ` · cheapest ${cheapest.shop}` : ''}
+                  {cheapest ? ` · cheapest ${cheapest.shop}, ${formatDate(cheapest.lastDate)}` : ''}
                 </ThemedText>
               </View>
               {cheapest ? (
@@ -221,6 +236,7 @@ function Shops({ book }: { book: PriceBook }) {
           />
         ) : null}
       </View>
+      {merge.isError || rename.isError || unmerge.isError ? <NotSaved /> : null}
       {book.shops.map((s) => {
         const chosen = picked.includes(s.key);
         const open = editing === s.key;
@@ -228,7 +244,9 @@ function Shops({ book }: { book: PriceBook }) {
         return (
           <View key={s.key} style={styles.list}>
             <Pressable
-              role="button"
+              role={merging ? 'checkbox' : 'button'}
+              aria-checked={merging ? chosen : undefined}
+              aria-expanded={merging ? undefined : open}
               aria-label={s.name}
               testID={`wallet-shop-${slug(s.key)}`}
               onPress={() => {
@@ -236,7 +254,7 @@ function Shops({ book }: { book: PriceBook }) {
                 setName(s.name);
                 setEditing(open ? null : s.key);
               }}>
-              <GlassSurface kind="glass" radius={Layout.radius.row} style={styles.row}>
+              <GlassSurface kind="glass" blur={false} radius={Layout.radius.row} style={styles.row}>
                 <View style={styles.texts}>
                   <ThemedText numberOfLines={lines}>
                     {merging ? (chosen ? '☑ ' : '☐ ') : ''}
@@ -251,12 +269,15 @@ function Shops({ book }: { book: PriceBook }) {
             </Pressable>
             {open ? (
               <View style={styles.list}>
-                <TextField
-                  label="Shop name"
-                  value={name}
-                  onChangeText={setName}
-                  testID="wallet-shop-name"
-                />
+                <Group>
+                  <Field
+                    label="Shop name"
+                    value={name}
+                    onChangeText={setName}
+                    autoCorrect={false}
+                    testID="wallet-shop-name"
+                  />
+                </Group>
                 <View style={styles.actions}>
                   <TextButton
                     label="Save name"
@@ -270,7 +291,7 @@ function Shops({ book }: { book: PriceBook }) {
                   {merged ? (
                     <TextButton
                       label="Unmerge"
-                      tone="danger"
+                      destructive
                       onPress={() => {
                         unmerge.mutate(s.key);
                         setEditing(null);

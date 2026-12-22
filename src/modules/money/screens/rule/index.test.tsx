@@ -85,11 +85,11 @@ describe('MoneyRule', () => {
     await user.press(screen.getByTestId('money-rule-save'));
     expect(screen.getByTestId('money-rule-error')).toHaveTextContent(/category/);
     await user.press(screen.getByTestId('money-rule-category-food'));
-    await user.press(screen.getByTestId('money-rule-frequency-weekly'));
+    // A weekday is picked from chips (F23), so only a day of the month can be wrong.
     await user.clear(screen.getByTestId('money-rule-day'));
-    await user.type(screen.getByTestId('money-rule-day'), '9');
+    await user.type(screen.getByTestId('money-rule-day'), '45');
     await user.press(screen.getByTestId('money-rule-save'));
-    expect(screen.getByTestId('money-rule-error')).toHaveTextContent(/Weekday/);
+    expect(screen.getByTestId('money-rule-error')).toHaveTextContent(/Day must be 1 to 31/);
     expect(save).not.toHaveBeenCalled();
   });
 });
@@ -153,7 +153,7 @@ describe('MoneyRule, edge cases', () => {
     await user.press(screen.getByTestId('money-rule-frequency-weekly'));
 
     // 2 November 2026 is a Monday.
-    expect(screen.getByTestId('money-rule-day')).toHaveDisplayValue('1');
+    expect(screen.getByTestId('money-rule-weekday-1')).toBeChecked();
   });
 
   it('shows an error and allows another try when saving fails, but sends one save per tap', async () => {

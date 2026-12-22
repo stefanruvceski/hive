@@ -7,6 +7,9 @@ import { expense, loaded, metrics, mutation, state } from '../test-data';
 
 jest.mock('../../data/queries');
 jest.mock('expo-router', () => ({
+  // The unsaved-changes guard (useConfirmDiscard) has its own test.
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: jest.fn(),
   router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() },
 }));
 

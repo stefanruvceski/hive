@@ -1,4 +1,4 @@
-# Habits year dashboard (#15): add a habit, mark it done today, open Year → the heatmap and the
+# Habits year dashboard (#15): add a habit, mark it done today, open History and its Year → the heatmap and the
 # insights show it; the next-year button is disabled; the previous year is empty.
 # Run locally: pnpm test:e2e   (needs a dev build installed on the simulator/emulator)
 appId: com.ruvceski.hive.dev
@@ -20,7 +20,9 @@ tags:
 - tapOn:
     id: 'habits-check-.*'
 - tapOn:
-    id: 'habits-year'
+    id: 'habits-history'
+- tapOn:
+    id: 'habits-history-view-year'
 - assertVisible:
     id: 'habits-year-screen'
 - assertVisible:

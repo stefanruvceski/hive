@@ -1,8 +1,8 @@
-import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlassSurface } from '@/components/ui/glass-surface';
+import { Icon } from '@/components/ui/icon';
 import { Layout } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { AppActions } from '@/utils/home-edits';
@@ -91,7 +91,7 @@ export function ActionBar({ name, actions, onPin, onUnpin, onHide, onCancel }: P
           testID="customize-cancel">
           {({ pressed }) => (
             <View style={pressed && styles.dimmed}>
-              <SymbolView
+              <Icon
                 name={{ ios: 'xmark', android: 'close', web: 'close' }}
                 size={Layout.customize.bar.glyph}
                 tintColor={theme.iconMuted}

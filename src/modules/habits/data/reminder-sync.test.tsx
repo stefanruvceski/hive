@@ -1,4 +1,5 @@
-import { renderHook } from '@testing-library/react-native';
+import { act, renderHook } from '@testing-library/react-native';
+import { AppState } from 'react-native';
 
 import { useCompletions, useHabits } from './queries';
 import { hasReminderPermission, scheduleReminders } from './reminder-notifications';
@@ -54,7 +55,8 @@ describe('useReminderSync', () => {
     await settle();
 
     const planned = jest.mocked(scheduleReminders).mock.calls[0]?.[0] ?? [];
-    expect(planned).toHaveLength(7);
+    // Two weeks in detail, then a plain one a day up to a month (D15).
+    expect(planned).toHaveLength(30);
     expect(planned[0]).toMatchObject({
       id: '2026-11-03-evening',
       body: expect.stringContaining('Run'),
@@ -95,5 +97,42 @@ describe('useReminderSync', () => {
     await settle();
 
     expect(scheduleReminders).not.toHaveBeenCalled();
+  });
+
+  it('plans once for several ticks in a row', async () => {
+    load();
+    const { rerender } = await renderHook(() => useReminderSync());
+    await settle();
+    expect(scheduleReminders).toHaveBeenCalledTimes(1);
+
+    for (const date of ['2026-11-01', '2026-11-02', '2026-11-03']) {
+      load({ completions: [{ habitId: 'run', date }] });
+      await rerender(undefined);
+      await jest.advanceTimersByTimeAsync(200);
+    }
+    expect(scheduleReminders).toHaveBeenCalledTimes(1);
+    await jest.advanceTimersByTimeAsync(500);
+
+    expect(scheduleReminders).toHaveBeenCalledTimes(2);
+    const planned = jest.mocked(scheduleReminders).mock.calls[1]?.[0] ?? [];
+    expect(planned.map((p) => p.id)).not.toContain('2026-11-03-evening');
+  });
+
+  it('looks again when the app comes back: the permission or the time zone may have changed', async () => {
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    load();
+    jest.mocked(hasReminderPermission).mockResolvedValue(false);
+    await renderHook(() => useReminderSync());
+    await settle();
+    expect(scheduleReminders).not.toHaveBeenCalled();
+
+    jest.mocked(hasReminderPermission).mockResolvedValue(true);
+    await act(async () => {
+      for (const [event, listener] of listen.mock.calls) if (event === 'change') listener('active');
+    });
+    await jest.advanceTimersByTimeAsync(500);
+
+    expect(scheduleReminders).toHaveBeenCalledTimes(1);
+    listen.mockRestore();
   });
 });

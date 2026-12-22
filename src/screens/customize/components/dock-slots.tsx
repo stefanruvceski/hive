@@ -1,9 +1,9 @@
-import { SymbolView } from 'expo-symbols';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { AppIcon } from '@/components/ui/app-icon';
 import { GlassCard } from '@/components/ui/glass-card';
+import { Icon } from '@/components/ui/icon';
 import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { HiveModule } from '@/modules/registry';
@@ -28,7 +28,7 @@ export function DockSlots({ pinned, selectedId, onSelect }: Props) {
     <GlassCard edgeColor={theme.accentEdge} style={styles.section} testID="customize-dock">
       <View style={styles.header}>
         <View style={styles.title}>
-          <SymbolView
+          <Icon
             name={{ ios: 'pin.fill', android: 'push_pin', web: 'push_pin' }}
             size={Layout.customize.headingGlyph}
             tintColor={theme.accentText}
@@ -48,12 +48,7 @@ export function DockSlots({ pinned, selectedId, onSelect }: Props) {
             item={{ kind: 'app', moduleId: app.id, pinned: true, fromDock: true }}
             zone={{ type: 'dock', slot }}
             ghost={
-              <AppIcon
-                tint={app.tint}
-                icon={app.icon}
-                label={app.title}
-                testID={`customize-dock-${app.id}-ghost`}
-              />
+              <AppIcon tint={app.tint} icon={app.icon} testID={`customize-dock-${app.id}-ghost`} />
             }>
             <SelectableApp
               app={app}

@@ -231,3 +231,55 @@ describe('verificationUrl, the host inside another address', () => {
     expect(verificationUrl('[https://suf.purs.gov.rs/v/?vl=abc]')).toBe(url);
   });
 });
+
+describe('receipts that are not purchases', () => {
+  const answer = (journal: string | null, invoiceType?: number) =>
+    parseReceipt(
+      base,
+      JSON.stringify({
+        invoiceRequest: { businessName: 'Restoran', invoiceType, transactionType: 0 },
+        invoiceResult: { totalAmount: 600 },
+        journal,
+      }),
+    );
+
+  it('reads what was printed', () => {
+    expect(parseJournal(base, fuelJournal).kind).toBe('normal');
+    const proforma = fuelJournal.replace('ПРОМЕТ ПРОДАЈА', 'ПРЕДРАЧУН ПРОДАЈА');
+    expect(parseJournal(base, proforma).kind).toBe('proforma');
+    expect(answer(proforma)?.kind).toBe('proforma');
+  });
+
+  it('uses the number in the answer only when nothing is printed', () => {
+    expect(answer(null, 2)?.kind).toBe('copy');
+    expect(answer(fuelJournal, 1)?.kind).toBe('normal');
+    expect(answer(null)?.kind).toBe('normal');
+  });
+});
+
+describe('answers without a receipt', () => {
+  it('does not take an empty answer for a receipt that was read', () => {
+    const empty = '{"isValid":false,"invoiceRequest":{},"invoiceResult":{}}';
+    expect(parseReceipt(base, empty)).toMatchObject({ status: 'failed' });
+    expect(parseReceipt(base, '{"invoiceRequest":{},"invoiceResult":{}}')).toBeNull();
+    expect(parseReceipt(base, '<pre>ПИБ: 100000001</pre>')).toBeNull();
+  });
+});
+
+describe('printed items', () => {
+  const header = 'Назив   Цена         Кол.         Укупно';
+  const numbers = '     100,00          1          100,00';
+
+  it('joins a name cut at the edge of the paper without a space', () => {
+    const cut = 'EVRO PREMIJUM BEZOLOVNI BENZIN SUPER BMB';
+    expect(cut).toHaveLength(40);
+    expect(journalItems([header, cut, '-95 (Ђ)', numbers])[0]?.name).toBe(`${cut}-95`);
+    expect(journalItems([header, 'HLEB BELI', 'SECENI (Ђ)', numbers])[0]?.name).toBe(
+      'HLEB BELI SECENI',
+    );
+  });
+
+  it('reads a weight printed with a dot', () => {
+    expect(number('0.535')).toBe(0.535);
+  });
+});

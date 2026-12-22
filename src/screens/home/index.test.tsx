@@ -1,10 +1,10 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { render, screen, userEvent, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { StyleSheet, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Layout } from '@/constants/theme';
-import { useAppSettings } from '@/hooks/use-app-settings';
+import { useAppSettings, useSetAppSetting } from '@/hooks/use-app-settings';
 import { useAppUsage, useRecordAppOpen } from '@/hooks/use-app-usage';
 import { useHomeLayout } from '@/hooks/use-home-layout';
 import type { HiveModule } from '@/modules/registry';
@@ -83,6 +83,12 @@ describe('Home', () => {
     );
     await userEvent.setup().press(screen.getByRole('button', { name: 'Settings' }));
     expect(router.push).toHaveBeenCalledWith('/settings');
+  });
+
+  it('has a Search button that opens the search across apps', async () => {
+    await render(home);
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Search' }));
+    expect(router.push).toHaveBeenCalledWith('/search');
   });
 
   it('says no apps exist yet, without a Customize button, when there are no modules', async () => {
@@ -391,5 +397,121 @@ describe('Home, room above the Dock', () => {
     const style = StyleSheet.flatten(screen.getByTestId('home-scroll').props.contentContainerStyle);
     // Inset 34 lifts the Dock 6 pt above its usual 28 pt gap.
     expect(style.paddingBottom).toBe(Layout.home.scrimBottom + 6);
+  });
+});
+
+describe('Home on every size', () => {
+  const phone = (width: number, fontScale = 1) =>
+    jest.mocked(useWindowDimensions).mockReturnValue({ width, height: 844, scale: 3, fontScale });
+  const flat = (testID: string) =>
+    StyleSheet.flatten(screen.getByTestId(testID, { includeHiddenElements: true }).props.style);
+  afterEach(() => phone(390));
+
+  it('fits two cards and their tiles on a 320 dp phone', async () => {
+    phone(320);
+    mockModules.push(
+      ...['a', 'b', 'c', 'd'].map((id) => module(id, 'money', 'money')),
+      module('books', 'creative', 'books'),
+    );
+    await render(home);
+
+    expect(flat('home-groups').width).toBeLessThanOrEqual(320 - 24);
+    const card = flat('home-group-money-card');
+    const icon = flat('home-app-a');
+    expect(2 * icon.width + 3 * card.padding).toBeLessThanOrEqual(card.width);
+    expect(icon.width).toBeGreaterThanOrEqual(48);
+  });
+
+  it.each([320, 390, 1200])('lines the header up with the cards on a %s wide window', async (w) => {
+    phone(w);
+    mockModules.push(module('books', 'creative', 'books'));
+    await render(home);
+
+    const { paddingHorizontal } = flat('home-header');
+    expect(paddingHorizontal).toBe((w - flat('home-groups').width) / 2);
+  });
+
+  it('starts the content under the header before the header is measured', async () => {
+    phone(390);
+    mockModules.push(module('books', 'creative', 'books'));
+    await render(home);
+
+    const { paddingTop } = StyleSheet.flatten(
+      screen.getByTestId('home-scroll').props.contentContainerStyle,
+    );
+    // Status bar 47, offset 11, a date and a title line, then the usual gap.
+    expect(paddingTop).toBeGreaterThan(47 + 11 + 36 + Layout.home.sectionGap);
+  });
+
+  it('scrolls the header away at the largest text sizes instead of covering half the screen', async () => {
+    phone(390, 2);
+    mockModules.push(module('books', 'creative', 'books'));
+    await render(home);
+
+    expect(flat('home-header').position).not.toBe('absolute');
+    expect(within(screen.getByTestId('home-scroll')).getByTestId('home-title')).toBeOnTheScreen();
+  });
+});
+
+describe('Home, an app’s shortcuts', () => {
+  it('opens a screen of the app from a long press, and counts the open', async () => {
+    mockModules.push({
+      ...module('money', 'money', 'money'),
+      quickActions: [
+        {
+          id: 'money-entry',
+          label: 'New entry',
+          icon: { ios: 'plus', android: 'add', web: 'add' },
+          href: '/money/entry',
+        },
+      ],
+    });
+    await render(home);
+    const user = userEvent.setup();
+
+    await user.longPress(screen.getByRole('button', { name: 'Open Money' }));
+    await user.press(screen.getByRole('menuitem', { name: 'New entry' }));
+
+    expect(router.push).toHaveBeenCalledWith('/money/entry');
+    expect(recordOpen.mutate).toHaveBeenCalledWith(expect.objectContaining({ moduleId: 'money' }));
+  });
+});
+
+describe('Home, the first run', () => {
+  const save = { mutate: jest.fn() };
+  beforeEach(() => {
+    jest.mocked(useSetAppSetting).mockReturnValue(save as never);
+    mockModules.push(module('books', 'creative', 'books'));
+  });
+
+  it('offers to choose apps or restore a backup, and goes for good', async () => {
+    await render(home);
+    const user = userEvent.setup();
+
+    await user.press(screen.getByRole('button', { name: 'Choose apps' }));
+    expect(router.push).toHaveBeenCalledWith('/customize');
+    await user.press(screen.getByRole('button', { name: 'Restore a backup' }));
+    expect(router.push).toHaveBeenCalledWith('/settings');
+    await user.press(screen.getByRole('button', { name: 'Not now' }));
+    expect(save.mutate).toHaveBeenCalledWith({ key: 'welcomeDone', value: true });
+  });
+
+  it.each([
+    ['it was closed', () => ({ settings: { ...defaultAppSettings, welcomeDone: true } })],
+    ['an app was opened before', () => ({ usage: [{ moduleId: 'books', date: '', opens: 1 }] })],
+    ['Home was arranged', () => ({ groups: [{ id: 'creative', name: 'Creative', position: 0 }] })],
+  ])('says nothing when %s', async (_name, given) => {
+    const { settings, usage, groups } = {
+      settings: defaultAppSettings,
+      usage: [],
+      groups: [],
+      ...given(),
+    };
+    jest.mocked(useAppSettings).mockReturnValue({ data: settings } as never);
+    jest.mocked(useAppUsage).mockReturnValue({ data: usage } as never);
+    mockLayout({ data: { groups, apps: [] } });
+    await render(home);
+
+    expect(screen.queryByTestId('home-welcome')).not.toBeOnTheScreen();
   });
 });

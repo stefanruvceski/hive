@@ -1,4 +1,20 @@
-import { byMonth, categoryEmoji, ledgerOf, myBalance, myTotals, withPeople } from './overview';
+import {
+  activityOf,
+  balanceIn,
+  balanceText,
+  byMonth,
+  categoryEmoji,
+  ledgerOf,
+  matches,
+  myBalance,
+  myDebts,
+  myPart,
+  myTotals,
+  peopleOf,
+  spent,
+  totalsOf,
+  withPeople,
+} from './overview';
 import type { ExpenseLike } from './splits';
 
 const expense = (
@@ -66,5 +82,81 @@ describe('overview', () => {
   it('knows category emoji', () => {
     expect(categoryEmoji('Food')).toBe('🍽️');
     expect(categoryEmoji('Unknown')).toBe('🧾');
+  });
+});
+
+describe('one group’s history', () => {
+  const day = (date: string, at: string) => ({ date, createdAt: `2026-12-20T${at}:00.000Z` });
+
+  it('mixes expenses and settle-ups by day, then by when they were added', () => {
+    const list = activityOf(
+      [
+        { ...day('2026-12-05', '09:00'), id: 'e1' },
+        { ...day('2026-12-01', '08:00'), id: 'e2' },
+      ],
+      [
+        { ...day('2026-12-05', '10:00'), id: 'p1' },
+        { ...day('2026-12-03', '07:00'), id: 'p2' },
+      ],
+    );
+    expect(list.map((a) => a.row.id)).toEqual(['p1', 'e1', 'p2', 'e2']);
+  });
+
+  it('says what an expense means for me', () => {
+    const paidForMe = { ...expense('g1', 'me', 1000), values: { me: 1 } };
+    expect(myPart(paidForMe, couple.members, 'me')).toEqual({ kind: 'even', amount: 1000 });
+    expect(myPart(expense('g1', 'me', 1000), couple.members, 'me')).toEqual({
+      kind: 'lent',
+      amount: 500,
+    });
+    expect(myPart(expense('g1', 'ana', 1000), couple.members, 'me')).toEqual({
+      kind: 'borrowed',
+      amount: 500,
+    });
+    const theirs = { ...expense('g1', 'ana', 1000), values: { ana: 1 } };
+    expect(myPart(theirs, couple.members, 'me')).toEqual({ kind: 'none', amount: 1000 });
+  });
+
+  it('adds up what the group spent and my share, in its currency', () => {
+    const abroad = { ...expense('g1', 'ana', 1000), rate: 117.2 };
+    expect(spent([expense('g1', 'me', 1000), abroad], couple.members, 'me')).toEqual({
+      total: 118_200,
+      mine: 59_100,
+    });
+  });
+
+  it('writes the balance as text to send', () => {
+    const name = (id: string) => (id === 'me' ? 'Stef' : 'Ana');
+    const format = (v: number) => `${v} RSD`;
+    expect(balanceText('Flat', [], name, format)).toBe('Flat: all settled up.');
+    expect(balanceText('Flat', [{ fromId: 'ana', toId: 'me', amount: 5 }], name, format)).toBe(
+      'Flat, who owes whom:\nAna → Stef: 5 RSD',
+    );
+  });
+
+  it('searches in either script', () => {
+    expect(matches('ćevapi', ['Ћевапи za sve'])).toBe(true);
+    expect(matches('', ['x'])).toBe(true);
+    expect(matches('taxi', ['Dinner', 'Food'])).toBe(false);
+  });
+});
+
+describe('my debts, once per group', () => {
+  const mine = myDebts(
+    [couple, trip],
+    [expense('g1', 'me', 1000), expense('g2', 'bo', 900)],
+    [],
+    'me',
+  );
+
+  it('gives each group’s balance', () => {
+    expect(balanceIn(mine, 'g1')).toBe(500);
+    expect(balanceIn(mine, 'g2')).toBe(-300);
+    expect(balanceIn(mine, 'gone')).toBe(0);
+  });
+
+  it('counts only the groups asked for', () => {
+    expect(Object.fromEntries(totalsOf([couple], mine).owe)).toEqual({});
+    expect([...peopleOf([trip], mine).keys()]).toEqual(['bo']);
   });
 });

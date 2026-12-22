@@ -1,6 +1,7 @@
 import {
   type AliasGroup,
   canonical,
+  groupIndex,
   groupOf,
   groupsFromRows,
   merge,
@@ -43,5 +44,13 @@ describe('aliases', () => {
     const groups = [...rename(merge([], 'A', 'B'), 'A', 'Nice'), { keys: ['Z'], name: 'Only' }];
     let n = 0;
     expect(groupsFromRows(rowsFromGroups(groups, () => `g${n++}`))).toEqual(groups);
+  });
+});
+
+describe('groupIndex', () => {
+  it('finds the same group as groupOf', () => {
+    const groups = merge(merge([], 'A', 'B'), 'C', 'D');
+    const index = groupIndex(groups);
+    for (const key of ['A', 'B', 'C', 'D', 'X']) expect(index.get(key)).toBe(groupOf(groups, key));
   });
 });

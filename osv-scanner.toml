@@ -43,6 +43,16 @@ id = "GHSA-c859-jr93-m5j4"
 ignoreUntil = 2027-04-01
 reason = "minimatch (escape() output matches more or less than the literal) via Jest coverage and typescript-eslint; Node dev tooling only, never in the app bundle; fix is minimatch 11.0.8, a major the dependents don't accept."
 
+[[IgnoredVulns]]
+id = "GHSA-rwwr-mcmf-whxp"
+ignoreUntil = 2027-04-01
+reason = "plist 3 (uncontrolled recursion in the binary parser) via @expo/config-plugins > xcode > simple-plist; build-time only and reads only our own generated Xcode project, never in the app bundle. Fix is plist 5 (ESM-only), which simple-plist cannot require."
+
+[[IgnoredVulns]]
+id = "GHSA-wp8c-jm64-5g84"
+ignoreUntil = 2027-04-01
+reason = "parse5 7 via jest-expo > jest-environment-jsdom > jsdom; test tooling for jest-expo's web preset, which Hive does not use, never in the app bundle. Fix is parse5 8 (ESM-only), a major jsdom 26 doesn't accept."
+
 # css-what is a production dependency (react-native-svg > css-select > css-what), but only the
 # `react-native-svg/css` entry (SvgCss, SvgCssUri, LocalSvg) imports css-select. Hive never imports
 # that entry (checked: no `react-native-svg/css`, SvgCss* or LocalSvg in src/), so the parser is not

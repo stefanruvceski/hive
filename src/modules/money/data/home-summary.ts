@@ -4,6 +4,7 @@ import type { HomeSummaryResult } from '@/utils/home-summary';
 import { useBudgets } from './budget-queries';
 import { useBusinesses } from './business-queries';
 import { useActiveView, useCategories, useEntries, useItems } from './queries';
+import { monthBounds, monthOf } from '../domain/dates';
 import { moneyHomeSummary } from '../domain/home-summary';
 import { resolveView } from '../domain/owners';
 
@@ -12,13 +13,15 @@ import { resolveView } from '../domain/owners';
  * Data first: once the data is in it keeps showing it, even if a background refetch fails.
  */
 export function useMoneyHomeSummary(): HomeSummaryResult {
-  const entries = useEntries();
+  const today = useToday();
+  // Only the month it shows: Home must not wait for years of history.
+  const month = monthBounds(monthOf(today));
+  const entries = useEntries(month);
   const saved = useActiveView();
   const businesses = useBusinesses();
-  const items = useItems();
+  const items = useItems(month);
   const categories = useCategories();
   const budgets = useBudgets();
-  const today = useToday();
 
   const queries = [entries, saved, businesses, items, categories, budgets];
   if (

@@ -1,6 +1,7 @@
 import {
   isFuel,
   byMonth,
+  receiptDate,
   formatAmount,
   formatLiters,
   fuel,
@@ -103,5 +104,29 @@ describe('Serbian fuel spellings', () => {
     expect(isFuel(item('EVRO PREMIJUM'))).toBe(true);
     expect(isFuel(item('EVRO PREMIJUM BMB-95,2710124500'))).toBe(true);
     expect(isFuel(item('Voda Rosa 1,5l'))).toBe(false);
+  });
+});
+
+describe('what counts', () => {
+  it('leaves proforma, copy and training receipts out of the total', () => {
+    expect(
+      totalOf([
+        receipt({ total: 60000 }),
+        receipt({ total: 60000, kind: 'proforma' }),
+        receipt({ total: 60000, kind: 'copy' }),
+        receipt({ total: 60000, kind: 'training' }),
+        receipt({ total: 100, kind: 'advance' }),
+      ]),
+    ).toBe(60100);
+  });
+
+  it('files a receipt without a time under the local day it was scanned', () => {
+    // 00:30 in Belgrade is still the day before in UTC.
+    const addedAt = new Date(2026, 11, 1, 0, 30).getTime();
+    expect(receiptDate({ time: null, addedAt })).toBe('2026-12-01');
+  });
+
+  it('does not match a search across two fields', () => {
+    expect(searchReceipts([receipt({ shop: 'Maxi', city: 'Ruma' })], 'xi ru')).toEqual([]);
   });
 });

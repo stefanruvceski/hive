@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -6,25 +6,37 @@ import { ThemedText } from '@/components/themed-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
 import { GlassSurface } from '@/components/ui/glass-surface';
+import { Icon, type IconName } from '@/components/ui/icon';
 import { LoadingState } from '@/components/ui/loading-state';
+import { pressFade } from '@/components/ui/press-feedback';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useThemeName } from '@/hooks/use-theme';
+import { useFormatDate } from '@/hooks/use-format-date';
+import { useTheme, useThemeName } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
 import { goBack } from '@/utils/navigation';
 
 import { HabitFilter } from './habit-filter';
 import { YearHeatmap } from './heatmap';
 import { type YearData, useYear } from '../../data/year-queries';
-import { amountFractions, countingCompletions, isMeasurable } from '../../domain/goal';
-import { weekdayNames, yearInsights, yearSummary } from '../../domain/year';
+import {
+  amountFractions,
+  amountOfTarget,
+  countingCompletions,
+  isMeasurable,
+  skippedDatesFor,
+} from '../../domain/goal';
+import { duePerDay, weekdayNames, yearInsights, yearSummary } from '../../domain/year';
 import { habitColor } from '../../habit-color';
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-/** Habits' year dashboard: a heatmap of every day and a few insights. Read-only. */
-export function HabitsYear() {
+/**
+ * Habits' year dashboard: a heatmap of every day and a few insights. Read-only. `switcher` is what
+ * History puts under the header, to go to the month.
+ */
+export function HabitsYear({ switcher }: { switcher?: ReactNode }) {
   const today = useToday();
   const currentYear = Number(today.slice(0, 4));
   const [chosen, setChosen] = useState<number | null>(null);
@@ -40,6 +52,7 @@ export function HabitsYear() {
             backTestID="habits-year-back"
             titleTestID="habits-year-title"
           />
+          {switcher}
         </View>
         <YearContent
           year={year}
@@ -65,29 +78,35 @@ function YearSwitcher({
     <View style={styles.switcher}>
       <SwitchButton
         label="Previous year"
-        glyph="‹"
+        icon={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
         onPress={onPrevious}
         testID="habits-year-prev"
       />
       <ThemedText type="headline" role="heading" testID="habits-year-label">
         {year}
       </ThemedText>
-      <SwitchButton label="Next year" glyph="›" onPress={onNext} testID="habits-year-next" />
+      <SwitchButton
+        label="Next year"
+        icon={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }}
+        onPress={onNext}
+        testID="habits-year-next"
+      />
     </View>
   );
 }
 
 function SwitchButton({
   label,
-  glyph,
+  icon,
   onPress,
   testID,
 }: {
   label: string;
-  glyph: string;
+  icon: IconName;
   onPress?: () => void;
   testID: string;
 }) {
+  const theme = useTheme();
   return (
     <Pressable
       role="button"
@@ -96,10 +115,12 @@ function SwitchButton({
       disabled={!onPress}
       onPress={onPress}
       testID={testID}
-      style={[styles.switchButton, !onPress && styles.disabled]}>
-      <ThemedText type="headline" themeColor="accentText" aria-hidden>
-        {glyph}
-      </ThemedText>
+      style={({ pressed }) => [
+        styles.switchButton,
+        !onPress && styles.disabled,
+        pressFade(pressed),
+      ]}>
+      <Icon name={icon} size={Layout.control.glyph} tintColor={theme.accentText} />
     </Pressable>
   );
 }
@@ -165,6 +186,9 @@ function Dashboard({
   onSelect: (habitId: string | null) => void;
 }) {
   const scheme = useThemeName();
+  const formatDate = useFormatDate();
+  // The day tapped in the heatmap; one of another year is not shown.
+  const [day, setDay] = useState<string | null>(null);
   const selected = data.habits.find((habit) => habit.id === selectedId);
   // A measurable habit counts on the days it reached its target.
   const counted = countingCompletions(data.habits, data.completions);
@@ -174,13 +198,16 @@ function Dashboard({
         completions: counted.filter(({ habitId }) => habitId === selected.id),
       }
     : { habits: data.habits, completions: counted };
-  const insights = yearInsights({ year, today, ...shown });
+  const skipped = skippedDatesFor(data.completions);
+  const insights = yearInsights({ year, today, skipped, ...shown });
   // One measurable habit: its heatmap also shows the days that fell short of the target.
   const fractions =
     selected && isMeasurable(selected)
       ? amountFractions(
           selected.target ?? 0,
-          data.completions.filter(({ habitId }) => habitId === selected.id),
+          data.completions.filter(
+            ({ habitId, date }) => habitId === selected.id && date.startsWith(`${year}-`),
+          ),
           selected.quit ?? false,
         )
       : undefined;
@@ -206,6 +233,26 @@ function Dashboard({
       </>
     );
   }
+
+  const shownDay = day?.startsWith(`${year}-`) ? day : null;
+  const dayText = () => {
+    if (!shownDay) return 'Tap a day to see what was done.';
+    const row = data.completions.find(
+      ({ habitId, date }) => habitId === selected?.id && date === shownDay,
+    );
+    const names = shown.habits
+      .filter(({ id }) =>
+        shown.completions.some(({ habitId, date }) => habitId === id && date === shownDay),
+      )
+      .map(({ name }) => name);
+    const what =
+      selected && isMeasurable(selected) && row?.amount != null
+        ? amountOfTarget(row.amount, selected)
+        : selected && names.length > 0
+          ? 'Done'
+          : names.join(', ') || 'Nothing done';
+    return `${formatDate(shownDay)} · ${what}`;
+  };
 
   const { total, activeDays, bestWeekday, longestStreak, mostCompleted } = insights;
   const tiles = [
@@ -248,13 +295,22 @@ function Dashboard({
       <GlassSurface kind="glass" radius={Layout.radius.row} style={styles.card}>
         <YearHeatmap
           year={year}
-          habitCount={data.habits.length}
           perDay={insights.perDay}
+          due={duePerDay({ year, skipped, ...shown })}
           color={selected ? habitColor(selected, scheme) : undefined}
           fractions={fractions}
           summary={yearSummary(year, total, activeDays, selected?.name)}
           focusDate={today.startsWith(`${year}-`) ? today : undefined}
+          selected={shownDay}
+          onSelect={setDay}
         />
+        <ThemedText
+          type="footnote"
+          themeColor="textSecondary"
+          aria-live="polite"
+          testID="habits-year-day">
+          {dayText()}
+        </ThemedText>
       </GlassSurface>
       <View style={styles.tiles}>
         {tiles.map(
@@ -289,7 +345,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: Layout.screenMargin,
   },
-  content: { gap: Spacing.three },
+  content: { gap: Layout.sectionGap },
   switcher: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -303,7 +359,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   disabled: { opacity: 0.35 },
-  card: { padding: Spacing.three },
+  card: { padding: Spacing.three, gap: Spacing.two },
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   tile: { flexGrow: 1, flexBasis: '45%', padding: Spacing.three },
 });

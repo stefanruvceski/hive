@@ -16,4 +16,8 @@ describe('shouldRetryQuery', () => {
     // Missing config can't fix itself by retrying.
     expect(shouldRetryQuery(0, new ApiNotConfiguredError())).toBe(false);
   });
+
+  it('shows a failed database read at once instead of repeating it', () => {
+    expect(shouldRetryQuery(0, new Error("Failed to run the query 'select 1'"))).toBe(false);
+  });
 });

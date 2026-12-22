@@ -13,6 +13,10 @@ function isFiscalUrl(url: string) {
   }
 }
 
+/** The request was given up by its own timer: there is a network, the office is slow. */
+const timedOut = (error: unknown) =>
+  error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+
 /** Asks the tax office for a receipt by its QR link; never throws. Parsing is in the domain. */
 export async function fetchFiscal(url: string): Promise<FiscalAnswer> {
   // Another host is answered like a refusal from the office: the receipt is marked failed.
@@ -20,6 +24,8 @@ export async function fetchFiscal(url: string): Promise<FiscalAnswer> {
   try {
     return { kind: 'body', text: await publicText(url, 30_000) };
   } catch (error) {
-    return error instanceof ApiError ? { kind: 'http', code: error.status } : { kind: 'offline' };
+    if (error instanceof ApiError) return { kind: 'http', code: error.status };
+    // 408: asked again later, without stopping the other receipts as "offline" does.
+    return timedOut(error) ? { kind: 'http', code: 408 } : { kind: 'offline' };
   }
 }

@@ -48,6 +48,8 @@ tags:
     id: 'habits-empty'
 # Restore from Archived habits.
 - tapOn:
+    id: 'habits-more'
+- tapOn:
     id: 'habits-archived-link'
 - assertVisible: 'Read 10 pages'
 - swipe:
@@ -68,6 +70,8 @@ tags:
     direction: LEFT
 - tapOn:
     id: 'habits-swipe-.*-archive'
+- tapOn:
+    id: 'habits-more'
 - tapOn:
     id: 'habits-archived-link'
 - swipe:

@@ -22,6 +22,13 @@ export const Colors = {
     separator: 'rgba(15,23,42,0.08)',
     /** Fills: primary buttons, switches, active dot, selection ring. */
     accent: '#2DD4BF',
+    /**
+     * Teal that means something without text beside it (a switch that is on, the current page dot, a
+     * selection ring): at least 3:1 on the background, which `accent` is not in light.
+     */
+    accentStrong: '#0F766E',
+    /** Android's touch ripple on rows and chips. */
+    ripple: 'rgba(15,23,42,0.10)',
     /** Teal text and icons (light needs the darker shade for contrast). */
     accentText: '#0D665F',
     /** Faint teal behind a list-row icon (Settings). */
@@ -29,7 +36,7 @@ export const Colors = {
     /** Segmented control: track, chosen segment fill and its border. */
     segmentTrack: 'rgba(15,23,42,0.06)',
     segmentSelected: 'rgba(45,212,191,0.22)',
-    segmentSelectedBorder: 'rgba(45,212,191,0.55)',
+    segmentSelectedBorder: '#0F766E',
     /** Switch: track when off, and the knob. */
     switchOff: 'rgba(15,23,42,0.18)',
     switchKnob: '#FFFFFF',
@@ -76,6 +83,8 @@ export const Colors = {
     controlGlyph: '#E2E8F0',
     separator: 'rgba(255,255,255,0.08)',
     accent: '#2DD4BF',
+    accentStrong: '#2DD4BF',
+    ripple: 'rgba(255,255,255,0.14)',
     accentText: '#2DD4BF',
     accentFill: 'rgba(45,212,191,0.16)',
     segmentTrack: 'rgba(10,15,28,0.45)',
@@ -226,20 +235,27 @@ export const Spacing = {
   six: 64,
 } as const;
 
+/** Between the blocks of a screen, in every app: cards, groups, a day's list. Change it here only (#85). */
+const sectionGap = Spacing.three;
+/** Between a block's title and its card, in every app (#85). */
+const labelGap = Spacing.two;
+
 /** Sizes from the design. 13 · 65 · 13 · 65 · 13 = 169. */
 export const Layout = {
   screenMargin: 20,
-  /** Between the blocks of a screen: cards, groups, a day's list. */
-  sectionGap: Spacing.three,
-  /** Between a block's title and its card. */
-  labelGap: Spacing.two,
+  sectionGap,
+  labelGap,
   card: 169,
   /** Card padding = gap between icons in a card. */
   cardPadding: 13,
   gridGapAcross: 12,
-  gridGapDown: 14,
+  /**
+   * The shell's own gaps differ a little from the apps' because the design draws them so; they are
+   * written as a distance from the two shared gaps, so they move together with them (#85).
+   */
+  gridGapDown: sectionGap - 2,
   /** Group name sits this far below its card. */
-  groupLabelGap: 6,
+  groupLabelGap: labelGap - 2,
   minTouch: 44,
   /** Android's minimum touch target (48 dp); design against it when one layout serves both. */
   minTouchAndroid: 48,
@@ -274,15 +290,21 @@ export const Layout = {
   switch: { width: 51, height: 31, padding: 2, knob: 27 },
   /** Home: gap between sections, scrim heights (top = under the header), Dock. */
   home: {
-    sectionGap: 22,
+    sectionGap: sectionGap + 6,
+    /** Side margin on a window too narrow for two full cards (320-374 dp); the cards shrink too. */
+    narrowMargin: 12,
     /** The design's header sits 58 from the top of an 844 pt iPhone (47 pt safe area + 11). */
     headerTop: 11,
+    /** One line of the header's date and title, for its height before it is measured. */
+    header: { dateLine: 16, titleLine: 36 },
     scrimTopExtra: 10,
     scrimBottom: 150,
     /** Empty Home: description width, space kept free at the bottom, dashed slot outline. */
     emptyTextMaxWidth: 300,
     emptyBottom: 80,
     slotBorder: 1.5,
+    /** The lock on the screen of a locked app. */
+    lockGlyph: 44,
   },
   /**
    * Today (Main.dc.html, #33): gaps in the section, the heading's extra inset, widgets (label row,
@@ -311,6 +333,8 @@ export const Layout = {
   },
   dock: {
     bottom: 28,
+    /** Kept free beside the Dock; four pinned apps on a narrow phone shrink to fit. */
+    sideMargin: 12,
     gap: 12,
     padding: { vertical: 10, end: 10, start: 14 },
     dividerHeight: 32,
@@ -322,7 +346,7 @@ export const Layout = {
    * padding; the app grid (four columns of card icons, fewer on narrow windows); Edit group.
    */
   folder: {
-    gap: 20,
+    gap: sectionGap + 4,
     padding: { vertical: 24, horizontal: 20 },
     columns: 4,
     minColumnGap: 12,
@@ -336,10 +360,11 @@ export const Layout = {
    * action bar for the selected app.
    */
   customize: {
-    sectionGap: 14,
+    sectionGap: sectionGap - 2,
     hintMargin: 4,
     section: { paddingTop: 13, paddingHorizontal: 13, paddingBottom: 16, gap: 13, titleInset: 3 },
-    field: { radius: 14, paddingHorizontal: 14 },
+    /** `minWidth` (times the text size, up to `maxWidth`) is what a group's name asks for before its buttons wrap. */
+    field: { radius: 14, paddingHorizontal: 14, minWidth: 140, maxWidth: 200 },
     rowGap: 2,
     controlGlyph: 18,
     headingGlyph: 15,

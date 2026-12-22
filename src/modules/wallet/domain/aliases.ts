@@ -10,6 +10,14 @@ export const groupOf = (groups: readonly AliasGroup[], key: string): AliasGroup 
 export const canonical = (groups: readonly AliasGroup[], key: string): string =>
   groupOf(groups, key)?.keys[0] ?? key;
 
+/** Every key to its group, for looking up thousands of keys against the same groups. */
+export function groupIndex(groups: readonly AliasGroup[]): ReadonlyMap<string, AliasGroup> {
+  const index = new Map<string, AliasGroup>();
+  // The first group wins, as in `groupOf`.
+  for (const g of groups) for (const key of g.keys) if (!index.has(key)) index.set(key, g);
+  return index;
+}
+
 /** `b` (and everything merged with it) joins `a`; `a`'s name and key stay. */
 export function merge(groups: readonly AliasGroup[], a: string, b: string): AliasGroup[] {
   const ga = groupOf(groups, a);
@@ -51,7 +59,11 @@ export type AliasRow = { key: string; groupId: string; position: number; name: s
 /** Rows → groups, keys in `position` order. */
 export function groupsFromRows(rows: readonly AliasRow[]): AliasGroup[] {
   const byGroup = new Map<string, AliasRow[]>();
-  for (const row of rows) byGroup.set(row.groupId, [...(byGroup.get(row.groupId) ?? []), row]);
+  for (const row of rows) {
+    const list = byGroup.get(row.groupId);
+    if (list) list.push(row);
+    else byGroup.set(row.groupId, [row]);
+  }
   return [...byGroup.values()].map((rs) => {
     const sorted = [...rs].sort((a, b) => a.position - b.position);
     return { keys: sorted.map((r) => r.key), name: sorted[0]?.name ?? null };

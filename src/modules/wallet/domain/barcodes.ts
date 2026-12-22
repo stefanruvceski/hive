@@ -1,7 +1,7 @@
 import JsBarcode from 'jsbarcode';
 import { create } from 'qrcode/lib/core/qrcode';
 
-import { type CardFormat, formatLabel, isDrawable, isSquare } from './card-format';
+import { type CardFormat, formatLabel, fromScanner, isDrawable, isSquare } from './card-format';
 
 // Loyalty card barcodes (pure, unit tested): guess the type from a typed number, check it and
 // turn it into modules to draw. Ported from hive-poc Barcodes.kt.
@@ -14,6 +14,25 @@ export function validCheck(digits: string): boolean {
   const body = [...digits.slice(0, -1)].reverse();
   const sum = body.reduce((acc, c, i) => acc + Number(c) * (i % 2 === 0 ? 3 : 1), 0);
   return (10 - (sum % 10)) % 10 === Number(digits.slice(-1));
+}
+
+/**
+ * The type a card is really drawn as. iOS reports a UPC-A card as "ean13" with its leading 0 taken
+ * off, so cards scanned on an iPhone were saved as EAN-13 with 12 digits, and a 13th digit computed
+ * from those is another number. Twelve digits whose check digit fits are the UPC-A they came from.
+ */
+export function trueFormat(number: string, format: CardFormat): CardFormat {
+  const n = number.trim();
+  return format === 'EAN_13' && n.length === 12 && validCheck(n) ? 'UPC_A' : format;
+}
+
+/** A camera result as a card's number and type; null for a type the app does not know. */
+export function scannedCard(
+  type: string,
+  data: string,
+): { number: string; format: CardFormat } | null {
+  const format = fromScanner(type);
+  return format && { number: data, format: trueFormat(data, format) };
 }
 
 /** The usual type for a typed number: EAN-13 / EAN-8 / UPC-A when the check digit fits, else Code 128. */
@@ -90,7 +109,7 @@ export function problem(number: string, format: CardFormat): string | null {
           ? "The last digit doesn't check out for UPC-A"
           : null;
       case 'UPC_E':
-        return !digits || n.length < 7 || n.length > 8 ? 'UPC-E needs 7 or 8 digits' : null;
+        return !digits || (n.length !== 6 && n.length !== 8) ? 'UPC-E needs 6 or 8 digits' : null;
       case 'ITF':
         return !digits || n.length % 2 !== 0 ? 'ITF needs an even number of digits' : null;
       case 'CODE_128':

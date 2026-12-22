@@ -1,7 +1,7 @@
-import { asc, eq, gt, lt, lte, min } from 'drizzle-orm';
+import { and, asc, eq, gt, lt, lte, min, notInArray } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
-import { coreEventCursor, coreEvents } from '@/lib/db/schema';
+import { coreEventCursor, coreEventFailures, coreEvents } from '@/lib/db/schema';
 
 import type { EventStore } from './outbox';
 import type { StoredEvent } from './types';
@@ -10,6 +10,15 @@ type Db = ReturnType<typeof getDb>;
 /** A Drizzle transaction (what `db.transaction` hands its callback). */
 export type DbTx = Parameters<Parameters<Db['transaction']>[0]>[0];
 type Runner = Db | DbTx;
+
+/** Text that is not JSON becomes null: no event has that shape, so consumers skip it. */
+function parsePayload(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
 
 /** The outbox over a Drizzle database or transaction. */
 export function drizzleEventStore(runner: Runner): EventStore<DbTx> {
@@ -39,7 +48,7 @@ export function drizzleEventStore(runner: Runner): EventStore<DbTx> {
           id: r.id,
           type: r.type,
           version: r.version,
-          payload: JSON.parse(r.payload) as unknown,
+          payload: parsePayload(r.payload),
           createdAt: r.createdAt,
         }));
     },
@@ -66,10 +75,43 @@ export function drizzleEventStore(runner: Runner): EventStore<DbTx> {
       return row?.value ?? null;
     },
     deleteUpTo(id) {
-      runner.delete(coreEvents).where(lte(coreEvents.id, id)).run();
+      // An event that was set aside stays for another try, until it is too old.
+      const failed = runner.select({ id: coreEventFailures.eventId }).from(coreEventFailures);
+      runner
+        .delete(coreEvents)
+        .where(and(lte(coreEvents.id, id), notInArray(coreEvents.id, failed)))
+        .run();
     },
     deleteOlderThan(createdAt) {
       runner.delete(coreEvents).where(lt(coreEvents.createdAt, createdAt)).run();
+      const kept = runner.select({ id: coreEvents.id }).from(coreEvents);
+      runner.delete(coreEventFailures).where(notInArray(coreEventFailures.eventId, kept)).run();
+    },
+    failures(consumer) {
+      return runner
+        .select()
+        .from(coreEventFailures)
+        .where(eq(coreEventFailures.consumer, consumer))
+        .orderBy(asc(coreEventFailures.eventId))
+        .all();
+    },
+    setFailure(consumer, failure) {
+      runner
+        .insert(coreEventFailures)
+        .values({ consumer, ...failure })
+        .onConflictDoUpdate({
+          target: [coreEventFailures.consumer, coreEventFailures.eventId],
+          set: failure,
+        })
+        .run();
+    },
+    clearFailure(consumer, eventId) {
+      runner
+        .delete(coreEventFailures)
+        .where(
+          and(eq(coreEventFailures.consumer, consumer), eq(coreEventFailures.eventId, eventId)),
+        )
+        .run();
     },
     transaction(fn) {
       return (runner as Db).transaction((tx) => fn(drizzleEventStore(tx), tx));

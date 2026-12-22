@@ -1,7 +1,10 @@
 import { fireEvent, render, screen, userEvent, within } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import type { ReactNode } from 'react';
+import { StyleSheet, useWindowDimensions } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { Layout } from '@/constants/theme';
 import { useEditHome, useHomeLayout } from '@/hooks/use-home-layout';
 import type { HiveModule } from '@/modules/registry';
 import type { HomeAppRow } from '@/utils/home-groups';
@@ -25,6 +28,22 @@ jest.mock('@/modules/registry', () => ({
 jest.mock('@/hooks/use-home-layout');
 
 jest.mock('expo-router', () => ({ router: { back: jest.fn() } }));
+
+jest.mock('@/components/ui/keyboard-avoider', () => ({
+  KeyboardAvoider: ({ children }: { children: ReactNode }) =>
+    jest
+      .requireActual('react')
+      .createElement(
+        jest.requireActual('react-native').View,
+        { testID: 'keyboard-avoider' },
+        children,
+      ),
+}));
+
+jest.mock('react-native/Libraries/Utilities/useWindowDimensions', () => ({
+  __esModule: true,
+  default: jest.fn(() => ({ width: 390, height: 844, scale: 3, fontScale: 1 })),
+}));
 
 const module = (id: string, group: HiveModule['group']): HiveModule => ({
   id,
@@ -336,5 +355,50 @@ describe('Customize, a rename still being typed', () => {
     await fireEvent(field, 'endEditing');
 
     expect(edit.mutate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Customize on a phone', () => {
+  const flat = (testID: string) =>
+    StyleSheet.flatten(screen.getByTestId(testID, { includeHiddenElements: true }).props.style);
+  afterEach(() =>
+    jest
+      .mocked(useWindowDimensions)
+      .mockReturnValue({ width: 390, height: 844, scale: 3, fontScale: 1 }),
+  );
+
+  // One row was 4 icons and 3 gaps to the last bit; the layout engine's rounding wrapped the fourth.
+  it.each([375, 390, 393, 412])(
+    'fits four hidden apps in a row on a %s wide phone',
+    async (width) => {
+      jest
+        .mocked(useWindowDimensions)
+        .mockReturnValue({ width, height: 844, scale: 3, fontScale: 1 });
+      mockRows([app('music', 'creative', 0, { hidden: true })]);
+      await render(customize);
+
+      const section = flat('customize-hidden');
+      const inner =
+        width - 2 * Layout.screenMargin - 2 * (section.paddingHorizontal + section.borderWidth);
+      const row = flat('customize-hidden-tiles');
+      expect(4 * Layout.icon.card.size + 3 * row.columnGap).toBeLessThanOrEqual(inner);
+      expect(row.columnGap).toBeGreaterThanOrEqual(Layout.cardPadding - 5);
+    },
+  );
+
+  it('gives a long group name its own room before the buttons', async () => {
+    await render(customize);
+
+    const name = flat('customize-group-money-name');
+    expect(name.flexBasis).toBeGreaterThanOrEqual(140);
+    expect(name.flexGrow).toBe(1);
+  });
+
+  it('keeps the name being edited above the keyboard', async () => {
+    await render(customize);
+
+    // Android draws edge to edge, so only the screen itself can make room.
+    const avoider = within(screen.getByTestId('keyboard-avoider'));
+    expect(avoider.getByTestId('customize-group-money-name')).toBeOnTheScreen();
   });
 });

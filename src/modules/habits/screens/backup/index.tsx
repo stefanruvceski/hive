@@ -12,11 +12,29 @@ import { goBack } from '@/utils/navigation';
 
 import { exportBackupFile, pickBackupText } from '../../data/backup-files';
 import { useImportBackup } from '../../data/backup-queries';
-import { parseBackup } from '../../domain/backup';
+import { BackupTooLargeError, parseBackup, tooLarge } from '../../domain/backup';
 
 type Status = { kind: 'done' | 'error'; text: string } | null;
 
-/** Habits' data on the phone, as a file: export it, or bring one back. Nothing leaves the phone by itself. */
+/** Runs a file action to its end. Outside the component: React Compiler skips one with `finally`. */
+async function settled(
+  action: () => Promise<void>,
+  onError: (error: unknown) => void,
+  onSettled: () => void,
+): Promise<void> {
+  try {
+    await action();
+  } catch (error) {
+    onError(error);
+  } finally {
+    onSettled();
+  }
+}
+
+/**
+ * Habits' data on the phone, as a file: export it, or bring one back. Nothing leaves the phone by
+ * itself.
+ */
 export function HabitsBackup() {
   const insets = useSafeAreaInsets();
   const importBackup = useImportBackup();
@@ -24,17 +42,17 @@ export function HabitsBackup() {
   // A second tap while the share sheet, the file picker or an import is still open does nothing.
   const inFlight = useRef(false);
 
-  const exportData = async () => {
+  const exportData = () => {
     if (inFlight.current) return;
     inFlight.current = true;
     setStatus(null);
-    try {
-      await exportBackupFile();
-    } catch {
-      setStatus({ kind: 'error', text: "Couldn't export. Please try again." });
-    } finally {
-      inFlight.current = false;
-    }
+    void settled(
+      exportBackupFile,
+      () => setStatus({ kind: 'error', text: "Couldn't export. Please try again." }),
+      () => {
+        inFlight.current = false;
+      },
+    );
   };
 
   const replaceWith = (backup: Parameters<typeof importBackup.mutate>[0]) => {
@@ -50,28 +68,39 @@ export function HabitsBackup() {
     });
   };
 
-  const importData = async () => {
+  const readPicked = async () => {
+    const text = await pickBackupText();
+    if (text === null) return;
+    const result = parseBackup(text);
+    if (!result.ok) {
+      setStatus({ kind: 'error', text: result.reason });
+      return;
+    }
+    Alert.alert(
+      'Replace your Habits data?',
+      'Everything in Habits is replaced by what is in the file. This can’t be undone.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Replace', style: 'destructive', onPress: () => replaceWith(result.backup) },
+      ],
+    );
+  };
+
+  const importData = () => {
     if (inFlight.current) return;
     inFlight.current = true;
     setStatus(null);
-    try {
-      const text = await pickBackupText();
-      if (text === null) return;
-      const result = parseBackup(text);
-      if (!result.ok) return setStatus({ kind: 'error', text: result.reason });
-      Alert.alert(
-        'Replace your Habits data?',
-        'Everything in Habits is replaced by what is in the file. This can’t be undone.',
-        [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Replace', style: 'destructive', onPress: () => replaceWith(result.backup) },
-        ],
-      );
-    } catch {
-      setStatus({ kind: 'error', text: "Couldn't read that file." });
-    } finally {
-      inFlight.current = false;
-    }
+    void settled(
+      readPicked,
+      (error) =>
+        setStatus({
+          kind: 'error',
+          text: error instanceof BackupTooLargeError ? tooLarge : "Couldn't read that file.",
+        }),
+      () => {
+        inFlight.current = false;
+      },
+    );
   };
 
   return (
@@ -101,11 +130,7 @@ export function HabitsBackup() {
             <ThemedText themeColor="textSecondary">
               Saves a file you choose where to put: Files, AirDrop, your drive.
             </ThemedText>
-            <PrimaryButton
-              label="Export data"
-              onPress={() => void exportData()}
-              testID="habits-backup-export"
-            />
+            <PrimaryButton label="Export data" onPress={exportData} testID="habits-backup-export" />
           </GlassSurface>
           <GlassSurface kind="glass" radius={Layout.radius.row} style={styles.card}>
             <ThemedText type="headline">Import</ThemedText>
@@ -115,7 +140,7 @@ export function HabitsBackup() {
             <PrimaryButton
               label="Import data"
               disabled={importBackup.isPending}
-              onPress={() => void importData()}
+              onPress={importData}
               testID="habits-backup-import"
             />
           </GlassSurface>
@@ -141,6 +166,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     paddingHorizontal: Layout.screenMargin,
   },
-  content: { gap: Spacing.three },
+  content: { gap: Layout.sectionGap },
   card: { padding: Spacing.three, gap: Spacing.two },
 });

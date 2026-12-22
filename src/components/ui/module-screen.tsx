@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { FormError } from '@/components/ui/form-error';
 import { KeyboardAvoider } from '@/components/ui/keyboard-avoider';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Wallpaper } from '@/components/ui/wallpaper';
@@ -15,6 +16,11 @@ export type ModuleScreenProps = {
   trailing?: ReactNode;
   /** False when the body is a list that scrolls (and virtualizes) itself, e.g. `WalletList`. */
   scrolls?: boolean;
+  /**
+   * Why the last save did not go through: right under the header, always in sight and read out
+   * (`<id>-error`).
+   */
+  error?: string | null;
   children: ReactNode;
 };
 
@@ -22,7 +28,14 @@ export type ModuleScreenProps = {
  * The frame every module detail screen shares (Money, Split, Wallet): wallpaper, safe areas,
  * keyboard avoidance, the header with Back, and a scrolling body.
  */
-export function ModuleScreen({ id, title, trailing, scrolls = true, children }: ModuleScreenProps) {
+export function ModuleScreen({
+  id,
+  title,
+  trailing,
+  scrolls = true,
+  error,
+  children,
+}: ModuleScreenProps) {
   const insets = useSafeAreaInsets();
   return (
     <Wallpaper style={styles.container} testID={`${id}-screen`}>
@@ -36,9 +49,15 @@ export function ModuleScreen({ id, title, trailing, scrolls = true, children }: 
               titleTestID={`${id}-title`}
               trailing={trailing}
             />
+            {error ? (
+              <View style={styles.error}>
+                <FormError message={error} testID={`${id}-error`} />
+              </View>
+            ) : null}
           </View>
           {scrolls ? (
             <ScrollView
+              keyboardDismissMode="on-drag"
               keyboardShouldPersistTaps="handled"
               contentContainerStyle={[
                 styles.width,
@@ -66,4 +85,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: Layout.screenMargin,
   },
   content: { gap: Layout.sectionGap },
+  // The header already leaves a section's gap above it.
+  error: { paddingBottom: Layout.sectionGap },
 });

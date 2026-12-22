@@ -19,13 +19,19 @@ describe('parseAppSettings', () => {
       toSettingRow({ key: 'dateFormat', value: 'iso' }),
       toSettingRow({ key: 'backupFolder', value: 'file:///b/' }),
       toSettingRow({ key: 'lastBackup', value: '2026-11-05T10:00:00.000Z' }),
+      toSettingRow({ key: 'numberFormat', value: 'en' }),
+      toSettingRow({ key: 'lockedApps', value: ['money'] }),
+      toSettingRow({ key: 'welcomeDone', value: true }),
     ];
     expect(parseAppSettings(rows)).toEqual({
       appearance: 'dark',
       showToday: false,
       dateFormat: 'iso',
+      numberFormat: 'en',
       backupFolder: 'file:///b/',
       lastBackup: '2026-11-05T10:00:00.000Z',
+      lockedApps: ['money'],
+      welcomeDone: true,
     });
   });
 
@@ -34,6 +40,9 @@ describe('parseAppSettings', () => {
       { key: 'appearance', value: '"sepia"' },
       { key: 'showToday', value: 'not json' },
       { key: 'dateFormat', value: '42' },
+      { key: 'numberFormat', value: '"de"' },
+      { key: 'lockedApps', value: '["money", 3]' },
+      { key: 'welcomeDone', value: '"yes"' },
       { key: 'somethingElse', value: '"x"' },
       { key: 'toString', value: '"x"' },
     ];

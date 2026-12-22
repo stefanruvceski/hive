@@ -3,7 +3,7 @@ import { toIsoDate } from '@/utils/format-date';
 /** Longest note kept with a day's entry. */
 export const noteLimit = 200;
 
-/** How many days before today the read-only history reaches. */
+/** How many days the history shows at first; each "Show older" adds as many. */
 export const historyDays = 30;
 
 export type MoodEntry = {
@@ -40,14 +40,40 @@ export function normalizeNote(note: string): string | null {
   return trimmed === '' ? null : trimmed;
 }
 
-/** Entries of the last `historyDays` days before `today`, newest first. Today is the form's. */
-export function recentEntries(entries: readonly MoodEntry[], today: string): MoodEntry[] {
+/** Entries of the last `days` days before `today`, newest first. Today is the form's. */
+export function recentEntries(
+  entries: readonly MoodEntry[],
+  today: string,
+  days = historyDays,
+): MoodEntry[] {
   const start = new Date(`${today}T00:00:00`);
-  start.setDate(start.getDate() - historyDays);
+  start.setDate(start.getDate() - days);
   const oldest = toIsoDate(start);
   return entries
     .filter((entry) => entry.date >= oldest && entry.date < today)
     .sort((a, b) => b.date.localeCompare(a.date));
+}
+
+/** Whether there are entries older than the last `days` days before `today`. */
+export function hasOlderEntries(
+  entries: readonly MoodEntry[],
+  today: string,
+  days: number,
+): boolean {
+  const before = entries.filter((entry) => entry.date < today).length;
+  return before > recentEntries(entries, today, days).length;
+}
+
+/** Whether a draft differs from what is stored for its day (nothing stored = an empty form). */
+export function isMoodChanged(
+  draft: { mood: number | null; motivation: number | null; note: string },
+  stored: MoodEntry | undefined,
+): boolean {
+  return (
+    draft.mood !== (stored?.mood ?? null) ||
+    draft.motivation !== (stored?.motivation ?? null) ||
+    normalizeNote(draft.note) !== (stored?.note ?? null)
+  );
 }
 
 /** The list with `next` in place of the entry of the same day (or added), oldest first. */
