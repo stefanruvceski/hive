@@ -11,7 +11,15 @@ import { TextButton } from '@/components/ui/text-button';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
-import { amountError, minorToField, numberToField, parseAmount, parseRate } from '@/utils/amount';
+import {
+  amountError,
+  formatExact,
+  minorToField,
+  numberToField,
+  parseAmount,
+  parseRate,
+} from '@/utils/amount';
+import { type ExpenseHandoff, handOver } from '@/utils/expense-draft';
 import { goBack } from '@/utils/navigation';
 
 import { AmountGroup } from './amount-group';
@@ -45,7 +53,7 @@ import {
 } from '../../../domain/expense-form';
 import { categories } from '../../../domain/overview';
 import { namesOf } from '../../../domain/people';
-import { type ExpenseItem, peopleOn, problem } from '../../../domain/splits';
+import { type ExpenseItem, peopleOn, problem, shares } from '../../../domain/splits';
 
 type Built = { draft: ExpenseDraft } | { error: string };
 
@@ -56,6 +64,7 @@ export function ExpenseForm({
   groups,
   start,
   expense,
+  draft: given,
   me,
 }: {
   title: string;
@@ -63,6 +72,8 @@ export function ExpenseForm({
   groups: SplitGroupRow[];
   start: SplitGroupRow;
   expense?: Expense;
+  /** What a new expense starts from. */
+  draft?: ExpenseHandoff;
   me: string;
 }) {
   const today = useToday();
@@ -71,14 +82,28 @@ export function ExpenseForm({
   const restore = useRestoreExpense();
   const guard = useSubmitGuard();
   const amountInput = useRef<ComponentRef<typeof TextInput>>(null);
-  const started = startSplit(start, expense);
+  const byItem = given !== undefined && given.items.length > 0;
+  const started = byItem
+    ? { method: 'items' as const, checked: [...start.members], inputs: {} }
+    : startSplit(start, expense);
 
   const [groupId, setGroupId] = useState(start.id);
-  const [what, setWhat] = useState(expense?.title ?? '');
-  const [amountText, setAmountText] = useState(expense ? minorToField(expense.amountMinor) : '');
-  const [currency, setCurrency] = useState<string>(expense?.currency ?? start.currency);
-  const [rateText, setRateText] = useState(expense ? numberToField(expense.rate) : '');
-  const [date, setDate] = useState(expense?.date ?? today);
+  const [what, setWhat] = useState(expense?.title ?? given?.title ?? '');
+  const startAmount = expense?.amountMinor ?? given?.amountMinor;
+  const [amountText, setAmountText] = useState(
+    startAmount === undefined ? '' : minorToField(startAmount),
+  );
+  const [currency, setCurrency] = useState<string>(
+    expense?.currency ?? given?.currency ?? start.currency,
+  );
+  const rateFor = (from: string, to: string): string => {
+    const known = from === to ? null : lastRate(data.expenses, data.groups, from, to);
+    return known === null ? '' : numberToField(known);
+  };
+  const [rateText, setRateText] = useState(
+    expense ? numberToField(expense.rate) : given ? rateFor(given.currency, start.currency) : '',
+  );
+  const [date, setDate] = useState(expense?.date ?? given?.date ?? today);
   const [picked, setPicked] = useState(expense?.category ?? null);
   // Until one is picked: what the last expense with this name was filed under.
   const category = picked ?? categoryFor(data.expenses, what) ?? 'General';
@@ -99,7 +124,13 @@ export function ExpenseForm({
       name: i.name,
       amount: minorToField(i.amount),
       people: [...i.people],
-    })) ?? [],
+    })) ??
+      given?.items.map((i) => ({
+        name: i.name,
+        amount: minorToField(i.amountMinor),
+        people: [...start.members],
+      })) ??
+      [],
   );
   const [repeat, setRepeat] = useState<Repeat | null>(expense?.repeat ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -194,9 +225,17 @@ export function ExpenseForm({
     setInputs({ [fresh.method]: fresh.inputs });
   };
 
-  const rateFor = (from: string, to: string): string => {
-    const known = from === to ? null : lastRate(data.expenses, data.groups, from, to);
-    return known === null ? '' : numberToField(known);
+  // What this cost the phone's owner, for Money: their share, whoever paid. As saved, not as typed.
+  const myShare = expense ? (shares(expense, group.members)[me] ?? 0) : 0;
+  const addToMoney = (saved: Expense) => {
+    const from = handOver({
+      title: saved.title,
+      date: saved.date,
+      amountMinor: myShare,
+      currency: saved.currency,
+      items: [],
+    });
+    router.push({ pathname: '/money/entry', params: { from } });
   };
 
   const submit = () => {
@@ -290,7 +329,7 @@ export function ExpenseForm({
           onChangeText={setWhat}
           placeholder="Dinner, rent, tickets…"
           autoCapitalize="sentences"
-          autoFocus={!expense}
+          autoFocus={!expense && !given}
           returnKeyType="next"
           onSubmitEditing={() => amountInput.current?.focus()}
           testID="split-expense-what"
@@ -390,6 +429,14 @@ export function ExpenseForm({
           testID="split-expense-note"
         />
       </Group>
+      {expense && myShare > 0 ? (
+        <TextButton
+          label={`Add my share to Money (${formatExact(myShare, expense.currency)})`}
+          align="start"
+          onPress={() => addToMoney(expense)}
+          testID="split-expense-to-money"
+        />
+      ) : null}
       {expense ? (
         <TextButton
           label="Delete expense"

@@ -19,6 +19,7 @@ import {
   parseAmount,
   tryRsdMinor,
 } from '@/utils/amount';
+import { handedOver } from '@/utils/expense-draft';
 import { goBack } from '@/utils/navigation';
 
 import { DuplicateHint } from './duplicate-hint';
@@ -67,6 +68,8 @@ type Props = {
   copy?: string;
   /** The day a new entry starts with; today without it. */
   date?: string;
+  /** Starts a new entry from what another app handed over (your share of a Split expense). */
+  from?: string;
 };
 
 /** What the next entry starts with after "Save and add another". */
@@ -76,7 +79,7 @@ type Carried = Pick<FormStart, 'kind' | 'date' | 'currency' | 'categoryId'> & {
 };
 
 /** Add or edit an entry. With an `id` it edits that entry; without one it adds to the open space. */
-export function MoneyEntry({ id, copy, date }: Props) {
+export function MoneyEntry({ id, copy, date, from }: Props) {
   const today = useToday();
   const sourceId = id ?? copy;
   // A new entry reads nothing by id: no entry has an empty one.
@@ -111,14 +114,15 @@ export function MoneyEntry({ id, copy, date }: Props) {
   }
 
   const { carried } = added;
-  const startDate = date && isIsoDate(date) ? date : today;
+  const given = sourceId ? undefined : handedOver(from);
+  const startDate = given ? given.date : date && isIsoDate(date) ? date : today;
   const firstOwner = source ? ownerOf(source) : ownerForView(scope.view);
   const start: FormStart = {
     kind: source?.kind ?? 'expense',
-    amountMinor: source?.amountMinor ?? null,
-    currency: source?.currency ?? baseCurrency,
+    amountMinor: source?.amountMinor ?? given?.amountMinor ?? null,
+    currency: source?.currency ?? given?.currency ?? baseCurrency,
     date: entry?.date ?? startDate,
-    note: source?.note ?? '',
+    note: source?.note ?? given?.title ?? '',
     categoryId: source?.categoryId ?? null,
     items: items.data?.filter((item) => item.entryId === sourceId) ?? [],
     owner: firstOwner,

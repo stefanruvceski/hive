@@ -2,6 +2,8 @@ import { fireEvent, render, screen, userEvent } from '@testing-library/react-nat
 import { router } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { handOver } from '@/utils/expense-draft';
+
 import { MoneyEntry } from './index';
 import { useBusinesses } from '../../data/business-queries';
 import {
@@ -66,6 +68,29 @@ const show = async (props: Parameters<typeof MoneyEntry>[0] = {}) => {
   return userEvent.setup();
 };
 const rate = () => screen.getByTestId('money-entry-rate').props.value;
+
+it('starts from what another app handed over, as a new expense (H15)', async () => {
+  const from = handOver({
+    title: 'Dinner',
+    date: '2026-12-10',
+    amountMinor: 50_000,
+    currency: 'RSD',
+    items: [],
+  });
+  const user = await show({ from });
+  await user.press(screen.getByTestId('money-entry-category-food'));
+  await user.press(screen.getByTestId('money-entry-save'));
+  expect(save).toHaveBeenCalledWith(
+    expect.objectContaining({
+      id: undefined,
+      kind: 'expense',
+      amountMinor: 50_000,
+      date: '2026-12-10',
+      note: 'Dinner',
+    }),
+    expect.anything(),
+  );
+});
 
 describe('the exchange rate', () => {
   it('starts over when the currency changes, so EUR is never saved at a USD rate (A5)', async () => {

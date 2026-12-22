@@ -1,16 +1,22 @@
 import { EmptyState } from '@/components/ui/empty-state';
 import { ModuleScreen } from '@/components/ui/module-screen';
 import { QueryGate } from '@/components/ui/query-gate';
+import { handedOver } from '@/utils/expense-draft';
 
 import { type SplitState, useSplitState } from '../../data/queries';
 import { lastUsedGroup } from '../../domain/expense-form';
 import { useLastSeen } from '../components/use-last-seen';
 import { ExpenseForm } from './components/expense-form';
 
-type Params = { groupId?: string; id?: string };
+type Params = {
+  groupId?: string;
+  id?: string;
+  /** Starts a new expense from what another app handed over (a Wallet receipt). */
+  from?: string;
+};
 
 /** Add or edit an expense: who paid, how it is split, with a live "who owes what". */
-export function SplitExpense({ groupId, id }: Params) {
+export function SplitExpense({ groupId, id, from }: Params) {
   const state = useSplitState();
   const title = id ? 'Edit expense' : 'New expense';
   const data = state.data;
@@ -48,6 +54,7 @@ export function SplitExpense({ groupId, id }: Params) {
       groups={groups}
       start={start}
       expense={expense}
+      draft={expense ? undefined : handedOver(from)}
       me={data.me.id}
     />
   );

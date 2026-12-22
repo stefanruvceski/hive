@@ -4,6 +4,7 @@ import { Alert, Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useBusinesses } from '@/hooks/use-businesses';
+import { handedOver } from '@/utils/expense-draft';
 
 import { WalletReceiptScreen } from './index';
 import { requestKeepPermission } from '../../data/keep-notifications';
@@ -88,6 +89,43 @@ describe('WalletReceiptScreen', () => {
     expect(screen.getByText('EVRO DIZEL')).toBeOnTheScreen();
     expect(screen.getByTestId('wallet-receipt-item-total-r1-i1')).toHaveTextContent('8.200,00');
     expect(screen.getByText(/40 L × 205,00/)).toBeOnTheScreen();
+  });
+
+  it('lets a screen reader correct an item without swiping (I3)', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1')));
+    await renderScreen();
+    const row = screen.getByTestId('wallet-receipt-item-row-r1-i1');
+    expect(row.props.accessible).toBe(true);
+    await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'edit' } });
+    expect(
+      screen.queryByTestId('wallet-receipt-item-row-r1-i1')?.props.accessibilityActions,
+    ).toEqual([]);
+  });
+
+  it('hands the receipt and its items to Split (H15)', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1')));
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-receipt-menu'));
+    await user.press(screen.getByTestId('wallet-receipt-split'));
+
+    const [href] = jest.mocked(router.push).mock.calls[0] ?? [];
+    expect(href).toMatchObject({ pathname: '/split/expense' });
+    const { from } = (href as unknown as { params: { from: string } }).params;
+    expect(handedOver(from)).toEqual({
+      title: 'Maxi',
+      date: '2026-10-25',
+      amountMinor: 837998,
+      currency: 'RSD',
+      items: [{ name: 'EVRO DIZEL', amountMinor: 820000 }],
+    });
+  });
+
+  it('does not offer to split a refund or a proforma', async () => {
+    jest.mocked(useReceipt).mockReturnValue(loaded(receipt('r1', { kind: 'proforma' })));
+    await renderScreen();
+    await userEvent.setup().press(screen.getByTestId('wallet-receipt-menu'));
+    expect(screen.queryByTestId('wallet-receipt-split')).not.toBeOnTheScreen();
   });
 
   it('shows a refund as negative', async () => {

@@ -14,6 +14,8 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { SaveButton } from '@/components/ui/save-button';
 import { TextButton } from '@/components/ui/text-button';
 import { Layout, Spacing } from '@/constants/theme';
+import { baseCurrency } from '@/utils/amount';
+import { handOver, shareableItems } from '@/utils/expense-draft';
 import { goBack } from '@/utils/navigation';
 import type { SwipeSide } from '@/utils/swipe';
 
@@ -132,6 +134,21 @@ function ReceiptView({ receipt }: { receipt: Receipt }) {
         },
       ],
     );
+
+  const canSplit =
+    read && !receipt.refund && countsAsSpending(receipt.kind) && (receipt.total ?? 0) > 0;
+  const split = () => {
+    const amountMinor = receipt.total ?? 0;
+    const lines = receipt.items.map(({ name, total }) => ({ name, amountMinor: total }));
+    const from = handOver({
+      title: company,
+      date: receiptDate(receipt),
+      amountMinor,
+      currency: baseCurrency,
+      items: shareableItems(lines, amountMinor),
+    });
+    router.push({ pathname: '/split/expense', params: { from } });
+  };
 
   const openAtTaxOffice = () =>
     void Linking.openURL(receipt.url).catch(() =>
@@ -262,6 +279,16 @@ function ReceiptView({ receipt }: { receipt: Receipt }) {
           <OverflowMenu
             label="More actions"
             items={[
+              ...(canSplit
+                ? [
+                    {
+                      label: 'Split with someone',
+                      icon: { ios: 'person.2', android: 'group', web: 'group' } as const,
+                      onPress: split,
+                      testID: 'wallet-receipt-split',
+                    },
+                  ]
+                : []),
               {
                 label: 'Show QR code',
                 icon: { ios: 'qrcode', android: 'qr_code', web: 'qr_code' },

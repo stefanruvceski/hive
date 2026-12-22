@@ -10,7 +10,7 @@ export default function SplitExpenseRoute() {
   return (
     <>
       <Stack.Screen options={{ title: id ? 'Edit expense' : 'New expense', headerShown: false }} />
-      <SplitExpense groupId={groupId} id={id} />
+      <SplitExpense groupId={groupId} id={id} from={firstParam(params.from)} />
     </>
   );
 }

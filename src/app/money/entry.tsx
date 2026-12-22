@@ -9,7 +9,12 @@ export default function MoneyEntryRoute() {
   return (
     <>
       <Stack.Screen options={{ title: id ? 'Edit entry' : 'New entry', headerShown: false }} />
-      <MoneyEntry id={id} copy={firstParam(params.copy)} date={firstParam(params.date)} />
+      <MoneyEntry
+        id={id}
+        copy={firstParam(params.copy)}
+        date={firstParam(params.date)}
+        from={firstParam(params.from)}
+      />
     </>
   );
 }
