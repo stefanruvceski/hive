@@ -92,6 +92,8 @@ describe('event outbox in SQLite', () => {
       createdAt: 0,
     });
     consume('wallet-seen', () => undefined);
+    // Nothing goes before every expected consumer has registered (ADR 0003).
+    consume('money', () => undefined);
     getDb().transaction((tx) => publish(tx, scanned('new')));
 
     // `wallet-seen` has not read "new" yet, so only the events before its cursor go.

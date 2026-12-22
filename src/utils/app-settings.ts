@@ -1,6 +1,8 @@
 // App-wide preferences from Settings and how they are stored: one `settings` row per key, value as
 // JSON. Pure, so the parsing rules are tested without a database.
 
+import { defaultNumberFormat, type NumberFormat } from '@/utils/number-format';
+
 export type Appearance = 'system' | 'dark' | 'light';
 export type DateFormat = 'eu' | 'iso' | 'us';
 
@@ -8,12 +10,18 @@ export type AppSettings = {
   appearance: Appearance;
   /** Show the Today section on Home (#33). */
   showToday: boolean;
-  /** Stored now; dates follow it once the date-format story lands. */
+  /** How every app writes dates. */
   dateFormat: DateFormat;
+  /** How every app writes numbers: 1.234,56 or 1,234.56. */
+  numberFormat: NumberFormat;
   /** The folder the backups are written to (a `file://` or content URI); null until chosen. */
   backupFolder: string | null;
   /** ISO time of the last backup written to the folder or shared; null = never. */
   lastBackup: string | null;
+  /** Ids of the apps that ask for the phone's biometrics or passcode before they show. */
+  lockedApps: readonly string[];
+  /** The first-run card on Home was used or closed. */
+  welcomeDone: boolean;
 };
 
 export type SettingRow = { key: string; value: string };
@@ -27,19 +35,27 @@ export const defaultAppSettings: AppSettings = {
   appearance: 'system',
   showToday: true,
   dateFormat: 'eu',
+  numberFormat: defaultNumberFormat,
   backupFolder: null,
   lastBackup: null,
+  lockedApps: [],
+  welcomeDone: false,
 };
 
 export const appearances: readonly Appearance[] = ['system', 'dark', 'light'];
 export const dateFormats: readonly DateFormat[] = ['eu', 'iso', 'us'];
+export const numberFormats: readonly NumberFormat[] = ['sr', 'en'];
 
 const isValid: { [K in keyof AppSettings]: (value: unknown) => value is AppSettings[K] } = {
   appearance: (value): value is Appearance => appearances.includes(value as Appearance),
   showToday: (value): value is boolean => typeof value === 'boolean',
   dateFormat: (value): value is DateFormat => dateFormats.includes(value as DateFormat),
+  numberFormat: (value): value is NumberFormat => numberFormats.includes(value as NumberFormat),
   backupFolder: (value): value is string | null => value === null || typeof value === 'string',
   lastBackup: (value): value is string | null => value === null || typeof value === 'string',
+  lockedApps: (value): value is string[] =>
+    Array.isArray(value) && value.every((id) => typeof id === 'string'),
+  welcomeDone: (value): value is boolean => typeof value === 'boolean',
 };
 
 function isSettingKey(key: string): key is keyof AppSettings {

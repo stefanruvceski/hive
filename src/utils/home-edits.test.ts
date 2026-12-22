@@ -472,3 +472,32 @@ describe('withUnregistered', () => {
     expect(withUnregistered(edited, { groups: [], apps: [] }, modules)).toBe(edited);
   });
 });
+
+describe('taking an app out of the Dock into a group', () => {
+  it('unpins it and puts it where it was dropped, also in its own group', () => {
+    const rows = ok(base(), { kind: 'pin', moduleId: 'books' });
+    expect(pinned(rows)).toEqual(['books']);
+
+    const moved = ok(rows, {
+      kind: 'move-app',
+      moduleId: 'books',
+      groupId: 'money',
+      index: 1,
+      unpin: true,
+    });
+    expect(pinned(moved)).toEqual([]);
+    expect(groupApps(moved).money).toEqual(['money', 'books', 'wallet']);
+
+    const own = ok(rows, { kind: 'move-app', moduleId: 'books', groupId: 'creative', unpin: true });
+    expect(pinned(own)).toEqual([]);
+    expect(groupApps(own).creative).toContain('books');
+  });
+
+  it('leaves the Dock alone without it ("Move here" from a group)', () => {
+    const rows = ok(base(), { kind: 'pin', moduleId: 'books' });
+
+    expect(pinned(ok(rows, { kind: 'move-app', moduleId: 'books', groupId: 'money' }))).toEqual([
+      'books',
+    ]);
+  });
+});

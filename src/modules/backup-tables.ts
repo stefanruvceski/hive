@@ -79,3 +79,29 @@ export const backupTables = [
   walletShopAliases,
   walletNotSame,
 ] as const;
+
+/**
+ * The tables of the very first backups (#90): every real file has them, so one without is cut down
+ * and is refused. Tables added later may be missing from an older file; they come back empty.
+ */
+export const tablesInEveryBackup = [
+  'core_businesses',
+  'habits_habits',
+  'habits_completions',
+  'habits_mood',
+  'habits_todos',
+  'habits_reminders',
+  'money_prefs',
+  'money_categories',
+  'money_recurring',
+  'money_entries',
+  'money_items',
+  'money_rates',
+  'money_budgets',
+  'wallet_cards',
+  'wallet_receipts',
+  'wallet_receipt_items',
+  'wallet_product_aliases',
+  'wallet_shop_aliases',
+  'wallet_not_same',
+] as const;

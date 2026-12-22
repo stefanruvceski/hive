@@ -1,16 +1,24 @@
 import {
   allocate,
+  amountError,
   currencies,
   formatExact,
   formatMinor,
+  formatNumber,
+  formatPrinted,
   formatWhole,
+  minorToField,
   minorToText,
   normalizeDecimal,
+  numberToField,
   parseAmount,
   parseRate,
   toRsdMinor,
   tryRsdMinor,
 } from './amount';
+import { setAppNumberFormat } from './number-format';
+
+afterEach(() => setAppNumberFormat('sr'));
 
 describe('parseAmount', () => {
   it('reads whole and decimal amounts, with a comma or a dot', () => {
@@ -59,6 +67,8 @@ describe('currencies', () => {
 });
 
 describe('formatMinor', () => {
+  beforeEach(() => setAppNumberFormat('en'));
+
   it('groups thousands and shows the currency', () => {
     expect(formatMinor(123450, 'EUR')).toBe('1,234.50 EUR');
     expect(formatMinor(5)).toBe('0 RSD');
@@ -102,6 +112,8 @@ describe('allocate', () => {
 });
 
 describe('formatExact', () => {
+  beforeEach(() => setAppNumberFormat('en'));
+
   it('keeps the para of a dinar amount that has them', () => {
     expect(formatExact(300061)).toBe('3,000.61 RSD');
     expect(formatExact(-17998)).toBe('−179.98 RSD');
@@ -122,5 +134,50 @@ describe('toRsdMinor at the limits', () => {
   it('tryRsdMinor gives null there instead, for text shown while typing', () => {
     expect(tryRsdMinor(100_000_000_000_000, 999_999)).toBeNull();
     expect(tryRsdMinor(1000, 117.2)).toBe(117200);
+  });
+});
+
+describe('the Serbian number format, the default', () => {
+  it('writes amounts with dot thousands and a decimal comma', () => {
+    expect(formatMinor(123450, 'EUR')).toBe('1.234,50 EUR');
+    expect(formatMinor(-123450)).toBe('−1.235 RSD');
+    expect(formatExact(300061)).toBe('3.000,61 RSD');
+    expect(formatWhole(123456700)).toBe('1.234.567');
+    expect(formatPrinted(-17998)).toBe('-179,98');
+    expect(formatNumber(1234.5)).toBe('1.234,5');
+    expect(formatNumber(117.2, 4)).toBe('117,2');
+    expect(formatNumber(-0.001)).toBe('0');
+  });
+
+  it('fills fields without thousands or empty decimals, and files with plain numbers', () => {
+    expect(minorToField(1250)).toBe('12,50');
+    expect(minorToField(120000)).toBe('1200');
+    expect(numberToField(117.25)).toBe('117,25');
+    expect(minorToText(1250)).toBe('12.50');
+    setAppNumberFormat('en');
+    expect(minorToField(1250)).toBe('12.50');
+    expect(formatPrinted(837998)).toBe('8,379.98');
+  });
+
+  it('reads back whatever either format writes', () => {
+    for (const format of ['sr', 'en'] as const) {
+      setAppNumberFormat(format);
+      expect(parseAmount(formatPrinted(123456789))).toBe(123456789);
+      expect(parseAmount(minorToField(123456))).toBe(123456);
+      expect(parseRate(numberToField(117.2045))).toBe(117.2045);
+    }
+  });
+});
+
+describe('amountError', () => {
+  it('asks about a thousand typed with a separator instead of guessing', () => {
+    expect(amountError('1.234')).toContain('Did you mean 1234?');
+    expect(amountError('12,500')).toContain('Did you mean 12500?');
+  });
+
+  it('names an amount past the limit, and asks for an amount otherwise', () => {
+    expect(amountError('9999999999')).toBe('That amount is too large.');
+    expect(amountError('')).toBe('Enter an amount greater than zero.');
+    expect(amountError('0')).toBe('Enter an amount greater than zero.');
   });
 });

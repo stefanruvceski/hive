@@ -1,5 +1,8 @@
 // Pure money arithmetic shared by Money and Split: amounts are integer minor units (para/cents),
-// never floats. Tested in amount.test.ts.
+// never floats. Numbers are written in the app's number format (number-format.ts); a field reads both
+// the Serbian and the English way. Tested in amount.test.ts.
+
+import { getNumberFormat, joinNumber, type NumberFormat, toFieldText } from './number-format';
 
 /** Currencies offered in V1 (all with two decimals). RSD is the base. */
 export const currencies = ['RSD', 'EUR', 'USD', 'CHF', 'GBP'] as const;
@@ -9,19 +12,24 @@ export const baseCurrency: Currency = 'RSD';
 /** Largest amount accepted, in minor units: keeps arithmetic far inside safe integers. */
 export const maxMinor = 99_999_999_999;
 
+const minus = '−';
+
 /**
- * Field text as a plain decimal with a dot, read the Serbian way as well: "1.234,56" → "1234.56",
- * "1.234.567" → "1234567", "12,5" → "12.5", spaces (also no-break) and "−" allowed. A lone dot
- * stays a decimal point ("1.234" → "1.234"), as on the decimal keypad. Anything else comes back
+ * Field text as a plain decimal with a dot, read either way: "1.234,56" and "1,234.56" → "1234.56",
+ * "1.234.567" → "1234567", "12,5" → "12.5", spaces (also no-break) and "−" allowed. One separator
+ * alone is a decimal one ("1.234" → "1.234"), as on the decimal keypad. Anything else comes back
  * unchanged for the caller's own check to refuse.
  */
 export function normalizeDecimal(text: string): string {
   const t = text
     .trim()
     .replace(/[\s\u00A0\u202F]/g, '')
-    .replace('−', '-');
+    .replace(minus, '-');
   if (/^-?\d{1,3}(\.\d{3})+,\d+$/.test(t) || /^-?\d{1,3}(\.\d{3}){2,}$/.test(t)) {
     return t.replace(/\./g, '').replace(',', '.');
+  }
+  if (/^-?\d{1,3}(,\d{3})+\.\d+$/.test(t) || /^-?\d{1,3}(,\d{3}){2,}$/.test(t)) {
+    return t.replace(/,/g, '');
   }
   return (t.match(/,/g) ?? []).length === 1 && !t.includes('.') ? t.replace(',', '.') : t;
 }
@@ -34,47 +42,90 @@ export function parseAmount(text: string): number | null {
   return minor > 0 && minor <= maxMinor ? minor : null;
 }
 
-/** Whole units with thousands separators and no currency: 123450 → "1,235"; a minus sign for negative. */
-export function formatWhole(minor: number): string {
-  const whole = String(Math.round(Math.abs(minor) / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${minor < 0 && whole !== '0' ? '−' : ''}${whole}`;
+/**
+ * Why `parseAmount` refused a text, for the person who typed it. "1.234" gets its own answer: one
+ * separator with three digits after it is most likely a thousand, but guessing could be 1000× off.
+ */
+export function amountError(text: string): string {
+  const plain = normalizeDecimal(text);
+  if (/^\d{1,3}\.\d{3}$/.test(plain)) {
+    const whole = plain.replace('.', '');
+    return `Did you mean ${whole}? Type the amount without a thousands separator.`;
+  }
+  if (/^\d+(\.\d{1,2})?$/.test(plain) && Number(plain) * 100 > maxMinor) {
+    return 'That amount is too large.';
+  }
+  return 'Enter an amount greater than zero.';
 }
 
-/** "1,234.50 EUR"; dinars are shown whole ("1,235 RSD"); a minus sign for negative. */
-export function formatMinor(minor: number, currency: string = baseCurrency): string {
-  if (currency === baseCurrency) return `${formatWhole(minor)} ${currency}`;
-  const sign = minor < 0 ? '−' : '';
-  const abs = Math.abs(minor);
-  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${sign}${whole}.${String(abs % 100).padStart(2, '0')} ${currency}`;
+/** The whole part of minor units and its two decimals, both as digits. */
+const digitsOf = (minor: number) => ({
+  whole: String(Math.floor(Math.abs(minor) / 100)),
+  fraction: String(Math.abs(minor) % 100).padStart(2, '0'),
+});
+
+/** Whole units with thousands separators and no currency: 123450 → "1.235"; a minus sign for negative. */
+export function formatWhole(minor: number, format: NumberFormat = getNumberFormat()): string {
+  const whole = String(Math.round(Math.abs(minor) / 100));
+  return `${minor < 0 && whole !== '0' ? minus : ''}${joinNumber(whole, '', format)}`;
+}
+
+/** "1.234,50 EUR"; dinars are shown whole ("1.235 RSD"); a minus sign for negative. */
+export function formatMinor(
+  minor: number,
+  currency: string = baseCurrency,
+  format: NumberFormat = getNumberFormat(),
+): string {
+  if (currency === baseCurrency) return `${formatWhole(minor, format)} ${currency}`;
+  const { whole, fraction } = digitsOf(minor);
+  return `${minor < 0 ? minus : ''}${joinNumber(whole, fraction, format)} ${currency}`;
 }
 
 /**
  * An entry's own amount: like `formatMinor`, but dinars keep their para when there are any
- * ("3,000.61 RSD"), so a receipt's 3.000,61 is not shown as 3,001. Totals stay whole.
+ * ("3.000,61 RSD"), so a receipt's 3.000,61 is not shown as 3.001. Totals stay whole.
  */
-export function formatExact(minor: number, currency: string = baseCurrency): string {
-  if (currency !== baseCurrency || minor % 100 === 0) return formatMinor(minor, currency);
-  const sign = minor < 0 ? '−' : '';
-  const abs = Math.abs(minor);
-  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  return `${sign}${whole}.${String(abs % 100).padStart(2, '0')} ${currency}`;
+export function formatExact(
+  minor: number,
+  currency: string = baseCurrency,
+  format: NumberFormat = getNumberFormat(),
+): string {
+  if (currency !== baseCurrency || minor % 100 === 0) return formatMinor(minor, currency, format);
+  const { whole, fraction } = digitsOf(minor);
+  return `${minor < 0 ? minus : ''}${joinNumber(whole, fraction, format)} ${currency}`;
 }
 
 /**
- * Minor units as a Serbian receipt prints them: 837998 → "8.379,98" (dot thousands, comma
- * decimals, hyphen minus). Wallet uses it so amounts match the paper; Money and Split use
- * `formatMinor`/`formatExact` with the currency.
+ * Minor units as a receipt prints them: always two decimals, a hyphen for minus and no currency:
+ * 837998 → "8.379,98". Wallet uses it so amounts match the paper.
  */
-export function formatPrinted(minor: number): string {
-  const negative = minor < 0;
-  const abs = Math.abs(Math.round(minor));
-  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-  return `${negative ? '-' : ''}${whole},${String(abs % 100).padStart(2, '0')}`;
+export function formatPrinted(minor: number, format: NumberFormat = getNumberFormat()): string {
+  const { whole, fraction } = digitsOf(Math.round(minor));
+  return `${minor < 0 ? '-' : ''}${joinNumber(whole, fraction, format)}`;
 }
 
-/** Minor units as the text a field shows: 1250 → "12.50". */
+/** A quantity, rate or percentage: at most `maxDecimals`, trailing zeros dropped: 1234.5 → "1.234,5". */
+export function formatNumber(
+  value: number,
+  maxDecimals = 2,
+  format: NumberFormat = getNumberFormat(),
+): string {
+  const [whole = '0', fraction = ''] = Math.abs(value).toFixed(maxDecimals).split('.');
+  const kept = fraction.replace(/0+$/, '');
+  const negative = value < 0 && (whole !== '0' || kept !== '');
+  return `${negative ? minus : ''}${joinNumber(whole, kept, format)}`;
+}
+
+/** Minor units as a plain decimal with a dot, whatever the number format: 1250 → "12.50". For files. */
 export const minorToText = (minor: number): string => (minor / 100).toFixed(2);
+
+/** Minor units as an editable field shows them: 1250 → "12,50", 120000 → "1200"; no thousands. */
+export const minorToField = (minor: number, format: NumberFormat = getNumberFormat()): string =>
+  toFieldText(minor % 100 === 0 ? String(minor / 100) : minorToText(minor), format);
+
+/** A rate or quantity as an editable field shows it: 117.25 → "117,25". */
+export const numberToField = (value: number, format: NumberFormat = getNumberFormat()): string =>
+  toFieldText(String(value), format);
 
 /** A positive rate with up to six decimals ("117,2" or "117.2"); null otherwise. */
 export function parseRate(text: string): number | null {

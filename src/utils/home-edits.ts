@@ -11,8 +11,8 @@ export const MAX_GROUP_NAME = 40;
 export const NEW_GROUP_NAME = 'New group';
 
 export type HomeEdit =
-  /** Puts an app at the end of a group; a hidden app comes back to Home. */
-  | { kind: 'move-app'; moduleId: string; groupId: string; index?: number }
+  /** Puts an app at the end of a group; a hidden app comes back to Home. `unpin`: also out of the Dock. */
+  | { kind: 'move-app'; moduleId: string; groupId: string; index?: number; unpin?: boolean }
   | { kind: 'pin'; moduleId: string; slot?: number }
   | { kind: 'unpin'; moduleId: string }
   /** Takes an app off Home and out of the Dock; its data stays. */
@@ -123,6 +123,7 @@ export function applyHomeEdit(rows: HomeRows, edit: HomeEdit): HomeEditResult {
       const app = apps.find((row) => row.moduleId === edit.moduleId);
       if (!app) return refuse('unknown-app');
       if (!hasGroup(edit.groupId)) return refuse('unknown-group');
+      if (edit.unpin) app.pinnedPosition = null;
       if (edit.index === undefined && app.groupId === edit.groupId && !app.hidden) {
         return done({ groups, apps });
       }

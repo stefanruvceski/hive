@@ -1,5 +1,6 @@
-// SHA-256 of a string's UTF-8 bytes, as lowercase hex (FIPS 180-4). Pure JS: the backup checksum
-// needs no native module. Tested against the standard vectors in sha256.test.ts.
+// SHA-256 of a string's UTF-8 bytes, as lowercase hex (FIPS 180-4), in plain JS: the backup checksum
+// falls back to it when the native digest (expo-crypto) fails. Tested against the standard vectors
+// in sha256.test.ts.
 
 const K = new Uint32Array([
   0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -38,9 +39,15 @@ export function sha256(text: string): string {
       const s1 = rotr(b, 17) ^ rotr(b, 19) ^ (b >>> 10);
       w[i] = ((w[i - 16] ?? 0) + s0 + (w[i - 7] ?? 0) + s1) >>> 0;
     }
-    let [a, b, c, d, e, f, g, hh] = [h[0], h[1], h[2], h[3], h[4], h[5], h[6], h[7]].map(
-      (v) => v ?? 0,
-    ) as [number, number, number, number, number, number, number, number];
+    // Plain variables, no arrays per block: a backup is hundreds of thousands of blocks.
+    let a = h[0] ?? 0;
+    let b = h[1] ?? 0;
+    let c = h[2] ?? 0;
+    let d = h[3] ?? 0;
+    let e = h[4] ?? 0;
+    let f = h[5] ?? 0;
+    let g = h[6] ?? 0;
+    let hh = h[7] ?? 0;
     for (let i = 0; i < 64; i++) {
       const s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
       const ch = (e & f) ^ (~e & g);
@@ -57,9 +64,14 @@ export function sha256(text: string): string {
       b = a;
       a = (t1 + t2) >>> 0;
     }
-    [a, b, c, d, e, f, g, hh].forEach((v, i) => {
-      h[i] = ((h[i] ?? 0) + v) >>> 0;
-    });
+    h[0] = (h[0] ?? 0) + a;
+    h[1] = (h[1] ?? 0) + b;
+    h[2] = (h[2] ?? 0) + c;
+    h[3] = (h[3] ?? 0) + d;
+    h[4] = (h[4] ?? 0) + e;
+    h[5] = (h[5] ?? 0) + f;
+    h[6] = (h[6] ?? 0) + g;
+    h[7] = (h[7] ?? 0) + hh;
   }
   return [...h].map((v) => v.toString(16).padStart(8, '0')).join('');
 }

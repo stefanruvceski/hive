@@ -3,6 +3,7 @@ import { asc, eq } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
 import { coreBusinesses } from '@/lib/db/schema';
+import { toIsoDate } from '@/utils/format-date';
 import { newId } from '@/utils/ids';
 import { normalizePib } from '@/utils/pib';
 
@@ -108,7 +109,7 @@ export function useArchiveBusiness() {
     mutationFn: async ({ id, archived }: { id: string; archived: boolean }) => {
       getDb()
         .update(coreBusinesses)
-        .set({ archivedAt: archived ? new Date().toISOString().slice(0, 10) : null })
+        .set({ archivedAt: archived ? toIsoDate(new Date()) : null })
         .where(eq(coreBusinesses.id, id))
         .run();
     },

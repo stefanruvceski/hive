@@ -66,14 +66,83 @@ function statement(db: DatabaseSync, sql: string) {
   };
 }
 
-export function openDatabaseSync(_name: string) {
-  // Foreign keys start off, as in SQLite on the phone (node:sqlite would switch them on); the app
-  // turns them on itself after the migrations (enableForeignKeys).
-  const db = new DatabaseSync(':memory:');
-  db.exec('PRAGMA foreign_keys = OFF;');
-  return {
+type OpenOptions = { useNewConnection?: boolean };
+
+/**
+ * The databases a test has "on disk", by path. The app's own is replaced by an empty one each time
+ * it is opened; one opened with `useNewConnection` (a copy, or a second reader) is found again.
+ */
+export const testDatabases = new Map<string, DatabaseSync>();
+
+export const defaultDatabaseDirectory = '/data/SQLite';
+
+export function openDatabaseSync(
+  name: string,
+  options: OpenOptions = {},
+  directory = defaultDatabaseDirectory,
+) {
+  const path = `${directory}/${name}`;
+  const shared = options.useNewConnection ? testDatabases.get(path) : undefined;
+  const db = shared ?? new DatabaseSync(':memory:');
+  if (!shared) {
+    // Foreign keys start off, as in SQLite on the phone (node:sqlite would switch them on); the app
+    // turns them on itself after the migrations (enableForeignKeys).
+    db.exec('PRAGMA foreign_keys = OFF;');
+    testDatabases.set(path, db);
+  }
+  const client = {
+    /** Read by the backup functions below. */
+    node: db,
     execSync: (sql: string) => db.exec(sql),
     prepareSync: (sql: string) => statement(db, sql),
-    closeSync: () => db.close(),
+    getFirstSync: (sql: string) => db.prepare(sql).get() ?? null,
+    getFirstAsync: async (sql: string) => db.prepare(sql).get() ?? null,
+    closeSync: () => {
+      // A second connection leaves the database to the others.
+      if (options.useNewConnection) return;
+      testDatabases.delete(path);
+      db.close();
+    },
   };
+  return client;
+}
+
+type TestDatabase = { node: DatabaseSync };
+type Copy = { sourceDatabase: TestDatabase; destDatabase: TestDatabase };
+
+/** Makes `destDatabase` a copy of `sourceDatabase`, as SQLite's backup API does. */
+export function backupDatabaseSync({ sourceDatabase, destDatabase }: Copy) {
+  const from = sourceDatabase.node;
+  const to = destDatabase.node;
+  const objects = (db: DatabaseSync) =>
+    db
+      .prepare(
+        "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type = 'table' DESC",
+      )
+      .all() as { type: string; name: string; sql: string }[];
+  const foreignKeys = to.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number };
+  to.exec('PRAGMA foreign_keys = OFF;');
+  for (const { type, name } of objects(to)) {
+    if (type === 'table') to.exec(`DROP TABLE "${name}"`);
+  }
+  const copyRows = (table: string) => {
+    const rows = from.prepare(`SELECT * FROM "${table}"`).all() as Record<string, Params[number]>[];
+    for (const row of rows) {
+      const values = Object.values(row);
+      const holes = values.map(() => '?').join(', ');
+      to.prepare(`INSERT INTO "${table}" VALUES (${holes})`).run(...values);
+    }
+  };
+  for (const { type, name, sql } of objects(from)) {
+    to.exec(sql);
+    if (type === 'table') copyRows(name);
+  }
+  // Where AUTOINCREMENT ids go on.
+  to.exec('DELETE FROM sqlite_sequence');
+  copyRows('sqlite_sequence');
+  to.exec(`PRAGMA foreign_keys = ${foreignKeys.foreign_keys};`);
+}
+
+export async function backupDatabaseAsync(copy: Copy) {
+  backupDatabaseSync(copy);
 }

@@ -87,6 +87,11 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
     'expo-sqlite',
     // Local reminders only: no push token, no APNs entitlement.
     ['expo-notifications', { enableRemoteNotifications: false }],
+    // App lock (Settings): Face ID needs its reason written in the native build.
+    [
+      'expo-local-authentication',
+      { faceIDPermission: 'Hive uses Face ID to open the apps you chose to lock.' },
+    ],
     // Wallet scans barcodes and receipt QR codes: camera only, no microphone.
     [
       'expo-camera',
