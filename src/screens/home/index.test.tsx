@@ -85,6 +85,12 @@ describe('Home', () => {
     expect(router.push).toHaveBeenCalledWith('/settings');
   });
 
+  it('has a Search button that opens the search across apps', async () => {
+    await render(home);
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Search' }));
+    expect(router.push).toHaveBeenCalledWith('/search');
+  });
+
   it('says no apps exist yet, without a Customize button, when there are no modules', async () => {
     await render(home);
 

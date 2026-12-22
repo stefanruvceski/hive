@@ -19,7 +19,7 @@ type Props = {
   onLayout?: (event: LayoutChangeEvent) => void;
 };
 
-/** Home's header: date line, greeting and the Settings button (Main.dc.html). */
+/** Home's header: date line, greeting, Search and the Settings button (Main.dc.html). */
 export function HomeHeader({ now, top, inset, fixed, onLayout }: Props) {
   return (
     <View
@@ -34,12 +34,20 @@ export function HomeHeader({ now, top, inset, fixed, onLayout }: Props) {
           {greeting(now)}
         </ThemedText>
       </View>
-      <GlassButton
-        icon={{ ios: 'gearshape', android: 'settings', web: 'settings' }}
-        label="Settings"
-        onPress={() => router.push('/settings')}
-        testID="home-settings"
-      />
+      <View style={styles.buttons}>
+        <GlassButton
+          icon={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
+          label="Search"
+          onPress={() => router.push('/search')}
+          testID="home-search"
+        />
+        <GlassButton
+          icon={{ ios: 'gearshape', android: 'settings', web: 'settings' }}
+          label="Settings"
+          onPress={() => router.push('/settings')}
+          testID="home-settings"
+        />
+      </View>
     </View>
   );
 }
@@ -57,6 +65,11 @@ const styles = StyleSheet.create({
     top: 0,
     start: 0,
     end: 0,
+  },
+  // Close together: the longest greeting has to fit beside them on a 360 dp phone.
+  buttons: {
+    flexDirection: 'row',
+    gap: Spacing.two,
   },
   text: {
     flex: 1,

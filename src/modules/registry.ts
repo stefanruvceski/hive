@@ -3,13 +3,18 @@ import type { Href } from 'expo-router';
 import type { QuickAction } from '@/components/app-button';
 import type { IconName } from '@/components/ui/icon';
 import type { AppTint } from '@/constants/theme';
+import type { SearchRow } from '@/utils/app-search';
 import type { HomeSummaryResult } from '@/utils/home-summary';
 
 import { useHabitsHomeSummary } from './habits/data/home-summary';
+import { habitsSearchRows } from './habits/data/search-rows';
 import { type DefaultHomeGroupId } from './home-groups';
 import { useMoneyHomeSummary } from './money/data/home-summary';
+import { moneySearchRows } from './money/data/search-rows';
 import { useSplitHomeSummary } from './split/data/home-summary';
+import { splitSearchRows } from './split/data/search-rows';
 import { useWalletHomeSummary } from './wallet/data/home-summary';
+import { walletSearchRows } from './wallet/data/search-rows';
 
 export { type DefaultHomeGroupId, defaultHomeGroups } from './home-groups';
 
@@ -34,6 +39,8 @@ export type HiveModule = {
   useHomeSummary?: () => HomeSummaryResult;
   /** Shortcuts shown by a long press on the app's tile; the hrefs are the module's own routes. */
   quickActions?: readonly QuickAction[];
+  /** Everything the search across apps (`/search`) finds in this one, read from the database. */
+  searchRows?: () => SearchRow[];
   /** Holds private numbers or documents: Settings offers a lock for it (biometrics or passcode). */
   lockable?: boolean;
 };
@@ -52,6 +59,7 @@ export const hiveModules: readonly HiveModule[] = [
     group: 'body-mind',
     href: '/habits',
     useHomeSummary: useHabitsHomeSummary,
+    searchRows: habitsSearchRows,
     quickActions: [
       {
         id: 'habits-new',
@@ -70,6 +78,7 @@ export const hiveModules: readonly HiveModule[] = [
     group: 'money',
     href: '/money',
     useHomeSummary: useMoneyHomeSummary,
+    searchRows: moneySearchRows,
     quickActions: [
       {
         id: 'money-entry',
@@ -89,6 +98,7 @@ export const hiveModules: readonly HiveModule[] = [
     group: 'money',
     href: '/wallet',
     useHomeSummary: useWalletHomeSummary,
+    searchRows: walletSearchRows,
     quickActions: [
       {
         id: 'wallet-scan',
@@ -121,6 +131,7 @@ export const hiveModules: readonly HiveModule[] = [
     group: 'money',
     href: '/split',
     useHomeSummary: useSplitHomeSummary,
+    searchRows: splitSearchRows,
     quickActions: [
       {
         // Starts in the group used last (the expense screen picks it).
