@@ -2,13 +2,15 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { eq } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
+import { rollback } from '@/lib/optimistic';
 
-import { type Habit, habitsKeys } from './queries';
+import { habitsKeys, habitsMutations, settle } from './keys';
+import type { Habit } from './queries';
 import { habitsHabits, habitsTodos } from './schema';
 import { type Change, withChanges } from '../domain/reorder';
 import type { Todo } from '../domain/todos';
 
-const allTodoKeys = [...habitsKeys.all, 'todos'] as const;
+const allTodoKeys = habitsKeys.todos();
 
 /**
  * Saves a drop: the rows whose position or part of the day changed (`applyDrop`), habits and
@@ -18,6 +20,7 @@ const allTodoKeys = [...habitsKeys.all, 'todos'] as const;
 export function useReorder() {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: habitsMutations.lists,
     mutationFn: async (changes: Change[]) => {
       getDb().transaction((tx) => {
         for (const { kind, id, position, timeOfDay } of changes) {
@@ -48,9 +51,10 @@ export function useReorder() {
       return { habits, todos };
     },
     onError: (_error, _changes, context) => {
-      if (context?.habits) queryClient.setQueryData(habitsKeys.lists(), context.habits);
-      for (const [key, data] of context?.todos ?? []) queryClient.setQueryData(key, data);
+      rollback(queryClient, habitsKeys.lists(), habitsMutations.lists, context?.habits);
+      for (const [key, data] of context?.todos ?? [])
+        rollback(queryClient, key, habitsMutations.lists, data);
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey: habitsKeys.all }),
+    onSettled: () => settle(queryClient, habitsMutations.lists, habitsKeys.all),
   });
 }

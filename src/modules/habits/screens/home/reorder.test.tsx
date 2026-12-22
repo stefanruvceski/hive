@@ -8,7 +8,9 @@ import {
   useArchivedHabits,
   useArchiveHabit,
   useCompletions,
+  useCreateHabit,
   useHabits,
+  useRestoreHabit,
   useSetAmount,
   useSetCompletion,
 } from '../../data/queries';
@@ -17,6 +19,7 @@ import {
   useAddTodo,
   useDeleteTodo,
   useMoveTodo,
+  useRestoreTodos,
   useToggleTodo,
   useTodos,
   useUpdateTodo,
@@ -69,7 +72,7 @@ beforeEach(() => {
   jest.mocked(useTodos).mockReturnValue({ data: [todo('t', 'morning', 1)] } as never);
   jest.mocked(useCompletions).mockReturnValue({ data: [] } as never);
   jest.mocked(useArchivedHabits).mockReturnValue({ data: [] } as never);
-  for (const hook of [
+  const mutations: unknown[] = [
     useAddTodo,
     useToggleTodo,
     useDeleteTodo,
@@ -78,8 +81,12 @@ beforeEach(() => {
     useSetCompletion,
     useSetAmount,
     useArchiveHabit,
-  ]) {
-    jest.mocked(hook).mockReturnValue({ mutate: jest.fn() } as never);
+    useRestoreHabit,
+    useCreateHabit,
+    useRestoreTodos,
+  ];
+  for (const hook of mutations) {
+    (hook as jest.Mock).mockReturnValue({ mutate: jest.fn(), mutateAsync: jest.fn() });
   }
   jest.mocked(useReorder).mockReturnValue({ mutate: reorder } as never);
 });

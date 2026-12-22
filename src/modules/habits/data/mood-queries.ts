@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/r
 import { desc } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
+import { rollback } from '@/lib/optimistic';
 
 import { habitsMood } from './schema';
 import { canSaveMood, type MoodEntry, normalizeNote, upsertEntry } from '../domain/mood';
@@ -10,9 +11,10 @@ import { canSaveMood, type MoodEntry, normalizeNote, upsertEntry } from '../doma
 export const moodKeys = {
   all: ['habits', 'mood'] as const,
   entries: () => [...moodKeys.all, 'entries'] as const,
+  save: () => ['habits', 'write-mood'] as const,
 };
 
-/** Every mood entry, newest first; the screen picks today's and the last 30 days. */
+/** Every mood entry, newest first; the screen picks the day and the history it shows. */
 export const moodEntriesQuery = () =>
   queryOptions({
     queryKey: moodKeys.entries(),
@@ -26,10 +28,14 @@ export function useMoodEntries() {
 
 export type MoodDraft = { date: string; mood: number; motivation: number; note: string };
 
-/** Creates or updates the entry of `date`. Optimistic; the form shows `isError` and can retry. */
-export function useSaveMood() {
+/**
+ * Creates or updates the entry of `date`. Optimistic; the form shows `isError` and can retry.
+ * `onSaved` runs once the entry is written.
+ */
+export function useSaveMood(onSaved?: (date: string) => void) {
   const queryClient = useQueryClient();
   return useMutation({
+    mutationKey: moodKeys.save(),
     mutationFn: async (draft: MoodDraft) => {
       if (!canSaveMood(draft)) throw new Error('Mood and motivation are required.');
       const values = {
@@ -59,8 +65,9 @@ export function useSaveMood() {
       }
       return { previous };
     },
+    onSuccess: (_result, draft) => onSaved?.(draft.date),
     onError: (_error, _draft, context) => {
-      queryClient.setQueryData(moodKeys.entries(), context?.previous);
+      rollback(queryClient, moodKeys.entries(), moodKeys.save(), context?.previous);
     },
     onSettled: () => queryClient.invalidateQueries({ queryKey: moodKeys.entries() }),
   });

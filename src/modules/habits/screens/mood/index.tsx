@@ -1,28 +1,34 @@
-import { type ReactNode, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useState } from 'react';
+import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { DateField } from '@/components/ui/date-field';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
+import { ModuleScreen } from '@/components/ui/module-screen';
+import { pressFade, useRipple } from '@/components/ui/press-feedback';
 import { SaveButton } from '@/components/ui/save-button';
-import { ScreenHeader } from '@/components/ui/screen-header';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
-import { Wallpaper } from '@/components/ui/wallpaper';
-import { Fonts, Layout, MaxContentWidth, Spacing } from '@/constants/theme';
+import { showSnackbar } from '@/components/ui/snackbar';
+import { Fonts, Layout, Spacing } from '@/constants/theme';
+import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useFormatDate } from '@/hooks/use-format-date';
 import { useTheme } from '@/hooks/use-theme';
 import { useToday } from '@/hooks/use-today';
-import { goBack } from '@/utils/navigation';
+import { tapHaptic } from '@/lib/haptics';
 
 import { useMoodEntries, useSaveMood } from '../../data/mood-queries';
 import {
   canSaveMood,
+  hasOlderEntries,
+  historyDays,
+  isMoodChanged,
   type MoodEntry,
   moodFaces,
   noteLimit,
   recentEntries,
 } from '../../domain/mood';
+import { TextButton } from '../home/components/text-button';
 import { FormGroup } from '../new/components/form-group';
 
 const motivationOptions: readonly SegmentedOption<string>[] = ['1', '2', '3', '4', '5'].map(
@@ -31,83 +37,119 @@ const motivationOptions: readonly SegmentedOption<string>[] = ['1', '2', '3', '4
 
 const faceFor = (mood: number) => moodFaces.find((face) => face.value === mood);
 
-/** Daily mood and motivation: today's entry on top, the last 30 days read-only below. */
+/** Daily mood and motivation: one day's entry on top, the days before it below. */
 export function HabitsMood() {
-  const { data, isPending, isError, error, refetch } = useMoodEntries();
+  const { data, isError, error, refetch } = useMoodEntries();
   const today = useToday();
+  // The day in the form; null = today. A started draft pins its day, so it does not turn into an
+  // empty form for the next day at midnight.
+  const [picked, setPicked] = useState<string | null>(null);
+  // Counts saves: the form starts over from what was saved, with nothing left to discard.
+  const [saves, setSaves] = useState(0);
+  const save = useSaveMood((date) => {
+    setSaves((count) => count + 1);
+    if (date === today) setPicked(null);
+    showSnackbar({ message: 'Saved' });
+  });
 
-  if (isPending || isError) {
+  // Data first: a failed refetch does not take the form away (07 §1).
+  if (!data) {
     return (
-      <MoodFrame>
-        {isPending ? (
-          <LoadingState testID="habits-mood-loading" />
-        ) : (
+      <ModuleScreen id="habits-mood" title="Mood">
+        {isError ? (
           <ErrorState error={error} onRetry={refetch} testID="habits-mood-load-error" />
+        ) : (
+          <LoadingState testID="habits-mood-loading" />
         )}
-      </MoodFrame>
+      </ModuleScreen>
     );
   }
-  // Mounted once the entries are loaded: the draft starts from today's entry.
+  const date = picked ?? today;
+  // Mounted once the entries are loaded: the draft starts from the entry of its day.
   return (
-    <MoodDraft key={today} today={today} entry={data.find((item) => item.date === today)}>
-      <History entries={recentEntries(data, today)} />
-    </MoodDraft>
-  );
-}
-
-function MoodFrame({ trailing, children }: { trailing?: ReactNode; children: ReactNode }) {
-  const insets = useSafeAreaInsets();
-  return (
-    <Wallpaper style={styles.container} testID="habits-mood-screen">
-      <SafeAreaView edges={['top', 'right', 'left']} style={styles.container}>
-        <View style={styles.headerWrap}>
-          <ScreenHeader
-            title="Mood"
-            onBack={() => goBack()}
-            backTestID="habits-mood-back"
-            titleTestID="habits-mood-title"
-            trailing={trailing}
-          />
-        </View>
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + Spacing.five }]}
-          testID="habits-mood-scroll">
-          {children}
-        </ScrollView>
-      </SafeAreaView>
-    </Wallpaper>
+    <MoodDraft
+      key={`${date}-${saves}`}
+      date={date}
+      today={today}
+      entry={data.find((item) => item.date === date)}
+      entries={data}
+      onStart={() => setPicked(date)}
+      onPickDate={(next) => setPicked(next >= today ? null : next)}
+      onSave={save.mutate}
+      isSaving={save.isPending}
+      isError={save.isError}
+    />
   );
 }
 
 function MoodDraft({
+  date,
   today,
   entry,
-  children,
+  entries,
+  onStart,
+  onPickDate,
+  onSave,
+  isSaving,
+  isError,
 }: {
+  date: string;
   today: string;
   entry: MoodEntry | undefined;
-  children: ReactNode;
+  entries: readonly MoodEntry[];
+  /** Something was changed in the form. */
+  onStart: () => void;
+  onPickDate: (date: string) => void;
+  onSave: (draft: { date: string; mood: number; motivation: number; note: string }) => void;
+  isSaving: boolean;
+  isError: boolean;
 }) {
   const theme = useTheme();
+  const formatDate = useFormatDate();
   // The draft lives here until Save (07 §7); a failed save keeps it.
   const [mood, setMood] = useState<number | null>(entry?.mood ?? null);
   const [motivation, setMotivation] = useState<number | null>(entry?.motivation ?? null);
   const [note, setNote] = useState(entry?.note ?? '');
-  const save = useSaveMood();
+  useConfirmDiscard({ mood, motivation, note });
 
   const submit = () => {
     if (mood === null || motivation === null) return;
-    save.mutate({ date: today, mood, motivation, note });
+    onSave({ date, mood, motivation, note });
+  };
+  /** Another day replaces the form, so a started one asks first, as leaving the screen does. */
+  const pickDate = (next: string) => {
+    if (next === date) return;
+    if (!isMoodChanged({ mood, motivation, note }, entry)) return onPickDate(next);
+    Alert.alert('Discard changes?', 'What you changed here is not saved.', [
+      { text: 'Keep editing', style: 'cancel' },
+      { text: 'Discard', style: 'destructive', onPress: () => onPickDate(next) },
+    ]);
   };
 
-  const valid = canSaveMood({ mood, motivation }) && !save.isPending;
+  const valid = canSaveMood({ mood, motivation }) && !isSaving;
 
   return (
-    <MoodFrame
+    <ModuleScreen
+      id="habits-mood"
+      title="Mood"
       trailing={<SaveButton onPress={submit} disabled={!valid} testID="habits-mood-save" />}>
-      <FormGroup title="How do you feel today?" padded testID="habits-mood-mood-group">
+      <FormGroup padded testID="habits-mood-day-group">
+        <DateField value={date} onChange={pickDate} label="Day" testID="habits-mood-day" />
+        {date !== today && (
+          <TextButton
+            label="Back to today"
+            onPress={() => pickDate(today)}
+            testID="habits-mood-today"
+          />
+        )}
+      </FormGroup>
+
+      <FormGroup
+        title={
+          date === today ? 'How do you feel today?' : `How did you feel on ${formatDate(date)}?`
+        }
+        padded
+        testID="habits-mood-mood-group">
         <View role="radiogroup" aria-label="Mood" style={styles.faces} testID="habits-mood-faces">
           {moodFaces.map((face) => {
             const selected = face.value === mood;
@@ -117,9 +159,13 @@ function MoodDraft({
                 role="radio"
                 aria-checked={selected}
                 aria-label={face.label}
-                onPress={() => setMood(face.value)}
+                onPress={() => {
+                  tapHaptic();
+                  onStart();
+                  setMood(face.value);
+                }}
                 testID={`habits-mood-face-${face.value}`}
-                style={[
+                style={({ pressed }) => [
                   styles.face,
                   selected && [
                     styles.selected,
@@ -128,6 +174,7 @@ function MoodDraft({
                       borderColor: theme.segmentSelectedBorder,
                     },
                   ],
+                  pressFade(pressed),
                 ]}>
                 <ThemedText aria-hidden>{face.emoji}</ThemedText>
               </Pressable>
@@ -141,7 +188,10 @@ function MoodDraft({
           label="Motivation"
           options={motivationOptions}
           value={motivation === null ? '' : String(motivation)}
-          onChange={(value) => setMotivation(Number(value))}
+          onChange={(value) => {
+            onStart();
+            setMotivation(Number(value));
+          }}
           testID="habits-mood-motivation"
         />
       </FormGroup>
@@ -151,7 +201,10 @@ function MoodDraft({
           {/* RN TextInput: @expo/ui's TextInput has no Jest implementation (checkpoint B). */}
           <TextInput
             value={note}
-            onChangeText={setNote}
+            onChangeText={(text) => {
+              onStart();
+              setNote(text);
+            }}
             placeholder="Optional"
             placeholderTextColor={theme.textQuaternary}
             selectionColor={theme.accent}
@@ -165,7 +218,7 @@ function MoodDraft({
         </View>
       </FormGroup>
 
-      {save.isError && (
+      {isError && (
         <ThemedText
           type="footnote"
           themeColor="danger"
@@ -175,58 +228,64 @@ function MoodDraft({
           {"Couldn't save. Try again."}
         </ThemedText>
       )}
-      {children}
-    </MoodFrame>
+      <History entries={entries} today={today} onPick={pickDate} />
+    </ModuleScreen>
   );
 }
 
-function History({ entries }: { entries: MoodEntry[] }) {
+/** The days before today; tapping one opens it in the form. */
+function History({
+  entries,
+  today,
+  onPick,
+}: {
+  entries: readonly MoodEntry[];
+  today: string;
+  onPick: (date: string) => void;
+}) {
   const formatDate = useFormatDate();
-  if (entries.length === 0) return null;
+  const ripple = useRipple();
+  const [days, setDays] = useState(historyDays);
+  const shown = recentEntries(entries, today, days);
+  const older = hasOlderEntries(entries, today, days);
+  if (shown.length === 0 && !older) return null;
   return (
-    <FormGroup title="Last 30 days" testID="habits-mood-history">
-      {entries.map((item) => (
-        <View
+    <FormGroup title={`Last ${days} days`} testID="habits-mood-history">
+      {shown.map((item) => (
+        <Pressable
           key={item.date}
-          accessible
-          style={styles.historyRow}
+          role="button"
+          accessibilityHint="Opens this day to change it"
+          onPress={() => onPick(item.date)}
+          android_ripple={ripple}
+          style={({ pressed }) => [styles.historyRow, pressFade(pressed)]}
           testID={`habits-mood-history-${item.date}`}>
           <ThemedText type="row">{formatDate(item.date)}</ThemedText>
           <ThemedText type="row">
             {faceFor(item.mood)?.emoji} · {item.motivation}/5
           </ThemedText>
           {item.note !== null && <ThemedText type="footnote">{item.note}</ThemedText>}
-        </View>
+        </Pressable>
       ))}
+      {older && (
+        <TextButton
+          label="Show older"
+          onPress={() => setDays(days + historyDays)}
+          testID="habits-mood-older"
+        />
+      )}
     </FormGroup>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  content: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    paddingHorizontal: Layout.screenMargin,
-    paddingTop: Spacing.two,
-    gap: Spacing.two,
-  },
-  headerWrap: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    paddingHorizontal: Layout.screenMargin,
-  },
   faces: {
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
   face: {
-    minWidth: Layout.minTouch,
-    minHeight: Layout.minTouch,
+    minWidth: Layout.minTouchAndroid,
+    minHeight: Layout.minTouchAndroid,
     borderRadius: Layout.listRow.icon.radius,
     alignItems: 'center',
     justifyContent: 'center',

@@ -1,6 +1,11 @@
 import { fireEvent, render, screen, userEvent } from '@testing-library/react-native';
 
+import { setAppNumberFormat } from '@/utils/number-format';
+
 import { AmountSheet } from './amount-sheet';
+
+beforeEach(() => setAppNumberFormat('en'));
+afterAll(() => setAppNumberFormat('sr'));
 
 const base = { visible: true, title: 'Water', unit: 'glasses', target: 8 };
 const renderSheet = async (props: { amount?: number } = {}) => {

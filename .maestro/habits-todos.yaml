@@ -24,13 +24,15 @@ tags:
     id: 'habits-todo-add-time-morning'
 - tapOn:
     id: 'habits-todo-add-submit'
+# The keyboard stays open for the next one.
+- hideKeyboard
 - assertVisible: 'Call the dentist'
 # Tick it off, then swipe it open and delete it.
 - tapOn:
     id: 'habits-todo-.*-check'
 - swipe:
     from:
-      id: 'habits-todo-.*'
+      id: 'habits-todo-text-.*'
     direction: LEFT
 - tapOn:
     id: 'habits-swipe-todo-.*-archive'

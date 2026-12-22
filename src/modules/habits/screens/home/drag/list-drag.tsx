@@ -11,6 +11,7 @@ import {
   useEffect,
   useRef,
   useState,
+  useSyncExternalStore,
 } from 'react';
 import {
   type NativeScrollEvent,
@@ -38,6 +39,8 @@ import {
   indicatorFor,
   type PartLayout,
   type Rect,
+  scrollBy,
+  scrollLimit,
 } from '../../../domain/reorder';
 
 /** What a ref to a View holds (the component type itself is not the instance). */
@@ -53,27 +56,83 @@ type Session = Active & {
   /** The content view's top-left in the scroll view's content, and the scroll view on screen. */
   origin: Point;
   frame: Rect;
+  /** How far the list can scroll: past it iOS would show blank space under the last row. */
+  maxScroll: number;
 };
+
+type Motion = { x: SharedNumber; y: SharedNumber; scale: SharedNumber; opacity: SharedNumber };
+
+/** What rows and parts need to take part in a drag. Never changes, so a drag redraws no row. */
+export type DragHandlers = {
+  registerRow: (key: string, timeOfDay: TimeOfDay, ref: Ref) => () => void;
+  registerPart: (timeOfDay: TimeOfDay, section: Ref, card: Ref) => () => void;
+  /** `ghost` draws the lifted copy; it is only called when a drag starts. */
+  begin: (key: string, source: Ref, ghost: () => ReactNode, at: Point) => void;
+  update: (at: Point) => void;
+  finish: () => void;
+  cancel: () => void;
+};
+
+/** Where the row would drop now: changes on every hover, so only the insertion line reads it. */
+type Hover = { parts: PartLayout[]; target: DropTarget | null } | null;
+type HoverStore = {
+  get: () => Hover;
+  set: (next: Hover) => void;
+  subscribe: (listener: () => void) => () => void;
+};
+
+function createHoverStore(): HoverStore {
+  let current: Hover = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => current,
+    set: (next) => {
+      if (next === current) return;
+      current = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
 
 export type ListDrag = {
   scrollEnabled: boolean;
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
   active: Active | null;
-  parts: PartLayout[] | null;
-  target: DropTarget | null;
-  registerRow: (key: string, timeOfDay: TimeOfDay, ref: Ref) => () => void;
-  registerPart: (timeOfDay: TimeOfDay, section: Ref, card: Ref) => () => void;
-  begin: (key: string, source: Ref, ghost: ReactNode, at: Point) => void;
-  update: (at: Point) => void;
-  finish: () => void;
-  cancel: () => void;
-  motion: { x: SharedNumber; y: SharedNumber; scale: SharedNumber; opacity: SharedNumber };
+  handlers: DragHandlers;
+  hover: HoverStore;
+  motion: Motion;
 };
 
-const DragContext = createContext<ListDrag | null>(null);
-export const ListDragProvider = DragContext.Provider;
+const HandlersContext = createContext<DragHandlers | null>(null);
+const LiftedContext = createContext<string | null>(null);
+
+/** Gives the rows under it the drag: the handlers, and which row is lifted (twice per drag). */
+export function ListDragProvider({
+  handlers,
+  lifted,
+  children,
+}: {
+  handlers: DragHandlers;
+  lifted: string | null;
+  children: ReactNode;
+}) {
+  return (
+    <HandlersContext value={handlers}>
+      <LiftedContext value={lifted}>{children}</LiftedContext>
+    </HandlersContext>
+  );
+}
+
 /** Null outside the Habits list's provider, so rows still render (and just don't drag). */
-export const useListDrag = () => useContext(DragContext);
+export const useDragHandlers = () => useContext(HandlersContext);
+/** The key of the row being dragged, or null. */
+export const useLiftedKey = () => useContext(LiftedContext);
 
 const measureLayout = (view: HostView, relativeTo: HostView) =>
   new Promise<Rect | null>((resolve) =>
@@ -114,19 +173,23 @@ export function useListDragController({
   const targetRef = useRef<DropTarget | null>(null);
   const scrollTimer = useRef<ReturnType<typeof setInterval>>(undefined);
   const [active, setActive] = useState<Active | null>(null);
-  const [layouts, setLayouts] = useState<PartLayout[] | null>(null);
-  const [target, setTarget] = useState<DropTarget | null>(null);
+  const [hover] = useState(createHoverStore);
+  // The latest drop handler, so a change of the list does not hand every row new handlers.
+  const dropHandler = useRef(onDrop);
+  useEffect(() => {
+    dropHandler.current = onDrop;
+  });
   const x = useSharedValue(0);
   const y = useSharedValue(0);
   const scale = useSharedValue(1);
   const opacity = useSharedValue(1);
 
-  const registerRow: ListDrag['registerRow'] = (key, timeOfDay, ref) => {
+  const registerRow: DragHandlers['registerRow'] = (key, timeOfDay, ref) => {
     const id = Symbol('row');
     rows.current.set(id, { key, timeOfDay, ref });
     return () => void rows.current.delete(id);
   };
-  const registerPart: ListDrag['registerPart'] = (timeOfDay, section, card) => {
+  const registerPart: DragHandlers['registerPart'] = (timeOfDay, section, card) => {
     const id = Symbol('part');
     parts.current.set(id, { timeOfDay, section, card });
     return () => void parts.current.delete(id);
@@ -178,7 +241,7 @@ export function useListDragController({
     const next = hitTest(s.key, point.y, s.parts);
     if (!sameTarget(next, targetRef.current)) {
       targetRef.current = next;
-      setTarget(next);
+      hover.set({ parts: s.parts, target: next });
     }
   };
 
@@ -189,8 +252,7 @@ export function useListDragController({
     session.current = null;
     targetRef.current = null;
     setActive(null);
-    setLayouts(null);
-    setTarget(null);
+    hover.set(null);
   };
 
   useEffect(() => stop, []);
@@ -202,7 +264,7 @@ export function useListDragController({
     [x, y, scale, opacity],
   );
 
-  const begin: ListDrag['begin'] = (key, source, ghost, at) => {
+  const begin: DragHandlers['begin'] = (key, source, drawGhost, at) => {
     finger.current = at;
     const token = ++starting.current;
     const root = contentRef.current;
@@ -221,7 +283,13 @@ export function useListDragController({
         x: at.x - origin.x - rect.x,
         y: at.y - frame.y + scrollY.current - origin.y - rect.y,
       };
-      session.current = { key, rect, ghost, parts: [], grab, origin, frame };
+      const ghost = drawGhost();
+      const maxScroll = scrollLimit({
+        contentEnd: origin.y + rootWindow.height,
+        viewport: frame.height,
+        scrolled: scrollY.current,
+      });
+      session.current = { key, rect, ghost, parts: [], grab, origin, frame, maxScroll };
       x.set(rect.x);
       y.set(rect.y);
       liftHaptic();
@@ -235,7 +303,7 @@ export function useListDragController({
       if (!s || token !== starting.current) return;
       s.parts = await measureParts();
       if (session.current !== s || token !== starting.current) return;
-      setLayouts(s.parts);
+      hover.set({ parts: s.parts, target: null });
       follow();
       scrollTimer.current = setInterval(() => {
         const { edge, scrollStep } = Layout.listDrag;
@@ -244,14 +312,15 @@ export function useListDragController({
         const above = finger.current.y < live.frame.y + edge;
         const below = finger.current.y > live.frame.y + live.frame.height - edge;
         const by = above ? -scrollStep : below ? scrollStep : 0;
-        if (by !== 0) {
-          scrollRef.current?.scrollTo({ y: Math.max(0, scrollY.current + by), animated: false });
+        const next = scrollBy(scrollY.current, by, live.maxScroll);
+        if (by !== 0 && next !== scrollY.current) {
+          scrollRef.current?.scrollTo({ y: next, animated: false });
         }
       }, 16);
     });
   };
 
-  const update: ListDrag['update'] = (at) => {
+  const update: DragHandlers['update'] = (at) => {
     finger.current = at;
     follow();
   };
@@ -262,7 +331,7 @@ export function useListDragController({
     const s = session.current;
     const dropAt = targetRef.current;
     clear();
-    if (apply && s && dropAt) onDrop(s.key, dropAt);
+    if (apply && s && dropAt) dropHandler.current(s.key, dropAt);
   };
 
   const onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -274,58 +343,67 @@ export function useListDragController({
     scrollEnabled: active === null,
     onScroll,
     active,
-    parts: layouts,
-    target,
-    registerRow,
-    registerPart,
-    begin,
-    update,
-    finish: () => end(true),
-    cancel: () => end(false),
+    handlers: {
+      registerRow,
+      registerPart,
+      begin,
+      update,
+      finish: () => end(true),
+      cancel: () => end(false),
+    },
+    hover,
     motion: { x, y, scale, opacity },
   };
 }
 
+type LayerProps = { active: Active | null; hover: HoverStore; motion: Motion };
+
 /** The lifted copy and the insertion line; last child of the content view. */
-export function DragLayer() {
-  const drag = useListDrag();
-  if (!drag || !drag.active) return null;
-  return <LayerContent drag={drag} active={drag.active} />;
+export function DragLayer({ active, hover, motion }: LayerProps) {
+  if (!active) return null;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="habits-drag-layer">
+      <Lifted active={active} motion={motion} />
+      {/* Over the lifted copy, which is right on top of the place it would drop. */}
+      <DropLine dragKey={active.key} hover={hover} />
+    </View>
+  );
 }
 
-function LayerContent({ drag, active }: { drag: ListDrag; active: Active }) {
-  const theme = useTheme();
-  const { x, y, scale, opacity } = drag.motion;
+function Lifted({ active, motion }: { active: Active; motion: Motion }) {
+  const { x, y, scale, opacity } = motion;
   // Physical left / top: these are measured coordinates, not layout in a direction.
   const lifted = useAnimatedStyle(() => ({
     transform: [{ translateX: x.get() }, { translateY: y.get() }, { scale: scale.get() }],
     opacity: opacity.get(),
   }));
-  const line = drag.parts && drag.target ? indicatorFor(active.key, drag.target, drag.parts) : null;
-  const thickness = Layout.listDrag.indicator;
-
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill} testID="habits-drag-layer">
-      <Animated.View
-        style={[{ position: 'absolute', left: 0, top: 0, width: active.rect.width }, lifted]}
-        testID="habits-drag-ghost">
-        {active.ghost}
-      </Animated.View>
-      {/* Over the lifted copy, which is right on top of the place it would drop. */}
-      {line && (
-        <View
-          style={{
-            position: 'absolute',
-            left: line.x,
-            top: line.y - thickness / 2,
-            width: line.width,
-            height: thickness,
-            borderRadius: thickness,
-            backgroundColor: theme.accent,
-          }}
-          testID="habits-drop-indicator"
-        />
-      )}
-    </View>
+    <Animated.View
+      style={[{ position: 'absolute', left: 0, top: 0, width: active.rect.width }, lifted]}
+      testID="habits-drag-ghost">
+      {active.ghost}
+    </Animated.View>
+  );
+}
+
+function DropLine({ dragKey, hover }: { dragKey: string; hover: HoverStore }) {
+  const theme = useTheme();
+  const now = useSyncExternalStore(hover.subscribe, hover.get, hover.get);
+  const line = now?.target ? indicatorFor(dragKey, now.target, now.parts) : null;
+  const thickness = Layout.listDrag.indicator;
+  if (!line) return null;
+  return (
+    <View
+      style={{
+        position: 'absolute',
+        left: line.x,
+        top: line.y - thickness / 2,
+        width: line.width,
+        height: thickness,
+        borderRadius: thickness,
+        backgroundColor: theme.accentStrong,
+      }}
+      testID="habits-drop-indicator"
+    />
   );
 }

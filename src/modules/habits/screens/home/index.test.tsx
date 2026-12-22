@@ -9,8 +9,12 @@ import { HabitsHome } from './index';
 import {
   type Habit,
   useArchivedHabits,
+  useArchiveHabit,
   useCompletions,
+  useCreateHabit,
   useHabits,
+  useRestoreHabit,
+  useSetAmount,
   useSetCompletion,
 } from '../../data/queries';
 import { useReorder } from '../../data/reorder-queries';
@@ -18,8 +22,10 @@ import {
   useAddTodo,
   useDeleteTodo,
   useMoveTodo,
+  useRestoreTodos,
   useToggleTodo,
   useTodos,
+  useUpdateTodo,
 } from '../../data/todo-queries';
 
 // The database boundary: the module's query hooks (09 §5). Domain logic is tested without mocks.
@@ -38,8 +44,20 @@ const mutate = jest.fn();
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useTodos).mockReturnValue({ data: [] } as never);
-  for (const hook of [useAddTodo, useToggleTodo, useDeleteTodo, useMoveTodo]) {
-    jest.mocked(hook).mockReturnValue({ mutate: jest.fn() } as never);
+  const mutations: unknown[] = [
+    useAddTodo,
+    useToggleTodo,
+    useDeleteTodo,
+    useMoveTodo,
+    useUpdateTodo,
+    useRestoreTodos,
+    useSetAmount,
+    useArchiveHabit,
+    useRestoreHabit,
+    useCreateHabit,
+  ];
+  for (const hook of mutations) {
+    (hook as jest.Mock).mockReturnValue({ mutate: jest.fn(), mutateAsync: jest.fn() });
   }
   mockedCompletions.mockReturnValue(completions({ data: [], refetch: jest.fn() }));
   mockedSetCompletion.mockReturnValue({ mutate } as unknown as ReturnType<typeof useSetCompletion>);
@@ -94,18 +112,19 @@ describe('HabitsHome', () => {
     expect(screen.queryByTestId('habits-section-afternoon')).not.toBeOnTheScreen();
   });
 
-  it('opens the month grid from the header', async () => {
+  it('opens the history from the header', async () => {
     mockedHabits.mockReturnValue(result({ data: [habit('run', 'Run', 'morning', 0)] }));
     await renderHabits();
 
-    await userEvent.setup().press(screen.getByRole('button', { name: 'Month' }));
-    expect(router.push).toHaveBeenCalledWith('/habits/month');
+    await userEvent.setup().press(screen.getByRole('button', { name: 'History' }));
+    expect(router.push).toHaveBeenCalledWith('/habits/history');
   });
 
-  it('opens Reminders from the link under the list', async () => {
+  it('opens Reminders from the "more" menu', async () => {
     mockedHabits.mockReturnValue(result({ data: [habit('run', 'Run', 'morning', 0)] }));
     await renderHabits();
 
+    await userEvent.setup().press(screen.getByTestId('habits-more'));
     await userEvent.setup().press(screen.getByTestId('habits-reminders-link'));
     expect(router.push).toHaveBeenCalledWith('/habits/reminders');
   });

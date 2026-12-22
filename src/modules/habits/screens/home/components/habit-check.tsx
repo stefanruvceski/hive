@@ -1,6 +1,6 @@
-import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet } from 'react-native';
 
+import { Icon } from '@/components/ui/icon';
 import { Layout } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { tapHaptic } from '@/lib/haptics';
@@ -21,7 +21,8 @@ const hitSlop = { top: 7, bottom: 7, left: 7, right: 7 };
 
 /**
  * Round "done today" check (decided at checkpoint A of #7): a circle filled with the habit's color
- * (accent without one) and a check when done, a ring in the color when not. Private to Habits until a second module needs one.
+ * (accent without one) and a check when done, a ring in the color when not. Private to Habits until
+ * a second module needs one.
  */
 export function HabitCheck({ checked, label, color, onPress, testID }: Props) {
   const theme = useTheme();
@@ -43,11 +44,11 @@ export function HabitCheck({ checked, label, color, onPress, testID }: Props) {
           ? { backgroundColor: color ?? theme.accent, borderColor: color ?? theme.accent }
           : color
             ? { backgroundColor: theme.control, borderColor: color, borderWidth: 2 }
-            : { backgroundColor: theme.control, borderColor: theme.controlBorder },
+            : { backgroundColor: theme.control, borderColor: theme.accentStrong, borderWidth: 2 },
         pressed && styles.pressed,
       ]}>
       {checked && (
-        <SymbolView
+        <Icon
           name={{ ios: 'checkmark', android: 'check', web: 'check' }}
           size={Layout.control.glyph}
           tintColor={color ? theme.background : theme.onAccent}

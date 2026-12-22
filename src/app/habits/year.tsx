@@ -1,12 +1,13 @@
 import { Stack } from 'expo-router';
 
-import { HabitsYear } from '@/modules/habits/screens/year';
+import { HabitsHistory } from '@/modules/habits/screens/history';
 
+/** History, opened on the year. */
 export default function HabitsYearRoute() {
   return (
     <>
-      <Stack.Screen options={{ title: 'Year', headerShown: false }} />
-      <HabitsYear />
+      <Stack.Screen options={{ title: 'History', headerShown: false }} />
+      <HabitsHistory initialView="year" />
     </>
   );
 }

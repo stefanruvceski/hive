@@ -18,6 +18,7 @@ import { ColorGrid } from './color-grid';
 import { EmojiGrid } from './emoji-grid';
 import { FormGroup } from './form-group';
 import { GoalField } from './goal-field';
+import { ReminderField } from './reminder-field';
 import { ScheduleField } from './schedule-field';
 import type { TimeOfDay } from '../../../data/schema';
 import { type Goal, isValidGoal } from '../../../domain/goal';
@@ -43,12 +44,15 @@ type Props = {
   onSave: (draft: NewHabit, callbacks: { onSuccess: () => void; onError: () => void }) => void;
   isPending: boolean;
   isError: boolean;
-  /** Extra controls under Save (the edit form's Archive). */
-  children?: ReactNode;
+  /**
+   * Extra controls at the end (the edit form's Archive). Navigation of theirs goes through `leave`,
+   * so it does not ask about unsaved changes.
+   */
+  footer?: (leave: (navigate: () => void) => void) => ReactNode;
 };
 
 /** The habit form shared by Add and Edit: name, emoji, color, part of the day, schedule, goal. */
-export function HabitForm({ testID, title, initial, onSave, isPending, isError, children }: Props) {
+export function HabitForm({ testID, title, initial, onSave, isPending, isError, footer }: Props) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   // The draft lives here until Save (07 §7); a failed save keeps it.
@@ -60,10 +64,25 @@ export function HabitForm({ testID, title, initial, onSave, isPending, isError, 
   const [goal, setGoal] = useState<Goal | undefined>(initial?.goal);
   const [quit, setQuit] = useState(initial?.quit ?? false);
   const [timeOfDay, setTimeOfDay] = useState<TimeOfDay>(initial?.timeOfDay ?? 'anytime');
+  // `HH:MM`, or undefined when only its part of the day reminds of it.
+  const [reminderTime, setReminderTime] = useState<string | undefined>(
+    initial?.reminderTime ?? undefined,
+  );
+  // An empty name is only pointed out once the field was left, not while the form is new.
+  const [nameLeft, setNameLeft] = useState(false);
   const guard = useSubmitGuard();
-  const leave = useConfirmDiscard({ name, emoji, color, schedule, goal, quit, timeOfDay });
+  const leave = useConfirmDiscard({
+    name,
+    emoji,
+    color,
+    schedule,
+    goal,
+    quit,
+    timeOfDay,
+    reminderTime,
+  });
 
-  const valid = canSave(name) && isValidSchedule(schedule) && (!goal || isValidGoal(goal));
+  const valid = canSave(name) && isValidSchedule(schedule) && (!goal || isValidGoal(goal, quit));
 
   // Back and Save both land on the list, also when the form was opened by deep link.
   const close = () => router.dismissTo('/habits');
@@ -80,6 +99,8 @@ export function HabitForm({ testID, title, initial, onSave, isPending, isError, 
           schedule: schedule.type === 'daily' ? undefined : schedule,
           goal,
           quit: quit ? true : undefined,
+          // Null takes a stored time away; undefined would leave it as it was.
+          reminderTime: reminderTime ?? (initial?.reminderTime ? null : undefined),
         },
         { onSuccess: () => leave(close), onError: release },
       ),
@@ -118,6 +139,8 @@ export function HabitForm({ testID, title, initial, onSave, isPending, isError, 
                 <TextInput
                   value={name}
                   onChangeText={setName}
+                  onBlur={() => setNameLeft(true)}
+                  autoFocus={!initial}
                   placeholder="e.g. Read 10 pages"
                   placeholderTextColor={theme.textQuaternary}
                   selectionColor={theme.accent}
@@ -130,6 +153,15 @@ export function HabitForm({ testID, title, initial, onSave, isPending, isError, 
                   testID={`${testID}-name`}
                 />
               </View>
+              {nameLeft && !canSave(name) && (
+                <ThemedText
+                  type="footnote"
+                  themeColor="danger"
+                  style={styles.problem}
+                  testID={`${testID}-name-problem`}>
+                  Give the habit a name to save it.
+                </ThemedText>
+              )}
             </FormGroup>
 
             <FormGroup padded testID={`${testID}-emoji-group`}>
@@ -164,6 +196,14 @@ export function HabitForm({ testID, title, initial, onSave, isPending, isError, 
               />
             </FormGroup>
 
+            <FormGroup padded testID={`${testID}-reminder-group`}>
+              <ReminderField
+                value={reminderTime}
+                onChange={setReminderTime}
+                testID={`${testID}-reminder`}
+              />
+            </FormGroup>
+
             <FormGroup padded testID={`${testID}-goal-group`}>
               <GoalField
                 value={goal}
@@ -184,7 +224,7 @@ export function HabitForm({ testID, title, initial, onSave, isPending, isError, 
                 {"Couldn't save the habit. Try again."}
               </ThemedText>
             )}
-            {children}
+            {footer?.(leave)}
           </ScrollView>
         </KeyboardAvoider>
       </SafeAreaView>
@@ -223,6 +263,10 @@ const styles = StyleSheet.create({
     fontFamily: Fonts.sans,
     fontSize: 17,
     paddingVertical: Spacing.two,
+  },
+  problem: {
+    paddingHorizontal: Layout.listRow.paddingHorizontal,
+    paddingBottom: Spacing.two,
   },
   inset: {
     marginHorizontal: Layout.listRow.paddingHorizontal,

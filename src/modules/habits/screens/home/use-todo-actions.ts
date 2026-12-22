@@ -1,82 +1,96 @@
-import { Alert } from 'react-native';
+import { useFormatDate } from '@/hooks/use-format-date';
 
+import { type OfferUndo, askRetry } from './use-undo';
 import type { TimeOfDay } from '../../data/schema';
 import {
+  type TodoMove,
   useAddTodo,
   useDeleteTodo,
   useMoveTodo,
+  useRestoreTodos,
   useToggleTodo,
   useUpdateTodo,
 } from '../../data/todo-queries';
 import { newHabitId } from '../../domain/habits';
+import { addDays } from '../../domain/schedule';
 import type { Todo } from '../../domain/todos';
 
 /**
  * What the Habits list does with to-dos. Every change is optimistic like the checks: a failure
- * rolls back and offers a retry; a delete offers Undo.
+ * rolls back and offers a retry. What makes a to-do leave the list (delete, another day, done from
+ * Overdue) offers Undo, which puts back the whole row: its day, its place and whether it was done.
  */
-export function useTodoActions({
-  today,
-  todos,
-  onUndo,
-  onEdited,
-}: {
-  today: string;
-  todos: readonly Todo[] | undefined;
-  onUndo: (undo: { message: string; run: () => void }) => void;
-  onEdited: () => void;
-}) {
-  const addTodo = useAddTodo();
-  const toggleTodo = useToggleTodo();
-  const deleteTodo = useDeleteTodo();
-  const moveTodo = useMoveTodo();
-  const updateTodo = useUpdateTodo();
+export function useTodoActions({ today, onUndo }: { today: string; onUndo: OfferUndo }) {
+  const { mutate: add } = useAddTodo();
+  const { mutate: toggle } = useToggleTodo();
+  const { mutate: remove } = useDeleteTodo();
+  const { mutate: move } = useMoveTodo();
+  const { mutate: update } = useUpdateTodo();
+  const { mutate: restore } = useRestoreTodos();
 
-  const retryTodo = (again: () => void) => ({
-    onError: () =>
-      Alert.alert("Couldn't save", 'Your change was not saved. Please try again.', [
-        { text: 'Cancel', style: 'cancel' as const },
-        { text: 'Try again', onPress: again },
-      ]),
-  });
-  const saveTodoDone = (id: string, done: boolean) =>
-    toggleTodo.mutate(
-      { id, done },
-      retryTodo(() => saveTodoDone(id, done)),
-    );
-  const removeTodoItem = (id: string) => {
-    const todo = todos?.find((item) => item.id === id);
-    deleteTodo.mutate(id, {
-      ...retryTodo(() => removeTodoItem(id)),
-      onSuccess: () => {
-        if (!todo) return;
-        const { title, date, timeOfDay } = todo;
-        onUndo({
-          message: 'To-do deleted',
-          run: () => addTodo.mutate({ id, title, date, timeOfDay }),
-        });
+  const formatDate = useFormatDate();
+
+  const putBack = (todos: readonly Todo[]) =>
+    restore(todos, { onError: () => askRetry(() => putBack(todos)) });
+
+  const saveTodoDone = (todo: Todo, done: boolean) =>
+    toggle({ id: todo.id, done }, { onError: () => askRetry(() => saveTodoDone(todo, done)) });
+
+  const finishTodo = (todo: Todo) =>
+    toggle(
+      { id: todo.id, done: true },
+      {
+        onSuccess: () => onUndo({ message: 'To-do done', run: () => putBack([todo]) }),
+        onError: () => askRetry(() => finishTodo(todo)),
       },
+    );
+
+  const deleteTodo = (todo: Todo) =>
+    remove(todo.id, {
+      onSuccess: () => onUndo({ message: 'To-do deleted', run: () => putBack([todo]) }),
+      onError: () => askRetry(() => deleteTodo(todo)),
+    });
+
+  const moveTodos = (todos: readonly Todo[], date: string) => {
+    const [first] = todos;
+    if (!first) return;
+    const change: TodoMove =
+      todos.length === 1 ? { id: first.id, date } : { ids: todos.map(({ id }) => id), date };
+    move(change, {
+      onSuccess: () =>
+        onUndo({
+          message: date === today ? 'Moved to today' : 'Moved to tomorrow',
+          run: () => putBack(todos),
+        }),
+      onError: () => askRetry(() => moveTodos(todos, date)),
     });
   };
-  const moveTodoToToday = (id: string) =>
-    moveTodo.mutate(
-      { id, date: today },
-      retryTodo(() => moveTodoToToday(id)),
-    );
-  const saveTodoEdit = (id: string, edit: { title: string; timeOfDay: TimeOfDay }) => {
-    onEdited();
-    updateTodo.mutate(
-      { id, ...edit },
-      retryTodo(() => saveTodoEdit(id, edit)),
-    );
-  };
-  const addNewTodo = (draft: { title: string; timeOfDay: TimeOfDay }) => {
+
+  const saveTodoEdit = (id: string, edit: { title: string; timeOfDay: TimeOfDay; date?: string }) =>
+    update({ id, ...edit }, { onError: () => askRetry(() => saveTodoEdit(id, edit)) });
+
+  /** Adds it and returns its id, so the list can let the new row drop in. */
+  const addTodo = (draft: { title: string; timeOfDay: TimeOfDay; date?: string }): string => {
     const todo = { id: newHabitId(), date: today, ...draft };
-    addTodo.mutate(
-      todo,
-      retryTodo(() => addNewTodo(draft)),
-    );
+    add(todo, {
+      // One for another day does not show up in today's list: say where it went.
+      onSuccess: () => {
+        if (todo.date !== today) {
+          onUndo({ message: `Added for ${formatDate(todo.date)}`, run: () => remove(todo.id) });
+        }
+      },
+      onError: () => askRetry(() => addTodo(draft)),
+    });
+    return todo.id;
   };
 
-  return { saveTodoDone, removeTodoItem, moveTodoToToday, saveTodoEdit, addNewTodo };
+  return {
+    saveTodoDone,
+    finishTodo,
+    deleteTodo,
+    moveToToday: (todos: readonly Todo[]) => moveTodos(todos, today),
+    moveToTomorrow: (todos: readonly Todo[]) => moveTodos(todos, addDays(today, 1)),
+    saveTodoEdit,
+    addTodo,
+  };
 }

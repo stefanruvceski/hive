@@ -30,6 +30,13 @@ export function overdue(todos: readonly Todo[], today: string): Todo[] {
     .sort((a, b) => a.date.localeCompare(b.date) || a.position - b.position);
 }
 
+/** Open to-dos for the days after `today`, soonest first. */
+export function upcoming(todos: readonly Todo[], today: string): Todo[] {
+  return todos
+    .filter((todo) => !todo.done && todo.date > today)
+    .sort((a, b) => a.date.localeCompare(b.date) || byOrder(a, b));
+}
+
 /** The to-dos by part of the day, each in the order given; parts without any are left out. */
 export function todosByTimeOfDay(todos: readonly Todo[]): Map<TimeOfDay, Todo[]> {
   const grouped = new Map<TimeOfDay, Todo[]>();
@@ -53,9 +60,21 @@ export const setTodoDone = (todos: readonly Todo[], id: string, done: boolean, n
 export const editTodo = (
   todos: readonly Todo[],
   id: string,
-  edit: { title: string; timeOfDay: TimeOfDay },
-) => change(todos, id, { title: edit.title.trim(), timeOfDay: edit.timeOfDay });
+  edit: { title: string; timeOfDay: TimeOfDay; date?: string },
+) =>
+  change(todos, id, {
+    title: edit.title.trim(),
+    timeOfDay: edit.timeOfDay,
+    ...(edit.date ? { date: edit.date } : {}),
+  });
+export const moveTodosTo = (todos: readonly Todo[], ids: readonly string[], date: string) =>
+  todos.map((todo) => (ids.includes(todo.id) ? { ...todo, date } : todo));
 export const moveTodoTo = (todos: readonly Todo[], id: string, date: string) =>
-  change(todos, id, { date });
+  moveTodosTo(todos, [id], date);
+/** Puts rows back exactly as they were (Undo): in place of the same row, or added. */
+export const putTodos = (todos: readonly Todo[], rows: readonly Todo[]): Todo[] => [
+  ...todos.filter((todo) => !rows.some((row) => row.id === todo.id)),
+  ...rows,
+];
 export const removeTodo = (todos: readonly Todo[], id: string) =>
   todos.filter((todo) => todo.id !== id);

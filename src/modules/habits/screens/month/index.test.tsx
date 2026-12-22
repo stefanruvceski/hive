@@ -36,6 +36,7 @@ beforeEach(() => {
     data: [{ habitId: 'read', date: '2026-11-03' }],
   } as ReturnType<typeof useMonthCompletions>);
   mockedSet.mockReturnValue({ mutate } as unknown as ReturnType<typeof useSetMonthCompletion>);
+  jest.mocked(useSetAmount).mockReturnValue({ mutate: jest.fn() } as never);
 });
 
 // Expo Router provides safe areas in the app; tests give a phone-sized frame.

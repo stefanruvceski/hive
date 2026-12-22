@@ -1,4 +1,4 @@
-# Habits month grid (#14): open it from the Habits header → the current month is shown with the
+# Habits month grid (#14): open History from the Habits header → the current month is shown with the
 # habit as a row → a day cell toggles → going back a month works and the next arrow stops at the
 # current month.
 # Run locally: pnpm test:e2e   (needs a dev build installed on the simulator/emulator)
@@ -20,7 +20,7 @@ tags:
     id: 'habits-new-save'
 - assertVisible: 'Read 10 pages'
 - tapOn:
-    id: 'habits-month'
+    id: 'habits-history'
 - assertVisible:
     id: 'habits-month-title'
 - assertVisible:

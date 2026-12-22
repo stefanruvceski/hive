@@ -1,0 +1,51 @@
+# A habit's own screen: add a habit → log it for yesterday from the day strip → open it → its streak
+# and calendar → skip today → archive it → Undo brings it back.
+# Run locally: pnpm test:e2e   (needs a dev build installed on the simulator/emulator)
+appId: com.ruvceski.hive.dev
+tags:
+  - habits
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: 'home-open-habits'
+- tapOn:
+    id: 'habits-empty-add'
+- tapOn:
+    id: 'habits-new-name'
+- inputText: 'Read'
+- hideKeyboard
+- tapOn:
+    id: 'habits-new-save'
+# The strip has seven days, today last: the sixth is yesterday.
+- tapOn:
+    id: 'habits-day-.*'
+    index: 5
+- tapOn:
+    id: 'habits-check-.*'
+- tapOn:
+    id: 'habits-day-today'
+- assertVisible:
+    id: 'habits-streak-.*'
+    text: 'Streak: 1 day'
+- tapOn:
+    id: 'habits-item-text-.*'
+- assertVisible:
+    id: 'habits-detail-streak'
+- assertVisible:
+    id: 'habits-detail-calendar'
+- scrollUntilVisible:
+    element:
+      id: 'habits-detail-skip'
+- tapOn:
+    id: 'habits-detail-skip'
+- assertVisible: "Don't skip today"
+- scrollUntilVisible:
+    element:
+      id: 'habits-detail-archive'
+- tapOn:
+    id: 'habits-detail-archive'
+- assertVisible:
+    id: 'habits-empty'
+- tapOn: 'Undo'
+- assertVisible: 'Read'

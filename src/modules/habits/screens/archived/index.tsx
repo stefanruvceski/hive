@@ -16,6 +16,7 @@ import { goBack } from '@/utils/navigation';
 import { type SwipeSide } from '@/utils/swipe';
 
 import { type Habit, useArchivedHabits, useDeleteHabit, useRestoreHabit } from '../../data/queries';
+import { TextButton } from '../home/components/text-button';
 
 const retryAlert = (title: string, retry: () => void) =>
   Alert.alert(title, 'Your change was not saved. Please try again.', [
@@ -23,7 +24,10 @@ const retryAlert = (title: string, retry: () => void) =>
     { text: 'Try again', onPress: retry },
   ]);
 
-/** Archived habits: swipe to restore one to the end of its part of the day, or to delete it for good. */
+/**
+ * Archived habits: restore one to the end of its part of the day, or delete it for good, with the
+ * buttons or a swipe.
+ */
 export function HabitsArchived() {
   const insets = useSafeAreaInsets();
   const theme = useTheme();
@@ -88,6 +92,21 @@ export function HabitsArchived() {
                       <ThemedText aria-hidden>{habit.emoji}</ThemedText>
                       <ThemedText style={styles.grow}>{habit.name}</ThemedText>
                     </View>
+                    <View style={styles.actions}>
+                      <TextButton
+                        label="Restore"
+                        accessibilityLabel={`Restore ${habit.name}`}
+                        onPress={() => restoreHabit(habit.id)}
+                        testID={`habits-archived-restore-${habit.id}`}
+                      />
+                      <TextButton
+                        label="Delete"
+                        destructive
+                        accessibilityLabel={`Delete ${habit.name} permanently`}
+                        onPress={() => confirmDelete(habit)}
+                        testID={`habits-archived-delete-${habit.id}`}
+                      />
+                    </View>
                   </SwipeRow>
                 </Fragment>
               ))}
@@ -131,6 +150,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Layout.listRow.gap,
   },
+  actions: { flexDirection: 'row', flexWrap: 'wrap' },
   grow: { flex: 1 },
   separator: { height: StyleSheet.hairlineWidth, marginStart: Layout.listRow.paddingHorizontal },
 });

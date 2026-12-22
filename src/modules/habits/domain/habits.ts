@@ -6,8 +6,10 @@ import type { Goal } from './goal';
 import type { Schedule } from './schedule';
 import type { TimeOfDay } from '../data/schema';
 
-/** `color` is a `HabitColors` key; left out = automatic. */
-/** `schedule` and `goal` are left out for a daily yes/no habit. */
+/**
+ * `color` is a `HabitColors` key; left out = automatic. `schedule` and `goal` are left out for a
+ * daily yes/no habit.
+ */
 export type NewHabit = {
   name: string;
   emoji: string;
@@ -17,6 +19,8 @@ export type NewHabit = {
   goal?: Goal;
   /** A habit to quit: done when held out, or when the amount stays at or under the limit. */
   quit?: boolean;
+  /** `HH:MM`, a reminder of its own; null for none. */
+  reminderTime?: string | null;
 };
 
 /** The parts of the day in list order, with their labels. */

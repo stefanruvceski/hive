@@ -1,11 +1,18 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { pressFade } from '@/components/ui/press-feedback';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-import { type Schedule, scheduleTypes, weekdayLabels } from '../../../domain/schedule';
+import { StepButton } from '../../../components/step-button';
+import {
+  isValidSchedule,
+  type Schedule,
+  scheduleTypes,
+  weekdayLabels,
+} from '../../../domain/schedule';
 
 type Props = {
   value: Schedule;
@@ -67,7 +74,7 @@ export function ScheduleField({ value, onChange, testID }: Props) {
                 aria-label={weekdayNames[index]}
                 onPress={() => toggleDay(day)}
                 testID={`${testID}-day-${day}`}
-                style={[
+                style={({ pressed }) => [
                   styles.day,
                   chosen
                     ? {
@@ -75,14 +82,25 @@ export function ScheduleField({ value, onChange, testID }: Props) {
                         borderColor: theme.segmentSelectedBorder,
                       }
                     : { backgroundColor: theme.control, borderColor: theme.controlBorder },
+                  pressFade(pressed),
                 ]}>
-                <ThemedText type="footnote" aria-hidden>
+                <ThemedText
+                  type="footnote"
+                  aria-hidden
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  maxFontSizeMultiplier={1.4}>
                   {label}
                 </ThemedText>
               </Pressable>
             );
           })}
         </View>
+      )}
+      {!isValidSchedule(value) && (
+        <ThemedText type="footnote" themeColor="danger" testID={`${testID}-problem`}>
+          Choose at least one day.
+        </ThemedText>
       )}
       {value.type === 'weekly' && (
         <View style={styles.times}>
@@ -109,40 +127,6 @@ export function ScheduleField({ value, onChange, testID }: Props) {
   );
 }
 
-function StepButton({
-  label,
-  glyph,
-  disabled,
-  onPress,
-  testID,
-}: {
-  label: string;
-  testID: string;
-  glyph: string;
-  disabled: boolean;
-  onPress: () => void;
-}) {
-  const theme = useTheme();
-  return (
-    <Pressable
-      role="button"
-      aria-label={label}
-      aria-disabled={disabled}
-      disabled={disabled}
-      onPress={onPress}
-      testID={testID}
-      style={[
-        styles.step,
-        { backgroundColor: theme.control, borderColor: theme.controlBorder },
-        disabled && styles.disabled,
-      ]}>
-      <ThemedText type="headline" aria-hidden>
-        {glyph}
-      </ThemedText>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   field: {
     gap: Spacing.three,
@@ -153,7 +137,7 @@ const styles = StyleSheet.create({
   },
   day: {
     flex: 1,
-    minHeight: Layout.minTouch,
+    minHeight: Layout.minTouchAndroid,
     borderRadius: Layout.listRow.icon.radius,
     borderWidth: 1,
     alignItems: 'center',
@@ -164,16 +148,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: Spacing.three,
-  },
-  step: {
-    width: Layout.minTouch,
-    height: Layout.minTouch,
-    borderRadius: Layout.minTouch / 2,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  disabled: {
-    opacity: 0.35,
   },
 });

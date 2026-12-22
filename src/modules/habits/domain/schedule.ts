@@ -69,12 +69,19 @@ export function isScheduled(schedule: Schedule, date: string): boolean {
   return schedule.type !== 'weekdays' || schedule.days.includes(isoWeekday(date));
 }
 
+const noDates: ReadonlySet<string> = new Set();
+
 function doneInWeek(done: ReadonlySet<string>, monday: string): number {
   let count = 0;
   for (let offset = 0; offset < 7; offset += 1) {
     if (done.has(addDays(monday, offset))) count += 1;
   }
   return count;
+}
+
+/** The last `count` days up to and including `today`, oldest first. */
+export function lastDays(today: string, count: number): string[] {
+  return Array.from({ length: count }, (_, index) => addDays(today, index - count + 1));
 }
 
 /** How many days of the week `date` is in are done, against the weekly target. */
@@ -87,39 +94,81 @@ export function weeklyProgress(
 }
 
 /**
- * The current streak: days in a row done for a daily or weekday habit (days off neither count nor
- * break it, a day done on a day off counts), or weeks in a row that reached their target for a
- * weekly habit. An open today, or an open current week, doesn't break it: it counts once done.
+ * Whether a habit asks for something on a date: scheduled, not skipped, and for a weekly one its
+ * week not already complete by its other days. The day that completes a week stays due (it is
+ * done); an extra day after that is not.
+ */
+export function isDue(
+  schedule: Schedule,
+  date: string,
+  done: ReadonlySet<string> = noDates,
+  skipped: ReadonlySet<string> = noDates,
+): boolean {
+  if (skipped.has(date) || !isScheduled(schedule, date)) return false;
+  if (schedule.type !== 'weekly') return true;
+  const otherDays = doneInWeek(done, weekStart(date)) - (done.has(date) ? 1 : 0);
+  return otherDays < schedule.times;
+}
+
+/**
+ * How a week went for a weekly habit. Skipped days can't be used, so they lower what is asked when
+ * too few are left; a week skipped whole says nothing (null).
+ */
+function weekMet(
+  schedule: Schedule,
+  done: ReadonlySet<string>,
+  skipped: ReadonlySet<string>,
+  monday: string,
+): boolean | null {
+  const count = doneInWeek(done, monday);
+  const asked = Math.min(schedule.times, 7 - doneInWeek(skipped, monday));
+  if (asked === 0 && count === 0) return null;
+  return count >= asked;
+}
+
+function earliestOf(dates: ReadonlySet<string>): string | undefined {
+  let earliest: string | undefined;
+  for (const date of dates) if (earliest === undefined || date < earliest) earliest = date;
+  return earliest;
+}
+
+/**
+ * The current streak: days in a row done for a daily or weekday habit (days off and skipped days
+ * neither count nor break it, a day done on a day off counts), or weeks in a row that reached their
+ * target for a weekly habit. An open today, or an open current week, doesn't break it: it counts
+ * once done.
  */
 export function streakOf(
   schedule: Schedule,
   done: ReadonlySet<string>,
   today: string,
+  skipped: ReadonlySet<string> = noDates,
 ): { value: number; unit: 'day' | 'week' } {
-  const earliest = [...done].sort()[0];
+  const unit = schedule.type === 'weekly' ? 'week' : 'day';
+  const earliest = earliestOf(done);
+  if (!earliest) return { value: 0, unit };
 
   if (schedule.type === 'weekly') {
-    if (!earliest) return { value: 0, unit: 'week' };
     let week = weekStart(today);
-    let value = doneInWeek(done, week) >= schedule.times ? 1 : 0;
+    let value = weekMet(schedule, done, skipped, week) ? 1 : 0;
     const first = weekStart(earliest);
     for (week = addDays(week, -7); week >= first; week = addDays(week, -7)) {
-      if (doneInWeek(done, week) < schedule.times) break;
-      value += 1;
+      const met = weekMet(schedule, done, skipped, week);
+      if (met === false) break;
+      if (met) value += 1;
     }
-    return { value, unit: 'week' };
+    return { value, unit };
   }
 
-  if (!earliest) return { value: 0, unit: 'day' };
   let cursor = today;
   if (isScheduled(schedule, cursor) && !done.has(cursor)) cursor = addDays(cursor, -1);
   let value = 0;
   while (cursor >= earliest) {
     if (done.has(cursor)) value += 1;
-    else if (isScheduled(schedule, cursor)) break;
+    else if (isScheduled(schedule, cursor) && !skipped.has(cursor)) break;
     cursor = addDays(cursor, -1);
   }
-  return { value, unit: 'day' };
+  return { value, unit };
 }
 
 /** A weekday habit needs a day; a weekly one 1–7 times a week. */
@@ -129,33 +178,59 @@ export function isValidSchedule(schedule: Schedule): boolean {
   return true;
 }
 
-/** The longest streak ever: the same rules as `streakOf`, over every day or week with data. */
+/**
+ * The longest streak ever: the same rules as `streakOf`, over every day or week with data. With
+ * `from`, only streaks still running on or after that day, at their full length.
+ */
 export function longestStreakOf(
   schedule: Schedule,
   done: ReadonlySet<string>,
+  skipped: ReadonlySet<string> = noDates,
+  from = '',
 ): { value: number; unit: 'day' | 'week' } {
-  const sorted = [...done].sort();
-  const first = sorted[0];
-  const last = sorted[sorted.length - 1];
   const unit = schedule.type === 'weekly' ? 'week' : 'day';
-  if (!first || !last) return { value: 0, unit };
+  const first = earliestOf(done);
+  if (!first) return { value: 0, unit };
+  let last = first;
+  for (const date of done) if (date > last) last = date;
 
   let best = 0;
   let run = 0;
   if (schedule.type === 'weekly') {
     for (let week = weekStart(first); week <= last; week = addDays(week, 7)) {
-      run = doneInWeek(done, week) >= schedule.times ? run + 1 : 0;
-      best = Math.max(best, run);
+      const met = weekMet(schedule, done, skipped, week);
+      if (met === false) run = 0;
+      else if (met) run += 1;
+      if (addDays(week, 6) >= from) best = Math.max(best, run);
     }
     return { value: best, unit };
   }
   for (let day = first; day <= last; day = addDays(day, 1)) {
-    if (done.has(day)) {
-      run += 1;
-      best = Math.max(best, run);
-    } else if (isScheduled(schedule, day)) {
-      run = 0;
-    }
+    if (done.has(day)) run += 1;
+    else if (isScheduled(schedule, day) && !skipped.has(day)) run = 0;
+    if (day >= from) best = Math.max(best, run);
   }
   return { value: best, unit };
+}
+
+/**
+ * How much of what was asked from `from` to `to` was done, 0–1; null when nothing was. Skipped days
+ * are not asked for, and an open `today` isn't yet.
+ */
+export function completionRate(
+  schedule: Schedule,
+  done: ReadonlySet<string>,
+  { from, to, today }: { from: string; to: string; today: string },
+  skipped: ReadonlySet<string> = noDates,
+): number | null {
+  let asked = 0;
+  let met = 0;
+  for (let day = from; day <= to; day = addDays(day, 1)) {
+    if (done.has(day)) met += 1;
+    if (skipped.has(day) || (day === today && !done.has(day))) continue;
+    // A weekly habit asks for its share of each day.
+    if (schedule.type === 'weekly') asked += schedule.times / 7;
+    else if (isScheduled(schedule, day)) asked += 1;
+  }
+  return asked === 0 ? null : Math.min(1, met / asked);
 }

@@ -18,6 +18,7 @@ import {
   useAddTodo,
   useDeleteTodo,
   useMoveTodo,
+  useRestoreTodos,
   useToggleTodo,
   useTodos,
   useUpdateTodo,
@@ -40,7 +41,7 @@ const run = {
   archive: succeeding(),
   restore: jest.fn(),
   remove: succeeding(),
-  add: jest.fn(),
+  putBack: jest.fn(),
   create: jest.fn().mockResolvedValue(undefined),
 };
 
@@ -86,7 +87,8 @@ beforeEach(() => {
   jest.mocked(useArchiveHabit).mockReturnValue({ mutate: run.archive } as never);
   jest.mocked(useRestoreHabit).mockReturnValue({ mutate: run.restore } as never);
   jest.mocked(useDeleteTodo).mockReturnValue({ mutate: run.remove } as never);
-  jest.mocked(useAddTodo).mockReturnValue({ mutate: run.add } as never);
+  jest.mocked(useAddTodo).mockReturnValue({ mutate: jest.fn() } as never);
+  jest.mocked(useRestoreTodos).mockReturnValue({ mutate: run.putBack } as never);
   jest
     .mocked(useCreateHabit)
     .mockReturnValue({ mutateAsync: run.create, isPending: false } as never);
@@ -116,12 +118,8 @@ describe('HabitsHome undo', () => {
     expect(screen.getByText('To-do deleted')).toBeOnTheScreen();
 
     await user.press(screen.getByTestId('habits-undo'));
-    expect(run.add).toHaveBeenCalledWith({
-      id: 'call',
-      title: 'Call the dentist',
-      date: '2026-11-03',
-      timeOfDay: 'afternoon',
-    });
+    // The whole row, so its place and whether it was done come back too (E7).
+    expect(run.putBack).toHaveBeenCalledWith([task], expect.anything());
     expect(screen.queryByTestId('habits-undo')).not.toBeOnTheScreen();
   });
 
@@ -136,7 +134,7 @@ describe('HabitsHome undo', () => {
     expect(screen.getByText('Habit archived')).toBeOnTheScreen();
 
     await user.press(screen.getByTestId('habits-undo'));
-    expect(run.restore).toHaveBeenCalledWith('run');
+    expect(run.restore).toHaveBeenCalledWith({ id: 'run', position: 0 }, expect.anything());
   });
 });
 

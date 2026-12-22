@@ -1,7 +1,7 @@
 // Pure year-dashboard logic: no React, no database. Tested directly in year.test.ts.
 // Dates are local ISO dates (`YYYY-MM-DD`) as stored; calendar maths is UTC, so no DST drift.
 
-import { longestStreakOf, scheduleOf, type ScheduleType } from './schedule';
+import { isScheduled, longestStreakOf, scheduleOf, type ScheduleType } from './schedule';
 import type { Completion } from './streak';
 
 /** A habit as the year view reads it; the schedule and target decide what counts and the streak. */
@@ -13,7 +13,11 @@ export type YearHabit = {
   scheduleDays?: string | null;
   scheduleTimes?: number | null;
   target?: number | null;
+  unit?: string | null;
   quit?: boolean | null;
+  /** Local ISO dates: the habit is only expected from the first to the second. */
+  createdAt?: string;
+  archivedAt?: string | null;
 };
 
 const monthLabels = [
@@ -112,21 +116,35 @@ type Input = {
   completions: readonly Completion[];
   /** Local today: weekdays after it are not counted in the current year. */
   today: string;
+  /** Each habit's skipped days. */
+  skipped?: ReadonlyMap<string, ReadonlySet<string>>;
 };
 
 const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name);
 
-export function yearInsights({ year, habits, completions, today }: Input): YearInsights {
+/**
+ * What a year's completions say. `completions` may reach back before the year: a streak that was
+ * running on 1 January keeps its full length.
+ */
+export function yearInsights({ year, habits, completions, today, skipped }: Input): YearInsights {
   const prefix = `${year}-`;
+  const lastOfYear = `${year}-12-31`;
   const byId = new Map(habits.map((habit) => [habit.id, habit]));
   const datesByHabit = new Map<string, string[]>();
+  const allDates = new Map<string, Set<string>>();
   const perDay = new Map<string, number>();
   let total = 0;
   for (const { habitId, date } of completions) {
-    if (!date.startsWith(prefix) || !byId.has(habitId)) continue;
+    if (date > lastOfYear || !byId.has(habitId)) continue;
+    const every = allDates.get(habitId) ?? new Set<string>();
+    every.add(date);
+    allDates.set(habitId, every);
+    if (!date.startsWith(prefix)) continue;
     total += 1;
     perDay.set(date, (perDay.get(date) ?? 0) + 1);
-    datesByHabit.set(habitId, [...(datesByHabit.get(habitId) ?? []), date]);
+    const dates = datesByHabit.get(habitId) ?? [];
+    dates.push(date);
+    datesByHabit.set(habitId, dates);
   }
 
   let longestStreak: YearInsights['longestStreak'] = null;
@@ -140,7 +158,12 @@ export function yearInsights({ year, habits, completions, today }: Input): YearI
     const name = habit.name;
     const count = dates.length;
     if (!mostCompleted || count > mostCompleted.count) mostCompleted = { name, count };
-    const streak = longestStreakOf(scheduleOf(habit), new Set(dates));
+    const streak = longestStreakOf(
+      scheduleOf(habit),
+      allDates.get(habit.id) ?? new Set(dates),
+      skipped?.get(habit.id),
+      `${year}-01-01`,
+    );
     const inDays = streak.value * (streak.unit === 'week' ? 7 : 1);
     if (inDays > longestInDays) {
       longestInDays = inDays;
@@ -154,7 +177,7 @@ export function yearInsights({ year, habits, completions, today }: Input): YearI
 
   let bestWeekday: number | null = null;
   if (total > 0) {
-    const lastDay = today.startsWith(prefix) ? today : `${year}-12-31`;
+    const lastDay = today.startsWith(prefix) ? today : lastOfYear;
     const doneOn = Array<number>(7).fill(0);
     const daysOn = Array<number>(7).fill(0);
     for (let index = 0; index < daysInYear(year); index += 1) {
@@ -176,6 +199,43 @@ export function yearInsights({ year, habits, completions, today }: Input): YearI
   }
 
   return { total, activeDays: perDay.size, perDay, bestWeekday, longestStreak, mostCompleted };
+}
+
+/**
+ * How many habits each day of the year asked for: a habit counts from the day it was added (or its
+ * first done day, for one with older history) until it was archived, on its days, unless skipped. A
+ * weekly habit has no fixed day, so it only counts on days it was done.
+ */
+export function duePerDay({
+  year,
+  habits,
+  completions,
+  skipped,
+}: Omit<Input, 'today'>): Map<string, number> {
+  const doneOn = new Map<string, Set<string>>();
+  for (const { habitId, date } of completions) {
+    const dates = doneOn.get(habitId) ?? new Set<string>();
+    dates.add(date);
+    doneOn.set(habitId, dates);
+  }
+  const days = Array.from({ length: daysInYear(year) }, (_, index) => dayOfYear(year, index));
+  const due = new Map<string, number>();
+  for (const habit of habits) {
+    const schedule = scheduleOf(habit);
+    const done = doneOn.get(habit.id) ?? new Set<string>();
+    let from = habit.createdAt ?? '';
+    for (const date of done) if (date < from) from = date;
+    for (const date of days) {
+      const expected =
+        date >= from &&
+        !(habit.archivedAt && date >= habit.archivedAt) &&
+        schedule.type !== 'weekly' &&
+        isScheduled(schedule, date) &&
+        !skipped?.get(habit.id)?.has(date);
+      if (expected || done.has(date)) due.set(date, (due.get(date) ?? 0) + 1);
+    }
+  }
+  return due;
 }
 
 /** The heatmap's accessible label; `habitName` when it shows one habit instead of all. */

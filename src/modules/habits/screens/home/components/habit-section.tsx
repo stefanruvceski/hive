@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useRef } from 'react';
+import { Fragment, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, {
   FadeInDown,
@@ -9,61 +9,40 @@ import Animated, {
 
 import { ThemedText } from '@/components/themed-text';
 import { GlassSurface } from '@/components/ui/glass-surface';
-import { SwipeRow } from '@/components/ui/swipe-row';
 import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { SwipeSide } from '@/utils/swipe';
 
-import { HabitRow } from './habit-row';
-import { TodoRow } from './todo-row';
+import { type HabitActions, HabitItem } from './habit-item';
+import { type TodoActions, TodoItem } from './todo-item';
 import type { Habit } from '../../../data/queries';
 import type { TimeOfDay } from '../../../data/schema';
+import type { DayItem } from '../../../domain/day-list';
 import { partState } from '../../../domain/day-part';
-import { isMeasurable } from '../../../domain/goal';
-import { scheduleOf, streakOf, weeklyProgress } from '../../../domain/schedule';
-import type { Todo } from '../../../domain/todos';
-import { DragRow, useDropPart } from '../drag/drag-row';
+import { useDropPart } from '../drag/drag-row';
 import type { HostView } from '../drag/list-drag';
-
-/** One row of a section: a habit or a to-do, in the order the list shows. */
-export type SectionItem = { kind: 'habit'; habit: Habit } | { kind: 'todo'; todo: Todo };
-export const itemKey = (item: SectionItem) =>
-  item.kind === 'habit' ? `habit-${item.habit.id}` : `todo-${item.todo.id}`;
 
 type Props = {
   timeOfDay: TimeOfDay;
   /** Replaces `timeOfDay` in the section's testID (the "Not today" section). */
   id?: string;
   label: string;
-  /** Not due today: the rows are drawn fainter. */
+  /** Not asked for on the day: the rows are drawn fainter. */
   dimmed?: boolean;
-  /** What is logged today for the measurable habits. */
-  amounts?: ReadonlyMap<string, number>;
-  onOpenAmount?: (habitId: string) => void;
-  onToggleTodo?: (id: string, done: boolean) => void;
-  onEditTodo?: (id: string) => void;
-  onDeleteTodo?: (id: string) => void;
   /** The hour now (0-23): marks this part "Now", or "Earlier" if it is over with things left. */
   hour?: number;
   /** The habits and to-dos of this part, in list order. */
-  items: readonly SectionItem[];
-  /** Each habit's done dates (`doneDatesByHabit`). */
-  doneDates: ReadonlyMap<string, ReadonlySet<string>>;
-  today: string;
-  onToggle: (habitId: string, done: boolean) => void;
-  /** Set where rows can be dragged: lets a screen reader move a row up or down instead. */
-  moves?: {
-    can: (key: string, delta: -1 | 1) => boolean;
-    by: (key: string, delta: -1 | 1) => void;
-  };
-  onEdit: (habitId: string) => void;
-  onArchive: (habitId: string) => void;
-  /** The row whose swipe buttons are showing, if it is in this section. */
-  open: { habitId: string; side: SwipeSide } | null;
-  onOpenChange: (habitId: string, side: SwipeSide | null) => void;
+  items: readonly DayItem<Habit>[];
+  /** The day the checks are for: "today", "yesterday", "Monday". */
+  day: string;
+  /** Which rows can go one place up or down, by key; without it nothing here is dragged. */
+  moves?: { up: ReadonlySet<string>; down: ReadonlySet<string> };
+  actions: HabitActions & TodoActions;
+  /** The row whose swipe buttons are showing, in any section. */
+  open: { key: string; side: SwipeSide } | null;
+  /** The to-do just added here: it drops in, the ones already there just stand. */
+  addedId?: string | null;
 };
-
-const none: ReadonlySet<string> = new Set();
 
 // A new to-do drops in from above and the rows under it slide down; Reduce Motion turns it off.
 const dropIn = FadeInDown.duration(450)
@@ -72,42 +51,22 @@ const dropIn = FadeInDown.duration(450)
 const fadeOut = FadeOut.duration(200).reduceMotion(ReduceMotion.System);
 const slide = LinearTransition.duration(300).reduceMotion(ReduceMotion.System);
 
-/** The streak, the weekly progress, and the goal with today's amount, of one habit's row. */
-function rowFacts(habit: Habit, done: ReadonlySet<string>, today: string, amount?: number) {
-  const schedule = scheduleOf(habit);
-  const streak = streakOf(schedule, done, today);
-  const week = schedule.type === 'weekly' ? weeklyProgress(schedule, done, today) : undefined;
-  const target = isMeasurable(habit) ? (habit.target ?? 0) : undefined;
-  return {
-    streak: streak.value,
-    streakUnit: streak.unit,
-    note: week ? `${week.done} of ${week.times} this week` : undefined,
-    goal: target === undefined ? undefined : { target, amount },
-    quit: habit.quit,
-  };
-}
+const isOpenItem = (item: DayItem<Habit>) =>
+  item.kind === 'habit' ? !item.view.done : !item.todo.done;
 
-/** A part of the day and its habits: a header over a glass list, as the Settings list groups. */
+/** A part of the day and its rows: a header over a glass list, as the Settings list groups. */
 export function HabitSection({
   timeOfDay,
   id,
   label,
   dimmed = false,
-  amounts,
-  onOpenAmount,
-  onToggleTodo,
-  onEditTodo,
-  onDeleteTodo,
   hour,
   items,
-  doneDates,
-  today,
-  onToggle,
+  day,
   moves,
-  onEdit,
-  onArchive,
+  actions,
   open,
-  onOpenChange,
+  addedId,
 }: Props) {
   const theme = useTheme();
   const sectionRef = useRef<HostView>(null);
@@ -115,85 +74,37 @@ export function HabitSection({
   const dragging = useDropPart(timeOfDay, sectionRef, cardRef, moves !== undefined);
   // The clock only marks real parts of the day, not the faint "Not today" section.
   const state = hour === undefined || dimmed ? null : partState(timeOfDay, hour);
-  const openCount = items.filter((item) =>
-    item.kind === 'habit' ? !(doneDates.get(item.habit.id) ?? none).has(today) : !item.todo.done,
-  ).length;
+  const openCount = items.filter(isOpenItem).length;
+  const testID = `habits-section-${id ?? timeOfDay}`;
+  const sideOf = (key: string) => (open?.key === key ? open.side : null);
 
-  const habitRow = (habit: Habit, withMoves: boolean) => {
-    const key = `habit-${habit.id}`;
-    return (
-      <HabitRow
-        habit={habit}
-        doneToday={(doneDates.get(habit.id) ?? none).has(today)}
-        {...rowFacts(habit, doneDates.get(habit.id) ?? none, today, amounts?.get(habit.id))}
-        dimmed={dimmed}
-        onOpenAmount={() => onOpenAmount?.(habit.id)}
-        onToggle={(done) => onToggle(habit.id, done)}
-        onEdit={() => onEdit(habit.id)}
-        onArchive={() => onArchive(habit.id)}
-        onMoveUp={withMoves && moves?.can(key, -1) ? () => moves.by(key, -1) : undefined}
-        onMoveDown={withMoves && moves?.can(key, 1) ? () => moves.by(key, 1) : undefined}
-      />
-    );
-  };
-  const todoRow = (todo: Todo, withMoves: boolean) => {
-    const key = `todo-${todo.id}`;
-    return (
-      <TodoRow
-        todo={todo}
-        onToggle={(done) => onToggleTodo?.(todo.id, done)}
-        onEdit={() => onEditTodo?.(todo.id)}
-        onDelete={() => onDeleteTodo?.(todo.id)}
-        onMoveUp={withMoves && moves?.can(key, -1) ? () => moves.by(key, -1) : undefined}
-        onMoveDown={withMoves && moves?.can(key, 1) ? () => moves.by(key, 1) : undefined}
-      />
-    );
-  };
-  // The lifted copy of a row: the row itself on a glass card.
-  const ghost = (row: ReactNode) => (
-    <GlassSurface kind="glass" radius={Layout.radius.row}>
-      {row}
-    </GlassSurface>
-  );
-  // Rows can be dragged where the screen offers moves (not in "Not today").
-  const draggable = (key: string, row: ReactNode, node: ReactNode) =>
-    moves ? (
-      <DragRow dragKey={key} timeOfDay={timeOfDay} ghost={ghost(row)}>
-        {node}
-      </DragRow>
-    ) : (
-      node
-    );
+  // An empty part is only there while a row is lifted, as a place to drop it.
+  if (items.length === 0 && !dragging) return null;
 
   return (
-    <Animated.View layout={slide} testID={`habits-section-${id ?? timeOfDay}`}>
+    <Animated.View layout={slide} testID={testID}>
       <View ref={sectionRef} collapsable={false} style={styles.section}>
         <View style={[styles.headerRow, styles.inset]}>
           <ThemedText type="listHeader" role="heading">
             {label}
           </ThemedText>
           {state === 'now' && (
-            <View
-              style={[styles.pill, { backgroundColor: theme.accent }]}
-              testID={`habits-section-${id ?? timeOfDay}-now`}>
+            <View style={[styles.pill, { backgroundColor: theme.accent }]} testID={`${testID}-now`}>
               <ThemedText type="footnote" style={{ color: theme.onAccent }}>
                 Now
               </ThemedText>
             </View>
           )}
           {state === 'earlier' && openCount > 0 && (
-            <ThemedText
-              type="footnote"
-              themeColor="textTertiary"
-              testID={`habits-section-${id ?? timeOfDay}-earlier`}>
+            <ThemedText type="footnote" themeColor="textTertiary" testID={`${testID}-earlier`}>
               {`Earlier · ${openCount} left`}
             </ThemedText>
           )}
         </View>
         <View ref={cardRef} collapsable={false}>
           <GlassSurface kind="glass" radius={Layout.radius.row} style={styles.list}>
-            {items.length === 0 && moves && (
-              <View style={styles.empty} testID={`habits-section-${id ?? timeOfDay}-empty`}>
+            {items.length === 0 && (
+              <View style={styles.empty} testID={`${testID}-empty`}>
                 <ThemedText type="footnote" themeColor="textTertiary">
                   Drop here
                 </ThemedText>
@@ -204,47 +115,46 @@ export function HabitSection({
                 <View style={[styles.separator, { backgroundColor: theme.separator }]} />
               );
               if (item.kind === 'habit') {
-                const { habit } = item;
-                const row = habitRow(habit, false);
+                const { habit, done, amount, streak, streakUnit, note } = item.view;
+                const key = `habit-${habit.id}`;
                 return (
-                  <Fragment key={habit.id}>
+                  <Fragment key={key}>
                     {separator}
-                    {draggable(
-                      `habit-${habit.id}`,
-                      row,
-                      <SwipeRow
-                        open={open?.habitId === habit.id ? open.side : null}
-                        onOpenChange={(side) => onOpenChange(habit.id, side)}
-                        onEdit={() => onEdit(habit.id)}
-                        onArchive={() => onArchive(habit.id)}
-                        enabled={!dragging}
-                        name={habit.name}
-                        testID={`habits-swipe-${habit.id}`}>
-                        {habitRow(habit, true)}
-                      </SwipeRow>,
-                    )}
+                    <HabitItem
+                      habit={habit}
+                      done={done}
+                      amount={amount}
+                      streak={streak}
+                      streakUnit={streakUnit}
+                      note={note}
+                      day={day}
+                      dimmed={dimmed}
+                      openSide={sideOf(key)}
+                      swipes={!dragging}
+                      draggable={moves !== undefined}
+                      canMoveUp={moves?.up.has(key) ?? false}
+                      canMoveDown={moves?.down.has(key) ?? false}
+                      actions={actions}
+                    />
                   </Fragment>
                 );
               }
-              const { todo } = item;
+              const key = `todo-${item.todo.id}`;
               return (
-                <Animated.View key={todo.id} entering={dropIn} exiting={fadeOut} layout={slide}>
+                <Animated.View
+                  key={key}
+                  entering={item.todo.id === addedId ? dropIn : undefined}
+                  exiting={fadeOut}
+                  layout={slide}>
                   {separator}
-                  {draggable(
-                    `todo-${todo.id}`,
-                    todoRow(todo, false),
-                    <SwipeRow
-                      open={open?.habitId === `todo-${todo.id}` ? open.side : null}
-                      onOpenChange={(side) => onOpenChange(`todo-${todo.id}`, side)}
-                      onEdit={() => onEditTodo?.(todo.id)}
-                      onArchive={() => onDeleteTodo?.(todo.id)}
-                      archiveLabel="Delete"
-                      enabled={!dragging}
-                      name={todo.title}
-                      testID={`habits-swipe-todo-${todo.id}`}>
-                      {todoRow(todo, true)}
-                    </SwipeRow>,
-                  )}
+                  <TodoItem
+                    todo={item.todo}
+                    openSide={sideOf(key)}
+                    swipes={!dragging}
+                    canMoveUp={moves?.up.has(key) ?? false}
+                    canMoveDown={moves?.down.has(key) ?? false}
+                    actions={actions}
+                  />
                 </Animated.View>
               );
             })}
@@ -262,6 +172,7 @@ const styles = StyleSheet.create({
   },
   headerRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: Spacing.two,
   },

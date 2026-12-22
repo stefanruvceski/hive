@@ -4,7 +4,7 @@ import { File, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
 
 import { readBackup } from './backup-queries';
-import { backupFileName } from '../domain/backup';
+import { backupFileName, BackupTooLargeError, maxBackupBytes } from '../domain/backup';
 
 /** Writes the backup to a file and opens the share sheet (Save to Files, AirDrop, Drive…). */
 export async function exportBackupFile(now = new Date()): Promise<void> {
@@ -14,8 +14,13 @@ export async function exportBackupFile(now = new Date()): Promise<void> {
   await shareAsync(file.uri, { mimeType: 'application/json', UTI: 'public.json' });
 }
 
-/** Lets the user pick a file and returns its text; null when they cancel. */
+/**
+ * Lets the user pick a file and returns its text; null when they cancel. A huge one is refused
+ * before it is read: a video picked by mistake would run the phone out of memory.
+ */
 export async function pickBackupText(): Promise<string | null> {
   const picked = await File.pickFileAsync({ mimeTypes: ['application/json', 'text/plain'] });
-  return picked.canceled ? null : picked.result.text();
+  if (picked.canceled) return null;
+  if (picked.result.size > maxBackupBytes) throw new BackupTooLargeError();
+  return picked.result.text();
 }

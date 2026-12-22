@@ -1,11 +1,12 @@
-import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { type ReactNode, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
+import { Icon } from '@/components/ui/icon';
 import { LoadingState } from '@/components/ui/loading-state';
+import { pressFade } from '@/components/ui/press-feedback';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -21,12 +22,15 @@ import {
   useSetMonthCompletion,
 } from '../../data/month-queries';
 import { useHabits, useSetAmount } from '../../data/queries';
-import { amountsByHabit, doneDatesFor } from '../../domain/goal';
 import { canShowNext, monthDays, monthOf, monthTitle, shiftMonth } from '../../domain/month';
 import { AmountSheet } from '../home/components/amount-sheet';
+import { askRetry } from '../home/use-undo';
 
-/** The month grid: every habit by every day of a month; past days can be fixed. Header as Habits. */
-export function HabitsMonth() {
+/**
+ * The month grid: every habit by every day of a month; past days can be fixed. `switcher` is what
+ * History puts under the header, to go to the year.
+ */
+export function HabitsMonth({ switcher }: { switcher?: ReactNode }) {
   const today = useToday();
   // Months back from the current one, so the grid follows `today` over midnight.
   const [monthsBack, setMonthsBack] = useState(0);
@@ -52,6 +56,7 @@ export function HabitsMonth() {
               />
             }
           />
+          {switcher}
         </View>
         <MonthContent month={month} today={today} />
       </SafeAreaView>
@@ -59,7 +64,10 @@ export function HabitsMonth() {
   );
 }
 
-/** Plain "previous / next month" chevron (not a round button, so it isn't mistaken for Back); 48 pt, faded and inert when disabled. */
+/**
+ * Plain "previous / next month" chevron (not a round button, so it isn't mistaken for Back); 48 pt,
+ * faded and inert when disabled.
+ */
 function Step({
   direction,
   enabled,
@@ -79,8 +87,8 @@ function Step({
       disabled={!enabled}
       onPress={onPress}
       testID={`habits-month-${direction}`}
-      style={[styles.step, !enabled && styles.disabled]}>
-      <SymbolView
+      style={({ pressed }) => [styles.step, !enabled && styles.disabled, pressFade(pressed)]}>
+      <Icon
         name={
           previous
             ? { ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }
@@ -99,36 +107,23 @@ function MonthContent({ month, today }: { month: ReturnType<typeof monthOf>; tod
   const formatDate = useFormatDate();
   const habits = useHabits();
   const completions = useMonthCompletions(month);
-  const setCompletion = useSetMonthCompletion(month);
-
+  const { mutate: setCompletion } = useSetMonthCompletion();
+  const { mutate: logAmount } = useSetAmount();
   // The measurable habit and day whose amount sheet is open.
   const [amountFor, setAmountFor] = useState<{ habitId: string; date: string } | null>(null);
-  const logAmount = useSetAmount();
+
+  // Optimistic: the cell changes at once and rolls back on failure, then offers a retry (07 §2).
+  const save = (change: MonthCompletionChange) =>
+    setCompletion(change, { onError: () => askRetry(() => save(change)) });
+  const onToggle = (habitId: string, date: string, done: boolean) => save({ habitId, date, done });
+  const onOpenAmount = (habitId: string, date: string) => setAmountFor({ habitId, date });
+  const writeAmount = (change: { habitId: string; date: string; amount: number | null }) =>
+    logAmount(change, { onError: () => askRetry(() => writeAmount(change)) });
   const saveAmount = (amount: number | null) => {
     if (!amountFor) return;
-    const { habitId, date } = amountFor;
     setAmountFor(null);
-    logAmount.mutate(
-      { habitId, date, amount },
-      {
-        onError: () =>
-          Alert.alert("Couldn't save", 'Your change was not saved. Please try again.', [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Try again', onPress: () => saveAmount(amount) },
-          ]),
-      },
-    );
+    writeAmount({ ...amountFor, amount });
   };
-
-  // Optimistic: the cell flips at once and rolls back on failure, then offers a retry (07 §2).
-  const save = (change: MonthCompletionChange) =>
-    setCompletion.mutate(change, {
-      onError: () =>
-        Alert.alert("Couldn't save", 'Your change was not saved. Please try again.', [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Try again', onPress: () => save(change) },
-        ]),
-    });
 
   const data = habits.data && completions.data ? habits.data : undefined;
   const sheetHabit = data?.find((habit) => habit.id === amountFor?.habitId);
@@ -154,11 +149,10 @@ function MonthContent({ month, today }: { month: ReturnType<typeof monthOf>; tod
         <MonthGrid
           habits={data}
           days={monthDays(month)}
-          doneDates={doneDatesFor(data, completions.data ?? [])}
-          amounts={amountsByHabit(completions.data ?? [])}
+          completions={completions.data ?? []}
           today={today}
-          onToggle={(habitId, date, done) => save({ habitId, date, done })}
-          onOpenAmount={(habitId, date) => setAmountFor({ habitId, date })}
+          onToggle={onToggle}
+          onOpenAmount={onOpenAmount}
         />
         {sheetHabit && amountFor && (
           <AmountSheet
@@ -167,6 +161,7 @@ function MonthContent({ month, today }: { month: ReturnType<typeof monthOf>; tod
             title={`${sheetHabit.name} · ${formatDate(amountFor.date)}`}
             unit={sheetHabit.unit}
             target={sheetHabit.target ?? 0}
+            quit={sheetHabit.quit}
             amount={sheetAmount ?? undefined}
             onSave={(amount) => saveAmount(amount)}
             onClear={() => saveAmount(null)}

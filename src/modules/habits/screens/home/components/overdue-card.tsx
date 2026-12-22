@@ -4,8 +4,8 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { Layout, Spacing } from '@/constants/theme';
+import { useFormatDate } from '@/hooks/use-format-date';
 import { useTheme } from '@/hooks/use-theme';
-import { formatDate } from '@/utils/format-date';
 
 import { TextButton } from './text-button';
 import type { Todo } from '../../../domain/todos';
@@ -13,13 +13,27 @@ import type { Todo } from '../../../domain/todos';
 type Props = {
   todos: readonly Todo[];
   onMoveToToday: (id: string) => void;
+  onMoveToTomorrow?: (id: string) => void;
+  /** Offered from two on. */
+  onMoveAll?: () => void;
   onDone: (id: string) => void;
   onDelete: (id: string) => void;
 };
 
-/** Open to-dos from earlier days: move one to today, finish it or delete it. */
-export function OverdueCard({ todos, onMoveToToday, onDone, onDelete }: Props) {
+/**
+ * Open to-dos from earlier days: move one or all to today, put one off to
+ * tomorrow, finish it or delete it.
+ */
+export function OverdueCard({
+  todos,
+  onMoveToToday,
+  onMoveToTomorrow,
+  onMoveAll,
+  onDone,
+  onDelete,
+}: Props) {
   const theme = useTheme();
+  const formatDate = useFormatDate();
   if (todos.length === 0) return null;
 
   return (
@@ -43,6 +57,14 @@ export function OverdueCard({ todos, onMoveToToday, onDone, onDelete }: Props) {
                   onPress={() => onMoveToToday(todo.id)}
                   testID={`habits-overdue-${todo.id}-move`}
                 />
+                {onMoveToTomorrow && (
+                  <TextButton
+                    label="Tomorrow"
+                    accessibilityLabel={`Move to tomorrow: ${todo.title}`}
+                    onPress={() => onMoveToTomorrow(todo.id)}
+                    testID={`habits-overdue-${todo.id}-tomorrow`}
+                  />
+                )}
                 <TextButton
                   label="Done"
                   accessibilityLabel={`Done: ${todo.title}`}
@@ -60,6 +82,16 @@ export function OverdueCard({ todos, onMoveToToday, onDone, onDelete }: Props) {
             </View>
           </Fragment>
         ))}
+        {onMoveAll && todos.length > 1 && (
+          <>
+            <View style={[styles.separator, { backgroundColor: theme.separator }]} />
+            <TextButton
+              label="Move all to today"
+              onPress={onMoveAll}
+              testID="habits-overdue-move-all"
+            />
+          </>
+        )}
       </GlassSurface>
     </View>
   );
@@ -81,8 +113,10 @@ const styles = StyleSheet.create({
     paddingTop: Spacing.two,
     gap: Spacing.half,
   },
+  // Wraps on a narrow phone and at large text sizes, so no button is ever cut off.
   actions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     marginStart: -Layout.listRow.paddingHorizontal,
   },
   separator: {

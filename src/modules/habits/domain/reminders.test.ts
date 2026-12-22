@@ -86,6 +86,8 @@ const plan = (over: Partial<Parameters<typeof planReminders>[0]> = {}) =>
     doneToday: new Set(),
     today: '2026-11-03',
     now,
+    // A short horizon keeps these lists readable; the real one is in reminder-plan.test.ts.
+    days: 7,
     ...over,
   });
 
@@ -131,9 +133,9 @@ describe('planReminders', () => {
     expect(planned.map((p) => p.id)).toEqual(['2026-11-04-morning', '2026-11-06-morning']);
   });
 
-  it('ignores parts that are off, habits of Anytime and other parts', () => {
+  it('ignores parts that are off and habits of other parts, and takes Anytime in', () => {
     expect(plan({ settings: defaultReminders })).toEqual([]);
-    expect(plan({ habits: [habit('x', { timeOfDay: 'anytime' })] })).toEqual([]);
+    expect(plan({ habits: [habit('x', { timeOfDay: 'anytime' })] })).toHaveLength(7);
     expect(plan({ habits: [habit('x', { timeOfDay: 'evening' })] })).toEqual([]);
   });
 

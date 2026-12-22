@@ -2,6 +2,8 @@
 // Calendar maths is done in UTC on the date parts, so it never drifts with the time zone or DST;
 // "today" always comes from the phone's local date (`toIsoDate`), as in streak.ts.
 
+import { isScheduled, type Schedule } from './schedule';
+
 /** A calendar month; `month` is 1–12. */
 export type Month = { year: number; month: number };
 
@@ -79,4 +81,43 @@ export function canShowNext(month: Month, today: string): boolean {
 export function cellState(date: string, doneDates: ReadonlySet<string>, today: string): CellState {
   if (date > today) return 'future';
   return doneDates.has(date) ? 'done' : 'open';
+}
+
+/** What a cell of the grid shows, as one letter: see `monthMarks`. */
+export type DayMark = 'd' | 's' | 'o' | 'x' | 'f';
+
+/**
+ * A habit's month as one letter per day: `d`one, `s`kipped, `o`pen, `x` a day off (it can still be
+ * marked), `f`uture. A plain string, so a row of the grid can tell whether anything in it changed.
+ */
+export function monthMarks(
+  days: readonly MonthDay[],
+  {
+    schedule,
+    done,
+    skipped,
+    today,
+  }: {
+    schedule: Schedule;
+    done?: ReadonlySet<string>;
+    skipped?: ReadonlySet<string>;
+    today: string;
+  },
+): string {
+  return days
+    .map(({ date }): DayMark => {
+      if (date > today) return 'f';
+      if (done?.has(date)) return 'd';
+      if (skipped?.has(date)) return 's';
+      return isScheduled(schedule, date) ? 'o' : 'x';
+    })
+    .join('');
+}
+
+/** The amounts of a month's days, joined by `|` (empty = none): the companion of `monthMarks`. */
+export function monthAmounts(
+  days: readonly MonthDay[],
+  amounts: ReadonlyMap<string, number> | undefined,
+): string {
+  return amounts ? days.map(({ date }) => amounts.get(date) ?? '').join('|') : '';
 }
