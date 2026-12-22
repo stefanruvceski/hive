@@ -1,7 +1,7 @@
-import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppIcon } from '@/components/ui/app-icon';
+import { Icon } from '@/components/ui/icon';
 import { Layout } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { HiveModule } from '@/modules/registry';
@@ -37,14 +37,14 @@ export function SelectableApp({ app, label, selected, pinned, faded, onPress, te
         <>
           <View
             pointerEvents="none"
-            style={[styles.ring, { borderColor: selected ? theme.accent : theme.clear }]}
+            style={[styles.ring, { borderColor: selected ? theme.accentStrong : theme.clear }]}
           />
           <View style={[faded && styles.faded, pressed && styles.pressed]}>
-            <AppIcon tint={app.tint} icon={app.icon} label={app.title} testID={`${testID}-icon`} />
+            <AppIcon tint={app.tint} icon={app.icon} testID={`${testID}-icon`} />
           </View>
           {pinned && (
             <View aria-hidden style={[styles.badge, { backgroundColor: theme.accent }]}>
-              <SymbolView
+              <Icon
                 name={{ ios: 'pin.fill', android: 'push_pin', web: 'push_pin' }}
                 size={Layout.customize.badge.glyph}
                 tintColor={theme.onAccent}

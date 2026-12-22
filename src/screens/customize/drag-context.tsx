@@ -30,6 +30,7 @@ import Animated, {
 import { ThemedText } from '@/components/themed-text';
 import { Layout } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { liftHaptic, tapHaptic } from '@/lib/haptics';
 import type { HomeEdit } from '@/utils/home-edits';
 
 import {
@@ -243,6 +244,7 @@ export function useDragController({
       opacity.set(Layout.customize.drag.liftOpacity);
       setLayouts(all);
       setActive({ item, rect, ghost });
+      liftHaptic();
       follow();
       scrollTimer.current = setInterval(() => {
         const { edge, scrollStep } = Layout.customize.drag;
@@ -277,6 +279,7 @@ export function useDragController({
     stop();
     if (edit) {
       clear();
+      tapHaptic();
       onDrop(edit);
       return;
     }
@@ -320,7 +323,7 @@ export function DragLayer() {
   return (
     <LayerContent
       drag={drag}
-      color={drag.target?.kind === 'dock-full' ? theme.danger : theme.accent}
+      color={drag.target?.kind === 'dock-full' ? theme.danger : theme.accentStrong}
       motion={{ x, y, scale, opacity }}
     />
   );

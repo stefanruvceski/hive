@@ -175,11 +175,17 @@ describe('drag rules that follow from where an app comes from', () => {
     });
   });
 
-  it('keeps a Dock app in the Dock or hides it, but does not drop it into a group', () => {
+  it('moves a Dock app within the Dock, hides it, or takes it out into a group', () => {
     const docked: DragItem = { kind: 'app', moduleId: 'money', pinned: true, fromDock: true };
     const group = { kind: 'group', groupId: 'money', index: 0 } as const;
 
-    expect(dropToEdit(docked, group)).toBeNull();
+    expect(dropToEdit(docked, group)).toEqual({
+      kind: 'move-app',
+      moduleId: 'money',
+      groupId: 'money',
+      index: 0,
+      unpin: true,
+    });
     expect(dropToEdit(docked, { kind: 'dock', slot: 1 })).toEqual({
       kind: 'pin',
       moduleId: 'money',
@@ -261,11 +267,14 @@ describe('drops that change nothing, and the real Dock slot', () => {
     expect(hitTest(app('money'), { x: 10, y: 450 }, layouts, ctx)).toEqual({ kind: 'hidden' });
   });
 
-  it('a Dock app over a group has no target, so no indicator is drawn', () => {
+  it('a Dock app over a group lands in it, with the same bar as the other apps', () => {
     const docked: DragItem = { kind: 'app', moduleId: 'money', pinned: true, fromDock: true };
     const target = hitTest(docked, { x: 10, y: 150 }, layouts, ctx);
-    expect(target).toBeNull();
-    expect(indicatorFor(docked, target, layouts, 4, 8)).toBeNull();
+    expect(target).toEqual({ kind: 'group', groupId: 'money', index: 0 });
+    expect(indicatorFor(docked, target, layouts, 4, 8)).toEqual({
+      shape: 'bar',
+      rect: { x: 94, y: 110, width: 4, height: 80 },
+    });
   });
 
   it('uses the slot each Dock rect belongs to when a slot was not measured', () => {

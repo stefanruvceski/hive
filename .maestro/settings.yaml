@@ -1,4 +1,4 @@
-# Settings: open it from Home, switch Appearance, come back.
+# Settings: open it from Home, switch Appearance and Number Format, open Licences, come back.
 # Run locally: pnpm test:e2e   (needs a dev build installed on the simulator/emulator)
 appId: com.ruvceski.hive.dev
 tags:
@@ -13,9 +13,26 @@ tags:
     id: 'settings-show-today'
 # Native segmented control: the option text is the behavior under test.
 - tapOn: 'Light'
-- assertVisible:
-    id: 'app-info-card'
 - tapOn: 'System'
+- scrollUntilVisible:
+    element:
+      id: 'settings-number-format-en'
+- tapOn:
+    id: 'settings-number-format-en'
+- tapOn:
+    id: 'settings-number-format-sr'
+- scrollUntilVisible:
+    element:
+      id: 'app-info-card'
+- scrollUntilVisible:
+    element:
+      id: 'settings-licenses'
+- tapOn:
+    id: 'settings-licenses'
+- assertVisible:
+    id: 'licenses-screen'
+- tapOn:
+    id: 'licenses-back'
 - tapOn:
     id: 'settings-back'
 - assertVisible:

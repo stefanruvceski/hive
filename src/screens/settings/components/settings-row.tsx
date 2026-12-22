@@ -1,8 +1,9 @@
-import { SymbolView, type SymbolViewProps } from 'expo-symbols';
-import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { Icon, type IconName } from '@/components/ui/icon';
+import { pressFade, useRipple } from '@/components/ui/press-feedback';
+import { ToggleTrack } from '@/components/ui/toggle-switch';
 import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -12,17 +13,17 @@ const STACK_FONT_SCALE = 1.5;
 type Props = {
   label: string;
   /** Teal icon tile before the label. Per-platform name (agent-rules/03 §6). */
-  icon?: Exclude<SymbolViewProps['name'], string>;
+  icon?: IconName;
   /** Value after the label. Wraps; a `code` value stays on one line, cut in the middle. */
   value?: string;
-  /** `code` for hashes and ids (monospace, one line). */
+  /** `code` for hashes and ids (monospace, one line; a long press selects it to copy). */
   valueType?: 'row' | 'code';
-  /** A control at the end of the row (switch). */
-  trailing?: ReactNode;
-  /** Label as a teal action ("Back Up Now") instead of plain text. */
-  action?: boolean;
+  /** Label as a teal action ("Back Up Now") instead of plain text; `danger` in red. */
+  action?: boolean | 'danger';
   /** Makes the whole row a button. */
   onPress?: () => void;
+  /** Makes the whole row a switch. */
+  toggle?: { value: boolean; onChange: (value: boolean) => void };
   /** Shown but not usable yet; content is dimmed, never the glass behind it. */
   disabled?: boolean;
   /** On the value text when there is one (what tests assert), else on the row. */
@@ -30,63 +31,91 @@ type Props = {
 };
 
 /**
- * One Settings list row: optional icon tile, label, value or control, 54 pt high. The value sits
- * at the end of the row and stacks under the label at accessibility text sizes. With `onPress` the
- * whole row is a button.
+ * One Settings list row: optional icon tile, label, value or switch, 54 pt high. The value sits at
+ * the end of the row and stacks under the label at accessibility text sizes. The whole row is the
+ * button or the switch, so there is one target and one thing for a screen reader to stop at; a row
+ * that does nothing is plain text, not a disabled button.
  */
-export function SettingsRow({
+export function SettingsRow({ toggle, onPress, disabled = false, ...rest }: Props) {
+  const ripple = useRipple();
+  const { label, value, testID } = rest;
+  const rowTestID = value === undefined ? testID : `${testID}-row`;
+  const name = value === undefined ? label : `${label}, ${value}`;
+  const content = <RowContent {...rest} dimmed={disabled} toggled={toggle?.value} />;
+
+  if (!toggle && !onPress) {
+    return (
+      <View style={styles.row} accessible aria-label={name} testID={rowTestID}>
+        {content}
+      </View>
+    );
+  }
+  return (
+    <Pressable
+      role={toggle ? 'switch' : 'button'}
+      aria-checked={toggle?.value}
+      aria-label={name}
+      aria-disabled={disabled || undefined}
+      disabled={disabled}
+      onPress={toggle ? () => toggle.onChange(!toggle.value) : onPress}
+      android_ripple={ripple}
+      style={({ pressed }) => [styles.row, pressFade(pressed)]}
+      testID={rowTestID}>
+      {content}
+    </Pressable>
+  );
+}
+
+type ContentProps = Pick<Props, 'label' | 'icon' | 'value' | 'valueType' | 'action' | 'testID'> & {
+  dimmed: boolean;
+  /** The switch's state; undefined for any other row. */
+  toggled: boolean | undefined;
+};
+
+function RowContent({
   label,
   icon,
   value,
   valueType = 'row',
-  trailing,
   action = false,
-  onPress,
-  disabled = false,
+  dimmed,
+  toggled,
   testID,
-}: Props) {
+}: ContentProps) {
   const theme = useTheme();
   const { fontScale } = useWindowDimensions();
   const stacked = fontScale >= STACK_FONT_SCALE;
+  const code = valueType === 'code';
 
   return (
-    <Pressable
-      style={styles.row}
-      testID={value === undefined ? testID : `${testID}-row`}
-      role={onPress ? 'button' : undefined}
-      aria-label={onPress && value !== undefined ? `${label}, ${value}` : undefined}
-      onPress={disabled ? undefined : onPress}
-      disabled={!onPress || disabled}
-      aria-disabled={disabled || undefined}
-      accessible={disabled || onPress ? true : undefined}>
-      <View style={[styles.content, disabled && styles.disabled]}>
-        {icon && (
-          <View style={[styles.tile, { backgroundColor: theme.accentFill }]}>
-            <SymbolView name={icon} size={Layout.listRow.icon.glyph} tintColor={theme.accentText} />
-          </View>
-        )}
-        <View style={stacked ? styles.textStacked : styles.text}>
-          <ThemedText
-            themeColor={action ? 'accentText' : 'text'}
-            style={value !== undefined && !stacked && styles.labelBesideValue}>
-            {label}
-          </ThemedText>
-          {value !== undefined && (
-            <ThemedText
-              type={valueType === 'code' ? 'rowCode' : 'row'}
-              themeColor="textTertiary"
-              // Identifiers can't wrap usefully: one line, cut in the middle so both ends stay.
-              numberOfLines={valueType === 'code' ? 1 : undefined}
-              ellipsizeMode="middle"
-              style={!stacked && styles.valueAtEnd}
-              testID={testID}>
-              {value}
-            </ThemedText>
-          )}
+    <View style={[styles.content, dimmed && styles.disabled]}>
+      {icon && (
+        <View style={[styles.tile, { backgroundColor: theme.accentFill }]}>
+          <Icon name={icon} size={Layout.listRow.icon.glyph} tintColor={theme.accentText} />
         </View>
-        {trailing}
+      )}
+      <View style={stacked ? styles.textStacked : styles.text}>
+        <ThemedText
+          themeColor={action === 'danger' ? 'danger' : action ? 'accentText' : 'text'}
+          style={value !== undefined && !stacked && styles.labelBesideValue}>
+          {label}
+        </ThemedText>
+        {value !== undefined && (
+          <ThemedText
+            type={code ? 'rowCode' : 'row'}
+            themeColor="textTertiary"
+            // Identifiers can't wrap usefully: one line, cut in the middle so both ends stay.
+            numberOfLines={code ? 1 : undefined}
+            ellipsizeMode="middle"
+            selectable={code}
+            style={!stacked && styles.valueAtEnd}
+            testID={testID}>
+            {value}
+          </ThemedText>
+        )}
       </View>
-    </Pressable>
+      {toggled !== undefined && <ToggleTrack value={toggled} />}
+    </View>
   );
 }
 

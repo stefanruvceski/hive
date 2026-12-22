@@ -29,3 +29,12 @@ describe('AppIcon', () => {
     });
   });
 });
+
+describe('AppIcon inside a button', () => {
+  it('is decoration without a label, so the button is one stop for a screen reader', async () => {
+    await render(<AppIcon tint="health" icon={icon} testID="icon-health" />);
+
+    expect(screen.queryByRole('img')).not.toBeOnTheScreen();
+    expect(screen.getByTestId('icon-health', { includeHiddenElements: true })).toBeOnTheScreen();
+  });
+});

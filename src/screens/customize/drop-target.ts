@@ -26,7 +26,7 @@ export type DragItem =
       moduleId: string;
       /** In the Dock already (a full Dock still lets it move to another slot). */
       pinned?: boolean;
-      /** Dragged from the Dock itself, so it stays there or gets hidden. */
+      /** Dragged from the Dock itself: a group takes it out of the Dock. */
       fromDock?: boolean;
       /** Dragged from Hidden: it returns to a group, never straight into the Dock. */
       hidden?: boolean;
@@ -80,8 +80,6 @@ export function hitTest(
   if (layouts.hidden && contains(layouts.hidden, point))
     return item.hidden ? null : { kind: 'hidden' };
 
-  // A Dock app stays in the Dock or is hidden, so a group is no target for it (no indicator either).
-  if (item.fromDock) return null;
   const group = layouts.groups.find(({ rect }) => contains(rect, point));
   if (!group) return null;
   const index = group.apps
@@ -122,12 +120,13 @@ export function dropToEdit(item: DragItem, target: DropTarget | null): HomeEdit 
   }
   switch (target.kind) {
     case 'group':
-      if (item.fromDock) return null;
       return {
         kind: 'move-app',
         moduleId: item.moduleId,
         groupId: target.groupId,
         index: target.index,
+        // Out of the Dock into a group: it leaves the Dock, as on a phone's own home screen.
+        ...(item.fromDock && { unpin: true }),
       };
     case 'dock':
       return { kind: 'pin', moduleId: item.moduleId, slot: target.slot };

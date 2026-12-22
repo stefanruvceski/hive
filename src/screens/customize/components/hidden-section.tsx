@@ -16,6 +16,8 @@ type Props = {
   onSelect: (id: string) => void;
 };
 
+const sectionBorder = 1;
+
 /** Apps hidden from Home, faded; select one and move it to a group to bring it back. */
 export function HiddenSection({ hidden, selectedId, onSelect }: Props) {
   const theme = useTheme();
@@ -27,7 +29,7 @@ export function HiddenSection({ hidden, selectedId, onSelect }: Props) {
           Hidden from Home
         </ThemedText>
         {hidden.length > 0 ? (
-          <TileGrid>
+          <TileGrid border={sectionBorder} testID="customize-hidden-tiles">
             {hidden.map((app) => (
               <Draggable
                 key={app.id}
@@ -36,7 +38,6 @@ export function HiddenSection({ hidden, selectedId, onSelect }: Props) {
                   <AppIcon
                     tint={app.tint}
                     icon={app.icon}
-                    label={app.title}
                     testID={`customize-hidden-${app.id}-ghost`}
                   />
                 }>
@@ -68,7 +69,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Layout.customize.section.paddingHorizontal,
     paddingBottom: Layout.customize.section.paddingBottom,
     borderRadius: Layout.radius.card,
-    borderWidth: 1,
+    borderWidth: sectionBorder,
     borderStyle: 'dashed',
   },
   inset: {

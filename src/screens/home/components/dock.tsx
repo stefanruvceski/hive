@@ -1,26 +1,33 @@
 import { router } from 'expo-router';
-import { SymbolView } from 'expo-symbols';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { AppButton, type AppMenu } from '@/components/app-button';
 import { AppIcon } from '@/components/ui/app-icon';
 import { GlassSurface } from '@/components/ui/glass-surface';
+import { Icon } from '@/components/ui/icon';
 import { Layout } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { HiveModule } from '@/modules/registry';
+
+import { dockScale } from '../home-metrics';
+import type { OpenApp } from './group-card';
 
 type Props = {
   pinned: readonly HiveModule[];
   /** Distance from the screen bottom. */
   bottom: number;
-  onOpen: (app: HiveModule) => void;
+  onOpen: OpenApp;
+  onMenu?: (menu: AppMenu) => void;
 };
 
 /**
  * The Dock: pinned apps (one tap opens them), a divider and the Customize button (Main.dc.html),
- * which opens Customize Home (#31).
+ * which opens Customize Home (#31). Shrinks a little where four pinned apps would not fit.
  */
-export function Dock({ pinned, bottom, onOpen }: Props) {
+export function Dock({ pinned, bottom, onOpen, onMenu = () => {} }: Props) {
   const theme = useTheme();
+  const scale = dockScale(useWindowDimensions().width, pinned.length);
+  const button = Math.floor(Layout.dock.customize * scale);
 
   return (
     <View pointerEvents="box-none" style={[styles.anchor, { bottom }]}>
@@ -29,27 +36,30 @@ export function Dock({ pinned, bottom, onOpen }: Props) {
         radius={Layout.radius.dock}
         role="toolbar"
         aria-label="Pinned apps"
-        style={[styles.dock, pinned.length === 0 && styles.alone]}
+        style={[
+          styles.dock,
+          pinned.length === 0 && styles.alone,
+          scale < 1 && { gap: Math.floor(Layout.dock.gap * scale) },
+        ]}
         testID="home-dock">
         {pinned.map((app) => (
-          <Pressable
+          <AppButton
             key={app.id}
-            role="button"
-            aria-label={`Open ${app.title}`}
-            onPress={() => onOpen(app)}
+            title={app.title}
+            onOpen={() => onOpen(app)}
+            quickActions={app.quickActions}
+            onQuickAction={(action) => onOpen(app, action.href)}
+            onCustomize={() => router.push('/customize')}
+            onMenu={onMenu}
             testID={`home-dock-${app.id}`}>
-            {({ pressed }) => (
-              <View style={pressed && styles.pressed}>
-                <AppIcon
-                  tint={app.tint}
-                  icon={app.icon}
-                  size="dock"
-                  label={app.title}
-                  testID={`home-dock-${app.id}-icon`}
-                />
-              </View>
-            )}
-          </Pressable>
+            <AppIcon
+              tint={app.tint}
+              icon={app.icon}
+              size="dock"
+              scale={scale}
+              testID={`home-dock-${app.id}-icon`}
+            />
+          </AppButton>
         ))}
         {pinned.length > 0 && <View style={[styles.divider, { backgroundColor: theme.divider }]} />}
         <Pressable
@@ -59,11 +69,17 @@ export function Dock({ pinned, bottom, onOpen }: Props) {
           testID="home-customize"
           style={[
             styles.customize,
-            { backgroundColor: theme.accentFill, borderColor: theme.accentEdge },
+            {
+              width: button,
+              height: button,
+              borderRadius: button / 2,
+              backgroundColor: theme.accentFill,
+              borderColor: theme.accentEdge,
+            },
           ]}>
           {({ pressed }) => (
             <View style={pressed && styles.pressed}>
-              <SymbolView
+              <Icon
                 name={{ ios: 'slider.horizontal.3', android: 'tune', web: 'tune' }}
                 size={Layout.dock.glyph}
                 tintColor={theme.accentText}
@@ -100,9 +116,6 @@ const styles = StyleSheet.create({
     height: Layout.dock.dividerHeight,
   },
   customize: {
-    width: Layout.dock.customize,
-    height: Layout.dock.customize,
-    borderRadius: Layout.dock.customize / 2,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',

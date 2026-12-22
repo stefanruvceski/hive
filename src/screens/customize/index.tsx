@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ErrorState } from '@/components/ui/error-state';
+import { KeyboardAvoider } from '@/components/ui/keyboard-avoider';
 import { LoadingState } from '@/components/ui/loading-state';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
@@ -99,68 +100,71 @@ function CustomizeContent({ rows, focusGroup, onDone }: ContentProps) {
 
   return (
     <DragProvider value={drag}>
-      <ScrollView
-        ref={scroll}
-        scrollEnabled={drag.scrollEnabled}
-        onScroll={drag.onScroll}
-        scrollEventThrottle={16}
-        contentContainerStyle={[
-          styles.page,
-          {
-            paddingTop: insets.top + Layout.home.headerTop,
-            paddingBottom: bottom + Layout.customize.bottomRoom,
-          },
-        ]}
-        keyboardShouldPersistTaps="handled"
-        testID="customize-scroll">
-        <View ref={contentRef} collapsable={false} style={[styles.content, styles.padded]}>
-          <CustomizeHeader onDone={onDone} />
-          <ThemedText type="hint" style={styles.hint}>
+      <KeyboardAvoider>
+        <ScrollView
+          ref={scroll}
+          scrollEnabled={drag.scrollEnabled}
+          onScroll={drag.onScroll}
+          scrollEventThrottle={16}
+          contentContainerStyle={[
+            styles.page,
             {
-              "Tap an app to pin it, move it to another group or hide it. Tap a group's name to rename it."
-            }
-          </ThemedText>
-          <DockSlots pinned={view.pinned} selectedId={selectedId} onSelect={select} />
-          {view.groups.map((group, index) => (
-            <GroupSection
-              key={group.id}
-              group={group}
-              canMoveUp={index > 0}
-              canMoveDown={index < view.groups.length - 1}
-              canDelete={group.apps.length === 0 && view.groups.length > 1}
-              selectedId={selectedId}
-              moveHereName={
-                selected && actions?.moveTargets.includes(group.id) ? selected.title : null
+              paddingTop: insets.top + Layout.home.headerTop,
+              paddingBottom: bottom + Layout.customize.bottomRoom,
+            },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          testID="customize-scroll">
+          <View ref={contentRef} collapsable={false} style={[styles.content, styles.padded]}>
+            <CustomizeHeader onDone={onDone} />
+            <ThemedText type="hint" style={styles.hint}>
+              {
+                "Tap an app to pin it, move it to another group or hide it. Tap a group's name to rename it."
               }
-              onSelect={select}
-              onEdit={send}
-              onLayout={(event) => {
-                if (group.id !== focusGroup || scrolled.current) return;
-                scrolled.current = true;
-                const y = Math.max(0, event.nativeEvent.layout.y - Spacing.three);
-                scroll.current?.scrollTo({ y, animated: false });
-                drag.scrolledTo(y);
-              }}
-            />
-          ))}
-          <Pressable
-            role="button"
-            aria-label="New group"
-            onPress={addGroup}
-            style={({ pressed }) => [
-              styles.addGroup,
-              { borderColor: theme.dashedSlot },
-              pressed && styles.pressed,
-            ]}
-            testID="customize-add-group">
-            <ThemedText type="action" themeColor="textSecondary" style={styles.center}>
-              + New group
             </ThemedText>
-          </Pressable>
-          <HiddenSection hidden={view.hidden} selectedId={selectedId} onSelect={select} />
-          <DragLayer />
-        </View>
-      </ScrollView>
+            <DockSlots pinned={view.pinned} selectedId={selectedId} onSelect={select} />
+            {view.groups.map((group, index) => (
+              <GroupSection
+                key={group.id}
+                group={group}
+                canMoveUp={index > 0}
+                canMoveDown={index < view.groups.length - 1}
+                canDelete={group.apps.length === 0 && view.groups.length > 1}
+                selectedId={selectedId}
+                moveHereName={
+                  selected && actions?.moveTargets.includes(group.id) ? selected.title : null
+                }
+                onSelect={select}
+                onEdit={send}
+                onLayout={(event) => {
+                  if (group.id !== focusGroup || scrolled.current) return;
+                  scrolled.current = true;
+                  const y = Math.max(0, event.nativeEvent.layout.y - Spacing.three);
+                  scroll.current?.scrollTo({ y, animated: false });
+                  drag.scrolledTo(y);
+                }}
+              />
+            ))}
+            <Pressable
+              role="button"
+              aria-label="New group"
+              onPress={addGroup}
+              style={({ pressed }) => [
+                styles.addGroup,
+                { borderColor: theme.dashedSlot },
+                pressed && styles.pressed,
+              ]}
+              testID="customize-add-group">
+              <ThemedText type="action" themeColor="textSecondary" style={styles.center}>
+                + New group
+              </ThemedText>
+            </Pressable>
+            <HiddenSection hidden={view.hidden} selectedId={selectedId} onSelect={select} />
+            <DragLayer />
+          </View>
+        </ScrollView>
+      </KeyboardAvoider>
       <View pointerEvents="box-none" style={[styles.bottom, { bottom }]}>
         {edit.isError && edit.variables && (
           <SaveError

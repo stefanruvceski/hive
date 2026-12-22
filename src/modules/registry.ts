@@ -1,6 +1,7 @@
 import type { Href } from 'expo-router';
-import type { SymbolViewProps } from 'expo-symbols';
 
+import type { QuickAction } from '@/components/app-button';
+import type { IconName } from '@/components/ui/icon';
 import type { AppTint } from '@/constants/theme';
 import type { HomeSummaryResult } from '@/utils/home-summary';
 
@@ -20,7 +21,7 @@ export type HiveModule = {
   /** One line describing the app, shown where it is listed by name. */
   description: string;
   /** Per-platform name — a bare SF Symbol string renders nothing on Android (agent-rules/03 §6). */
-  icon: Exclude<SymbolViewProps['name'], string>;
+  icon: IconName;
   /** The app's color on its tile (`AppTints`); never the accent teal. */
   tint: AppTint;
   /** The Home group a new install puts it in. */
@@ -31,6 +32,10 @@ export type HiveModule = {
    * that module's widget; keep it light (its own queries + pure counting in `domain/`).
    */
   useHomeSummary?: () => HomeSummaryResult;
+  /** Shortcuts shown by a long press on the app's tile; the hrefs are the module's own routes. */
+  quickActions?: readonly QuickAction[];
+  /** Holds private numbers or documents: Settings offers a lock for it (biometrics or passcode). */
+  lockable?: boolean;
 };
 
 /**
@@ -47,6 +52,14 @@ export const hiveModules: readonly HiveModule[] = [
     group: 'body-mind',
     href: '/habits',
     useHomeSummary: useHabitsHomeSummary,
+    quickActions: [
+      {
+        id: 'habits-new',
+        label: 'New habit',
+        icon: { ios: 'plus', android: 'add', web: 'add' },
+        href: '/habits/new',
+      },
+    ],
   },
   {
     id: 'money',
@@ -57,6 +70,15 @@ export const hiveModules: readonly HiveModule[] = [
     group: 'money',
     href: '/money',
     useHomeSummary: useMoneyHomeSummary,
+    quickActions: [
+      {
+        id: 'money-entry',
+        label: 'New entry',
+        icon: { ios: 'plus', android: 'add', web: 'add' },
+        href: '/money/entry',
+      },
+    ],
+    lockable: true,
   },
   {
     id: 'wallet',
@@ -67,6 +89,28 @@ export const hiveModules: readonly HiveModule[] = [
     group: 'money',
     href: '/wallet',
     useHomeSummary: useWalletHomeSummary,
+    quickActions: [
+      {
+        id: 'wallet-scan',
+        label: 'Scan receipt',
+        icon: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner', web: 'qr_code_scanner' },
+        href: { pathname: '/wallet', params: { tab: 'receipts', scan: '1' } },
+      },
+      {
+        // `top`: the pinned card, else the one used last (the card screen resolves it).
+        id: 'wallet-show-card',
+        label: 'Show card',
+        icon: { ios: 'barcode', android: 'barcode', web: 'barcode' },
+        href: { pathname: '/wallet/card/[id]', params: { id: 'top' } },
+      },
+      {
+        id: 'wallet-card',
+        label: 'New card',
+        icon: { ios: 'creditcard', android: 'add_card', web: 'add_card' },
+        href: '/wallet/card-new',
+      },
+    ],
+    lockable: true,
   },
   {
     id: 'split',
@@ -77,5 +121,14 @@ export const hiveModules: readonly HiveModule[] = [
     group: 'money',
     href: '/split',
     useHomeSummary: useSplitHomeSummary,
+    quickActions: [
+      {
+        // Starts in the group used last (the expense screen picks it).
+        id: 'split-expense',
+        label: 'New expense',
+        icon: { ios: 'plus', android: 'add', web: 'add' },
+        href: '/split/expense',
+      },
+    ],
   },
 ];

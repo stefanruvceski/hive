@@ -1,8 +1,8 @@
-import { SymbolView } from 'expo-symbols';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlassSurface } from '@/components/ui/glass-surface';
+import { Icon } from '@/components/ui/icon';
 import { Layout } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -28,7 +28,7 @@ export function SaveError({ onRetry, onDismiss }: Props) {
       style={styles.bar}
       testID="customize-save-error">
       <View style={styles.message}>
-        <SymbolView
+        <Icon
           name={{ ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }}
           size={Layout.customize.bar.glyph}
           tintColor={theme.danger}
@@ -60,7 +60,7 @@ export function SaveError({ onRetry, onDismiss }: Props) {
           onPress={onDismiss}
           style={({ pressed }) => [styles.cancel, pressed && styles.pressed]}
           testID="customize-save-dismiss">
-          <SymbolView
+          <Icon
             name={{ ios: 'xmark', android: 'close', web: 'close' }}
             size={Layout.customize.bar.glyph}
             tintColor={theme.iconMuted}

@@ -13,8 +13,8 @@ describe('ToggleSwitch', () => {
 
     const toggle = screen.getByRole('switch', { name: 'Show Today' });
     expect(toggle).toBeChecked();
-    // On: teal track, as in the design.
-    expect(toggle).toHaveStyle({ backgroundColor: Colors.light.accent });
+    // On: a teal track that stands out on the light background (3:1).
+    expect(toggle).toHaveStyle({ backgroundColor: Colors.light.accentStrong });
 
     await userEvent.setup().press(toggle);
     expect(onValueChange).toHaveBeenCalledWith(false);

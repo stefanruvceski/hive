@@ -1,7 +1,11 @@
+import { router } from 'expo-router';
+
 import { isApiConfigured } from '@/lib/api';
 import { getAppInfo } from '@/lib/app-info';
 
+import { useErrorLog } from '../use-error-log';
 import { useHealth } from '../use-health';
+import { updatesAvailable, useUpdateCheck } from '../use-update-check';
 import { SettingsGroup } from './settings-group';
 import { SettingsRow } from './settings-row';
 
@@ -33,20 +37,68 @@ function ServerRow() {
   return <SettingsRow label="Server" value={serverValue} testID="app-info-server" />;
 }
 
-/** Build and OTA metadata. Keep it reachable in production — it makes bug reports actionable. */
+function UpdateRow() {
+  const { checking, check } = useUpdateCheck();
+  return (
+    <SettingsRow
+      label={checking ? 'Checking…' : 'Check for Update'}
+      action
+      disabled={checking}
+      onPress={check}
+      testID="settings-update"
+    />
+  );
+}
+
+function Help() {
+  const errors = useErrorLog();
+  return (
+    <SettingsGroup
+      title="Help"
+      footnote="A report holds the build details below and the last errors, not your data. You see it first and choose who gets it."
+      testID="settings-help">
+      <SettingsRow
+        label="Report a Problem…"
+        action
+        onPress={errors.share}
+        testID="settings-report"
+      />
+      {errors.count > 0 && (
+        <SettingsRow
+          label="Clear Error Log"
+          value={String(errors.count)}
+          onPress={errors.clear}
+          testID="settings-errors-clear"
+        />
+      )}
+    </SettingsGroup>
+  );
+}
+
+/** Help, then build and OTA metadata. Reachable in production: it makes bug reports actionable. */
 export function AppInfoCard() {
   return (
-    <SettingsGroup title="About" testID="app-info-card" titleTestID="settings-about">
-      {rows.map((row) => (
+    <>
+      <Help />
+      <SettingsGroup title="About" testID="app-info-card" titleTestID="settings-about">
+        {updatesAvailable && <UpdateRow />}
+        {rows.map((row) => (
+          <SettingsRow
+            key={row.label}
+            label={row.label}
+            value={row.value}
+            valueType={row.code ? 'code' : 'row'}
+            testID={row.testID}
+          />
+        ))}
+        {isApiConfigured() && <ServerRow />}
         <SettingsRow
-          key={row.label}
-          label={row.label}
-          value={row.value}
-          valueType={row.code ? 'code' : 'row'}
-          testID={row.testID}
+          label="Licences"
+          action
+          onPress={() => router.push('/licenses')}
+          testID="settings-licenses"
         />
-      ))}
-      {isApiConfigured() && <ServerRow />}
-    </SettingsGroup>
+      </SettingsGroup>
+    </>
   );
 }

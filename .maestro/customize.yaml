@@ -1,5 +1,4 @@
-# Customize Home (#31), the issue's "How to verify" with Habits — the only module so far (the issue
-# names Wallet, Health and Music, which don't exist yet; agreed at checkpoint A):
+# Customize Home (#31), the issue's "How to verify" with Habits, the only app of its group:
 #   1. Customize → tap Habits → Move here on Creative → Done → Habits is in Creative
 #   2. Pin Habits → it is in the Dock; Hide it → gone from Home, listed under Hidden, then back
 #   3. Restart the app → everything kept
@@ -67,7 +66,7 @@ tags:
 - assertVisible:
     id: 'home-dock-habits'
 
-# Hide Habits: Home is empty, and "Customize Home" there lists it under Hidden.
+# Hide Habits: it is gone from Home, and Customize lists it under Hidden.
 - tapOn:
     id: 'home-customize'
 - tapOn:
@@ -79,10 +78,10 @@ tags:
       id: 'customize-hidden-habits'
 - tapOn:
     id: 'customize-done'
-- assertVisible:
-    id: 'home-all-hidden'
+- assertNotVisible:
+    id: 'home-dock-habits'
 - tapOn:
-    id: 'home-empty-customize'
+    id: 'home-customize'
 - scrollUntilVisible:
     element:
       id: 'customize-hidden-habits'

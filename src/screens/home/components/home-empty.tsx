@@ -27,7 +27,7 @@ const copy = {
 export function HomeEmpty({ reason }: Props) {
   const theme = useTheme();
   const { title, body } = copy[reason];
-  const slots = [theme.dashedSlot, theme.dashedSlot, theme.dashedSlot, theme.accent];
+  const slots = [theme.dashedSlot, theme.dashedSlot, theme.dashedSlot, theme.accentStrong];
 
   return (
     <ScrollView

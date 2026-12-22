@@ -3,10 +3,12 @@
 
 import { Layout, MaxContentWidth } from '@/constants/theme';
 
+import { homeGrid } from './home-metrics';
+
 export type TodayLayout = {
   /** Space before the first widget: where the group grid starts, so the two line up. */
   inset: number;
-  /** 169, or as wide as the group grid at the largest text sizes (one per page). */
+  /** As wide as a group card, or as wide as the group grid at the largest text sizes (one per page). */
   widgetWidth: number;
   /** One widget and the gap after it: swiping snaps per card. */
   step: number;
@@ -17,16 +19,6 @@ export type TodayLayout = {
 };
 
 const gap = Layout.gridGapAcross;
-
-/**
- * Width of Home's group grid: two 169 pt columns on a phone, more where the window (capped at
- * MaxContentWidth) has room. Centered, so on a phone wider than 390 it starts past the 20 pt margin.
- */
-export function homeGridWidth(width: number): number {
-  const room = Math.min(width, MaxContentWidth) - 2 * Layout.screenMargin + gap;
-  const columns = Math.max(2, Math.floor(room / (Layout.card + gap)));
-  return columns * Layout.card + (columns - 1) * gap;
-}
 
 /** `width` is the window's; the strip is capped at MaxContentWidth like the rest of Home. */
 export function todayLayout({
@@ -39,10 +31,10 @@ export function todayLayout({
   count: number;
 }): TodayLayout {
   const strip = Math.min(width, MaxContentWidth);
-  const grid = homeGridWidth(width);
+  const { width: grid, card } = homeGrid(width);
   const inset = (strip - grid) / 2;
   const fullWidth = fontScale >= Layout.today.fullWidthAtFontScale;
-  const widgetWidth = fullWidth ? grid : Layout.card;
+  const widgetWidth = fullWidth ? grid : card;
   const step = widgetWidth + gap;
   const inView = Math.max(1, Math.floor((grid + gap) / step));
   const positions = Math.max(1, count - inView + 1);
