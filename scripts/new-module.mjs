@@ -1,5 +1,5 @@
 // Scaffolds a Hive module (a mini-app) in the shape docs/agent-rules/01 and src/modules/AGENTS.md
-// require, registers it on Home and generates its first database migration:
+// require, registers it on Home and in the backup, and generates its first database migration:
 //   pnpm new:module habits
 // Generated code passes `pnpm check` as-is. Nothing existing is ever overwritten.
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -48,7 +48,7 @@ const defaultGroups = {
 };
 const group = defaultGroups[id] ?? 'creative';
 
-const schema = `import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+const schema = `import { sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 // ${title} tables. Every table name starts with \`${snake}_\` so modules never collide in hive.db.
 // After changing this file run \`pnpm db:generate\` and commit the new migration (07 §8).
@@ -56,7 +56,8 @@ const schema = `import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-c
 export const ${camel}Items = sqliteTable('${snake}_items', {
   id: text('id').primaryKey(),
   title: text('title').notNull(),
-  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  /** ISO text: a backup holds only text, numbers and booleans, and refuses a Date column. */
+  createdAt: text('created_at').notNull(),
 });
 `;
 
@@ -89,76 +90,112 @@ export function use${pascal}Items() {
 `;
 
 const homeScreen = `import { FlatList, StyleSheet } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ErrorState } from '@/components/ui/error-state';
-import { GlassCard } from '@/components/ui/glass-card';
-import { LoadingState } from '@/components/ui/loading-state';
-import { Wallpaper } from '@/components/ui/wallpaper';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { GlassSurface } from '@/components/ui/glass-surface';
+import { ModuleScreen } from '@/components/ui/module-screen';
+import { QueryGate } from '@/components/ui/query-gate';
+import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 
 import { type ${pascal}Item, use${pascal}Items } from '../../data/queries';
 
-/** ${title}'s entry screen. The Stack header shows the title (src/app/${id}/index.tsx). */
+/** ${title}'s entry screen. The list scrolls itself, so only the rows on screen are drawn. */
 export function ${pascal}Home() {
+  const insets = useSafeAreaInsets();
+  const items = use${pascal}Items();
   return (
-    <Wallpaper style={styles.container} testID="${id}-screen">
-      <${pascal}Content />
-    </Wallpaper>
+    <ModuleScreen id="${id}" title="${title}" scrolls={false}>
+      <QueryGate queries={[items]} id="${id}">
+        <FlatList
+          data={items.data}
+          keyExtractor={keyExtractor}
+          renderItem={renderItem}
+          keyboardDismissMode="on-drag"
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: insets.bottom + Spacing.five },
+          ]}
+          ListEmptyComponent={<EmptyState title="Nothing here yet" testID="${id}-empty" />}
+          testID="${id}-list"
+        />
+      </QueryGate>
+    </ModuleScreen>
   );
-}
-
-// Four states, data first: cached data stays visible if a refetch fails (07 §1, 14 §3).
-function ${pascal}Content() {
-  const { data, error, isError, refetch } = use${pascal}Items();
-
-  if (data) {
-    if (data.length === 0) {
-      return <EmptyState title="Nothing here yet" testID="${id}-empty" />;
-    }
-    return (
-      <FlatList
-        data={data}
-        keyExtractor={keyExtractor}
-        renderItem={renderItem}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={styles.list}
-        testID="${id}-list"
-      />
-    );
-  }
-  if (isError) {
-    return <ErrorState error={error} onRetry={() => void refetch()} testID="${id}-error" />;
-  }
-  return <LoadingState testID="${id}-loading" />;
 }
 
 const keyExtractor = (item: ${pascal}Item) => item.id;
 
+// No blur: one per row of a scrolling list costs frames.
 const renderItem = ({ item }: { item: ${pascal}Item }) => (
-  <GlassCard testID={\`${id}-item-\${item.id}\`}>
+  <GlassSurface
+    kind="glass"
+    blur={false}
+    radius={Layout.radius.row}
+    style={styles.row}
+    testID={\`${id}-item-\${item.id}\`}>
     <ThemedText>{item.title}</ThemedText>
-  </GlassCard>
+  </GlassSurface>
 );
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
   list: {
+    flexGrow: 1,
     width: '100%',
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
-    padding: Spacing.four,
+    paddingHorizontal: Layout.screenMargin,
     gap: Spacing.two,
   },
+  row: { padding: Spacing.three },
 });
 `;
 
-const homeTest = `import { render, screen } from '@testing-library/react-native';
+const homeSummary = `// Pure ${title} logic for Home's Today widget. Tested in home-summary.test.ts.
 
-import { ApiError } from '@/lib/api';
+import type { HomeSummary } from '@/utils/home-summary';
+
+/** What ${title} says on Home today. */
+export function ${camel}HomeSummary(items: number): HomeSummary {
+  const headline =
+    items === 0 ? 'Nothing here yet' : items === 1 ? '1 item' : \`\${items} items\`;
+  return { kind: 'message', headline, body: 'Open ${title}', label: headline };
+}
+`;
+
+const homeSummaryTest = `import { ${camel}HomeSummary } from './home-summary';
+
+describe('${camel}HomeSummary', () => {
+  it('counts the items', () => {
+    expect(${camel}HomeSummary(0)).toMatchObject({ headline: 'Nothing here yet' });
+    expect(${camel}HomeSummary(1)).toMatchObject({ headline: '1 item' });
+    expect(${camel}HomeSummary(3)).toMatchObject({ headline: '3 items' });
+  });
+});
+`;
+
+const homeSummaryHook = `import type { HomeSummaryResult } from '@/utils/home-summary';
+
+import { use${pascal}Items } from './queries';
+import { ${camel}HomeSummary } from '../domain/home-summary';
+
+/**
+ * ${title}'s widget on Home's Today section. Data first, like the screens. Home runs this on every
+ * start: give it a query of its own that reads only what the widget shows.
+ */
+export function use${pascal}HomeSummary(): HomeSummaryResult {
+  const query = use${pascal}Items();
+  if (query.data) {
+    return { status: 'success', summary: ${camel}HomeSummary(query.data.length) };
+  }
+  return query.isError ? { status: 'error' } : { status: 'pending' };
+}
+`;
+
+const homeTest = `import { render, screen } from '@testing-library/react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ${pascal}Home } from './index';
 import { use${pascal}Items } from '../../data/queries';
@@ -168,28 +205,39 @@ jest.mock('../../data/queries');
 const mockedItems = jest.mocked(use${pascal}Items);
 const result = (value: object) => value as ReturnType<typeof use${pascal}Items>;
 
+const metrics = {
+  frame: { x: 0, y: 0, width: 390, height: 844 },
+  insets: { top: 47, left: 0, right: 0, bottom: 34 },
+};
+const renderScreen = () =>
+  render(
+    <SafeAreaProvider initialMetrics={metrics}>
+      <${pascal}Home />
+    </SafeAreaProvider>,
+  );
+
 describe('${pascal}Home', () => {
   it('renders the stored items', async () => {
     mockedItems.mockReturnValue(
-      result({ data: [{ id: '1', title: 'First item', createdAt: new Date(0) }] }),
+      result({ data: [{ id: '1', title: 'First item', createdAt: '2026-01-01T10:00:00.000Z' }] }),
     );
-    await render(<${pascal}Home />);
+    await renderScreen();
 
     expect(screen.getByText('First item')).toBeOnTheScreen();
   });
 
   it('shows the empty state when nothing is stored', async () => {
     mockedItems.mockReturnValue(result({ data: [] }));
-    await render(<${pascal}Home />);
+    await renderScreen();
 
     expect(screen.getByTestId('${id}-empty')).toBeOnTheScreen();
   });
 
   it('shows a retryable error with friendly copy', async () => {
     mockedItems.mockReturnValue(
-      result({ isError: true, error: new ApiError(500, 'SELECT failed'), refetch: jest.fn() }),
+      result({ isError: true, error: new Error('SELECT failed'), refetch: jest.fn() }),
     );
-    await render(<${pascal}Home />);
+    await renderScreen();
 
     expect(screen.getByTestId('${id}-error')).toBeOnTheScreen();
     expect(screen.queryByText(/SELECT failed/)).not.toBeOnTheScreen();
@@ -204,7 +252,7 @@ import { ${pascal}Home } from '@/modules/${id}/screens/home';
 export default function ${pascal}Route() {
   return (
     <>
-      <Stack.Screen options={{ title: '${title}' }} />
+      <Stack.Screen options={{ title: '${title}', headerShown: false }} />
       <${pascal}Home />
     </>
   );
@@ -228,17 +276,36 @@ tags:
 const files = [
   [`src/modules/${id}/data/schema.ts`, schema],
   [`src/modules/${id}/data/queries.ts`, queries],
+  [`src/modules/${id}/data/home-summary.ts`, homeSummaryHook],
+  [`src/modules/${id}/domain/home-summary.ts`, homeSummary],
+  [`src/modules/${id}/domain/home-summary.test.ts`, homeSummaryTest],
   [`src/modules/${id}/screens/home/index.tsx`, homeScreen],
   [`src/modules/${id}/screens/home/index.test.tsx`, homeTest],
   [`src/app/${id}/index.tsx`, route],
   [`.maestro/${id}.yaml`, flow],
 ];
-writeAll(files);
-invalidateRouteTypes();
 
-// Register on Home (default order within its group = registry order).
-const registryPath = join(root, 'src/modules/registry.ts');
-const registry = readFileSync(registryPath, 'utf8');
+/** `source` with `pattern` replaced; stops when the file no longer has the expected shape. */
+function edit(source, path, pattern, replacement) {
+  if (!pattern.test(source)) fail(`Could not find where ${path} lists the modules (${pattern})`);
+  return source.replace(pattern, replacement);
+}
+
+/** Adds `line` after the last import whose path matches `from`, else after the last import. */
+function addImport(source, path, line, from) {
+  const last = source.match(new RegExp(`(?:import|\\} from)[^;]*?'${from}';\\n`, 'g'))?.at(-1);
+  if (!last) fail(`Could not find the module imports of ${path}`);
+  const at = source.lastIndexOf(last) + last.length;
+  return `${source.slice(0, at)}${line}\n${source.slice(at)}`;
+}
+
+// The shell's own lists of modules, worked out before anything is written.
+const registryPath = 'src/modules/registry.ts';
+const backupPath = 'src/modules/backup-tables.ts';
+const backupTestPath = 'src/modules/backup-tables.test.ts';
+const read = (path) => readFileSync(join(root, path), 'utf8');
+
+// Registered on Home (default order within its group = registry order).
 const entry = `  {
     id: '${id}',
     title: '${title}',
@@ -247,27 +314,68 @@ const entry = `  {
     tint: '${id}',
     group: '${group}',
     href: '/${id}',
+    useHomeSummary: use${pascal}HomeSummary,
   },
 `;
-const declaration = /(export const hiveModules: readonly HiveModule\[\] = \[)([\s\S]*?)(\];)/;
-if (!declaration.test(registry)) fail('Could not find hiveModules in src/modules/registry.ts');
-writeFileSync(
-  registryPath,
-  registry.replace(
-    declaration,
-    (_, open, body, close) =>
-      `${open}\n${body.trim() ? `${body.trimEnd()}\n` : ''}${entry}${close}`,
+const registry = edit(
+  addImport(
+    read(registryPath),
+    registryPath,
+    `import { use${pascal}HomeSummary } from './${id}/data/home-summary';`,
+    '\\./[a-z0-9-]+/data/home-summary',
   ),
+  registryPath,
+  /(export const hiveModules: readonly HiveModule\[\] = \[)([\s\S]*?)(\];)/,
+  (_, open, body, close) => `${open}\n${body.trim() ? `${body.trimEnd()}\n` : ''}${entry}${close}`,
 );
 
-format([...files.map(([path]) => path), 'src/modules/registry.ts']);
+// In the all-apps backup, or a restore would lose this module's data. The test lists it as well, so
+// a table added later and forgotten there fails.
+const backup = edit(
+  addImport(
+    read(backupPath),
+    backupPath,
+    `import { ${camel}Items } from './${id}/data/schema';`,
+    '\\./[a-z0-9-]+/data/schema',
+  ),
+  backupPath,
+  /(export const backupTables = \[)([\s\S]*?)(\] as const;)/,
+  (_, open, body, close) => `${open}${body}  ${camel}Items,\n${close}`,
+);
+const backupTest = edit(
+  addImport(
+    read(backupTestPath),
+    backupTestPath,
+    `import * as ${camel} from './${id}/data/schema';`,
+    '\\./[a-z0-9-]+/data/schema',
+  ),
+  backupTestPath,
+  /((?:\.\.\.tablesOf\(\w+\),\s*)+)(\])/,
+  (_, tables, close) => `${tables}...tablesOf(${camel}),\n${close}`,
+);
+
+writeAll(files);
+invalidateRouteTypes();
+const lists = [
+  [registryPath, registry],
+  [backupPath, backup],
+  [backupTestPath, backupTest],
+];
+for (const [path, content] of lists) writeFileSync(join(root, path), content);
+
+const written = [...files, ...lists].map(([path]) => path);
+run('eslint', ['--fix', ...written.filter((path) => /\.tsx?$/.test(path))]);
+format(written);
 run('drizzle-kit', ['generate', '--name', `${snake}_init`]);
 
 console.warn(`
-Created module ${title} (${id}), registered it on Home and generated its first migration.
+Created module ${title} (${id}), registered it on Home (tile and Today widget), added it to the
+backup and generated its first migration.
 
 Next steps:
 1. Set the real description, icon and Home group in src/modules/registry.ts.
 2. Replace the sample \`${snake}_items\` table, then \`pnpm db:generate\` (review the SQL before committing).
-3. Add screens with \`pnpm new:screen ${id}/<name>\`; put pure logic in src/modules/${id}/domain/ with tests.
-4. pnpm check — then rebuild the dev client only if you added a native dependency.`);
+   List every new table in src/modules/backup-tables.ts, parents before children.
+3. Say something useful on Home: src/modules/${id}/domain/home-summary.ts.
+4. Add screens with \`pnpm new:screen ${id}/<name>\`; put pure logic in src/modules/${id}/domain/ with tests.
+5. pnpm check — then rebuild the dev client only if you added a native dependency.`);

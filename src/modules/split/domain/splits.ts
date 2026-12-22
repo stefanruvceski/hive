@@ -1,7 +1,7 @@
 // Pure Split logic: who owes what on one expense. Amounts are integer minor units and the parts
 // always add up to the whole exactly. Tested in splits.test.ts.
 
-import { allocate as allocateAmount } from '@/utils/amount';
+import { allocate as allocateAmount, formatNumber, maxMinor } from '@/utils/amount';
 
 import type { SplitMethod } from '../data/schema';
 
@@ -124,21 +124,44 @@ export function converted(e: Pick<ExpenseLike, 'amount' | 'rate'>, parts: Shares
   return out;
 }
 
-const formatPlain = (minor: number): string => {
-  const abs = Math.abs(minor);
-  const whole = String(Math.floor(abs / 100)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const cents = abs % 100;
-  return `${minor < 0 ? '−' : ''}${whole}${cents === 0 ? '' : `.${String(cents).padStart(2, '0')}`}`;
-};
+/** An amount in a message, without its currency: 9050 → "90,5". */
+const formatPlain = (minor: number): string => formatNumber(minor / 100);
+
+/** Everyone an expense names: who paid, who shares it and who had an item. */
+export function peopleOn(e: Pick<ExpenseLike, 'method' | 'paidBy' | 'values' | 'items'>): string[] {
+  return [
+    ...new Set([
+      ...Object.keys(e.paidBy),
+      ...(e.method === 'items' ? [] : Object.keys(e.values)),
+      ...(e.method === 'items' ? e.items.flatMap((item) => item.people) : []),
+    ]),
+  ];
+}
+
+/** An equal split nobody was marked on: it means "everyone", so it follows the group's members. */
+export const isOpenEqual = (e: Pick<ExpenseLike, 'method' | 'values'>): boolean =>
+  e.method === 'equal' && !Object.values(e.values).some((v) => v > 0);
 
 /** Why `e` can't be saved as it is, or null when it adds up. */
 export function problem(
   e: ExpenseLike & { title: string },
   members: readonly string[],
 ): string | null {
+  const wrong = wrongParts(e, members);
+  if (wrong) return wrong;
+  // Anyone else would owe (or be owed) money in a group they are not in.
+  if (peopleOn(e).some((id) => !members.includes(id))) {
+    return 'Someone on this expense is not in the group. Take them out, or add them to the group.';
+  }
+  return null;
+}
+
+function wrongParts(e: ExpenseLike & { title: string }, members: readonly string[]): string | null {
   if (e.title.trim() === '') return 'Say what it was for.';
   if (e.amount <= 0) return 'Enter an amount.';
   if (!(e.rate > 0)) return 'Set the exchange rate.';
+  if (groupAmount(e) > maxMinor) return 'That amount is too large.';
+  if (Object.values(e.paidBy).some((v) => v < 0)) return 'Nobody can pay less than zero.';
   const paid = total(e.paidBy);
   if (paid === 0) return 'Pick who paid.';
   if (paid !== e.amount) {
@@ -148,6 +171,7 @@ export function problem(
     case 'equal':
       return included(e, members).length === 0 ? 'Pick who shares it.' : null;
     case 'exact': {
+      if (Object.values(e.values).some((v) => v < 0)) return 'Amounts can’t be negative.';
       const sum = total(e.values);
       return sum === e.amount
         ? null
@@ -158,14 +182,18 @@ export function problem(
       const sum = total(e.values);
       return Math.abs(sum - 100) <= 0.01
         ? null
-        : `The percentages add up to ${Number(sum.toFixed(2))}, not 100.`;
+        : `The percentages add up to ${formatNumber(sum)}, not 100.`;
     }
     case 'shares':
       if (Object.values(e.values).some((v) => v < 0)) return 'A share cannot be negative.';
       return Object.values(e.values).some((v) => v > 0) ? null : 'Give someone a share.';
     case 'adjust':
       if (Object.keys(e.values).length === 0) return 'Pick who shares it.';
-      return total(e.values) > e.amount ? 'The adjustments are more than the total.' : null;
+      if (total(e.values) > e.amount) return 'The adjustments are more than the total.';
+      // A part below zero would be money owed for taking part, which nobody means by "less".
+      return Object.values(shares(e, members)).some((v) => v < 0)
+        ? 'An adjustment takes off more than that person’s part.'
+        : null;
     case 'items':
       if (e.items.length === 0) return 'Add the items.';
       if (e.items.some((i) => i.people.length === 0)) return 'Every item needs someone.';

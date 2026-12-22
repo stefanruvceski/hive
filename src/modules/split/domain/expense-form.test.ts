@@ -1,9 +1,15 @@
 import {
+  categoryFor,
   inputsToValues,
+  itemsTotal,
+  lastRate,
+  lastUsedGroup,
+  leftToAssign,
   parseDefault,
   parseNumber,
   parseSigned,
   payersFrom,
+  percentLeft,
   valuesToInputs,
 } from './expense-form';
 
@@ -40,7 +46,7 @@ describe('expense form', () => {
   });
 
   it('turns stored values back into field text', () => {
-    expect(valuesToInputs('exact', { a: 1250, b: 300 })).toEqual({ a: '12.50', b: '3' });
+    expect(valuesToInputs('exact', { a: 1250, b: 300 })).toEqual({ a: '12,50', b: '3' });
     expect(valuesToInputs('percent', { a: 60 })).toEqual({ a: '60' });
   });
 
@@ -54,5 +60,59 @@ describe('expense form', () => {
     expect(payersFrom(1000, 'a', null)).toEqual({ a: 1000 });
     expect(payersFrom(1000, null, { a: '6', b: '4', c: '' })).toEqual({ a: 600, b: 400 });
     expect(payersFrom(1000, null, { a: '-1' })).toBeNull();
+  });
+});
+
+describe('expense form, checks and suggestions', () => {
+  it('needs someone ticked for an equal split', () => {
+    expect(inputsToValues('equal', ['a', 'b'], new Set(), {})).toEqual({
+      error: 'Pick who shares it.',
+    });
+    // Ticked in another group only: nobody here.
+    expect(inputsToValues('equal', ['a', 'b'], new Set(['zed']), {})).toEqual({
+      error: 'Pick who shares it.',
+    });
+  });
+
+  it('says what is left to assign', () => {
+    expect(leftToAssign(10_000, ['60', '15,5', ''])).toBe(2450);
+    expect(leftToAssign(10_000, ['60', '50'])).toBe(-1000);
+    expect(percentLeft(['33,3', '33,3', '33,3'])).toBe(0.1);
+    expect(itemsTotal([{ amount: '12,50' }, { amount: 'x' }, { amount: '3' }])).toBe(1550);
+  });
+
+  const past = (id: string, groupId: string, title: string, category: string) => ({
+    groupId,
+    title,
+    category,
+    createdAt: `2026-12-0${id}T10:00:00.000Z`,
+    currency: 'EUR',
+    rate: Number(id) + 100,
+  });
+  const expenses = [
+    past('1', 'g1', 'Lidl', 'Food'),
+    past('3', 'g2', 'lidl ', 'Groceries'),
+    past('2', 'g1', 'Taxi', 'Transport'),
+  ];
+
+  it('starts from the group used last, among those on offer', () => {
+    expect(lastUsedGroup(expenses, ['g1', 'g2'])).toBe('g2');
+    expect(lastUsedGroup(expenses, ['g1'])).toBe('g1');
+    expect(lastUsedGroup(expenses, ['g9'])).toBeNull();
+  });
+
+  it('takes the category of the last expense with the same name', () => {
+    expect(categoryFor(expenses, 'LIDL')).toBe('Groceries');
+    expect(categoryFor(expenses, 'Cinema')).toBeNull();
+    expect(categoryFor(expenses, ' ')).toBeNull();
+  });
+
+  it('remembers the last rate into the same group currency', () => {
+    const groups = [
+      { id: 'g1', currency: 'RSD' },
+      { id: 'g2', currency: 'CHF' },
+    ];
+    expect(lastRate(expenses, groups, 'EUR', 'RSD')).toBe(102);
+    expect(lastRate(expenses, groups, 'USD', 'RSD')).toBeNull();
   });
 });

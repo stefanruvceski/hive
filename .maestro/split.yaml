@@ -1,5 +1,5 @@
 # Split: opens from its Home card, starts sharing with someone (or opens the existing pair), adds an
-# expense split equally, sees who owes whom and settles up.
+# expense split equally, sees who owes whom, settles up, and takes the payment back with Undo at hand.
 appId: com.ruvceski.hive.dev
 tags:
   - split
@@ -32,6 +32,9 @@ tags:
     id: 'split-group-screen'
 - tapOn:
     id: 'split-group-add'
+# The form opens with the cursor in the description, and always says which group it adds to.
+- assertVisible:
+    id: 'split-expense-group.*'
 - tapOn:
     id: 'split-expense-what'
 - inputText: 'Maestro dinner'
@@ -41,7 +44,13 @@ tags:
 - hideKeyboard
 - tapOn:
     id: 'split-expense-save'
-- assertVisible: 'Maestro dinner'
+- scrollUntilVisible:
+    element:
+      text: '.*Maestro dinner.*'
+- scrollUntilVisible:
+    element:
+      id: 'split-settle-.*'
+    direction: UP
 - tapOn:
     id: 'split-settle-.*'
 - assertVisible:
@@ -50,3 +59,15 @@ tags:
     id: 'split-settle-save'
 - assertVisible:
     id: 'split-group-screen'
+# The payment is in the history; deleting it brings the debt back and offers Undo.
+- scrollUntilVisible:
+    element:
+      id: 'split-payment-.*'
+- tapOn:
+    id: 'split-payment-.*'
+- scrollUntilVisible:
+    element:
+      id: 'split-settle-delete'
+- tapOn:
+    id: 'split-settle-delete'
+- assertVisible: 'Undo'

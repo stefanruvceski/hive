@@ -145,3 +145,55 @@ describe('owedBetween', () => {
     expect(owedBetween(g, 'b', 'c')).toBe(0);
   });
 });
+
+describe('pairwise with a share below zero (saved by an older version)', () => {
+  it('still adds up to everyone’s net balance', () => {
+    // 100 paid by a; b's adjustment of −80 leaves b at −20, so a and c owe b as well.
+    const e: ExpenseLike = {
+      amount: 10_000,
+      rate: 1,
+      method: 'adjust',
+      paidBy: { a: 10_000 },
+      values: { a: 0, b: -8000, c: 0 },
+      items: [],
+    };
+    const g = ledger({ expenses: [e], simplify: false });
+    const fromDebts = new Map<string, number>();
+    for (const d of debts(g)) {
+      fromDebts.set(d.fromId, (fromDebts.get(d.fromId) ?? 0) - d.amount);
+      fromDebts.set(d.toId, (fromDebts.get(d.toId) ?? 0) + d.amount);
+    }
+    expect(net(g).get('b')).toBe(2000);
+    for (const [id, v] of net(g)) expect(fromDebts.get(id) ?? 0).toBe(v);
+  });
+});
+
+describe('simplify, the fewest transfers', () => {
+  it('finds pairs that cancel out where biggest-first would not', () => {
+    // Biggest first pays a → x and needs 4 transfers; {a, y, z} and {b, x} need only 3.
+    const balances = new Map([
+      ['a', -900],
+      ['b', -800],
+      ['x', 800],
+      ['y', 500],
+      ['z', 400],
+    ]);
+    const out = simplify(balances);
+    expect(out).toHaveLength(3);
+    const left = new Map(balances);
+    for (const d of out) {
+      left.set(d.fromId, (left.get(d.fromId) ?? 0) + d.amount);
+      left.set(d.toId, (left.get(d.toId) ?? 0) - d.amount);
+    }
+    expect([...left.values()]).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it('settles a crowd too big to check every way', () => {
+    const crowd = new Map(
+      Array.from({ length: 30 }, (_, i) => [`p${i}`, i % 2 ? 100 + i : -99 - i]),
+    );
+    const sum = [...crowd.values()].reduce((s, v) => s + v, 0);
+    crowd.set('p0', (crowd.get('p0') ?? 0) - sum);
+    expect(simplify(crowd).length).toBeLessThanOrEqual(29);
+  });
+});

@@ -34,7 +34,7 @@ describe('SplitSettle', () => {
     jest.mocked(useSplitState).mockReturnValue(loaded(state()));
     await renderScreen({ groupId: 'g1', fromId: 'ana', toId: 'me', amount: '40000' });
 
-    expect(screen.getByTestId('split-settle-amount')).toHaveDisplayValue('400.00');
+    expect(screen.getByTestId('split-settle-amount')).toHaveDisplayValue('400');
     await userEvent.setup().press(screen.getByTestId('split-settle-save'));
 
     expect(save).toHaveBeenCalledWith(

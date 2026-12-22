@@ -3,6 +3,7 @@ import {
   converted,
   type ExpenseLike,
   groupAmount,
+  peopleOn,
   problem,
   shares,
   total,
@@ -175,5 +176,46 @@ describe('problem', () => {
     expect(
       problem(expense({ method: 'items', items: [{ name: 'x', amount: 100, people: [] }] }), ['a']),
     ).toBe('Every item needs someone.');
+  });
+});
+
+describe('problem, who and how much', () => {
+  it('refuses a payer, a sharer or an item for someone outside the group', () => {
+    const outside =
+      'Someone on this expense is not in the group. Take them out, or add them to the group.';
+    expect(problem(expense({ paidBy: { zed: 10_000 } }), ['a', 'b'])).toBe(outside);
+    expect(problem(expense({ values: { a: 1, zed: 1 } }), ['a', 'b'])).toBe(outside);
+    const items = [{ name: 'Wine', amount: 10_000, people: ['a', 'zed'] }];
+    expect(problem(expense({ method: 'items', items }), ['a', 'b'])).toBe(outside);
+    expect(problem(expense({ method: 'items', items }), ['a', 'zed'])).toBeNull();
+  });
+
+  it('refuses parts below zero', () => {
+    expect(problem(expense({ method: 'adjust', values: { a: 0, b: -20_000 } }), ['a', 'b'])).toBe(
+      'An adjustment takes off more than that person’s part.',
+    );
+    expect(
+      problem(expense({ method: 'adjust', values: { a: 0, b: -1000 } }), ['a', 'b']),
+    ).toBeNull();
+    expect(problem(expense({ method: 'exact', values: { a: 12_000, b: -2000 } }), ['a', 'b'])).toBe(
+      'Amounts can’t be negative.',
+    );
+    expect(problem(expense({ paidBy: { a: 12_000, b: -2000 } }), ['a', 'b'])).toBe(
+      'Nobody can pay less than zero.',
+    );
+  });
+
+  it('refuses a rate that makes the amount too large to add up', () => {
+    expect(
+      problem(expense({ amount: 99_999_999_999, paidBy: { a: 99_999_999_999 }, rate: 117 }), ['a']),
+    ).toBe('That amount is too large.');
+  });
+});
+
+describe('peopleOn', () => {
+  it('names payers with the sharers or the item people, as the method says', () => {
+    const items = [{ name: 'Wine', amount: 1, people: ['c'] }];
+    expect(peopleOn(expense({ values: { b: 1 }, items }))).toEqual(['a', 'b']);
+    expect(peopleOn(expense({ method: 'items', values: { b: 1 }, items }))).toEqual(['a', 'c']);
   });
 });
