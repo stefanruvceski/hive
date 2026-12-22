@@ -4,11 +4,13 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ErrorState } from '@/components/ui/error-state';
+import { Field, Group } from '@/components/ui/form-fields';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { LoadingState } from '@/components/ui/loading-state';
 import { SaveButton } from '@/components/ui/save-button';
 import { SectionLabel } from '@/components/ui/section-label';
+import { TextButton } from '@/components/ui/text-button';
 import { Layout, Spacing } from '@/constants/theme';
 
 import {
@@ -18,12 +20,10 @@ import {
   useRenameProduct,
   useUnmergeProduct,
 } from '../../data/price-queries';
-import { suggestions } from '../../domain/price-book';
+import { isOldPrice, suggestions } from '../../domain/price-book';
 import { slug } from '../../domain/price-chart';
 import { formatAmount } from '../../domain/receipt-stats';
 import { PriceChart } from '../components/price-chart';
-import { TextButton } from '../components/text-button';
-import { TextField } from '../components/text-field';
 import { WalletScreen } from '../components/wallet-screen';
 
 const money = (para: number, unit: string | null) =>
@@ -44,6 +44,7 @@ export function WalletProduct({ productKey }: { productKey: string }) {
 
   let body;
   if (data && product) {
+    const newest = product.shops.reduce((a, s) => (s.lastDate > a ? s.lastDate : a), '');
     const likely = suggestions(product, data.products, data.notSame);
     body = (
       <>
@@ -64,12 +65,15 @@ export function WalletProduct({ productKey }: { productKey: string }) {
             </View>
           ) : null
         ) : (
-          <TextField
-            label="Product name"
-            value={name}
-            onChangeText={setName}
-            testID="wallet-product-name"
-          />
+          <Group>
+            <Field
+              label="Product name"
+              value={name}
+              onChangeText={setName}
+              testID="wallet-product-name"
+              autoCorrect={false}
+            />
+          </Group>
         )}
 
         <SectionLabel testID="wallet-product-shops-label">By shop</SectionLabel>
@@ -77,6 +81,7 @@ export function WalletProduct({ productKey }: { productKey: string }) {
           <GlassSurface
             key={s.shopKey}
             kind="glass"
+            blur={false}
             radius={Layout.radius.row}
             style={styles.card}
             testID={`wallet-product-shop-${slug(s.shopKey)}`}>
@@ -84,6 +89,9 @@ export function WalletProduct({ productKey }: { productKey: string }) {
             <ThemedText>
               {money(s.last, product.unit)} · {s.lastDate}
             </ThemedText>
+            {isOldPrice(s.lastDate, newest) ? (
+              <ThemedText type="hint">An old price: it may have changed since.</ThemedText>
+            ) : null}
             <ThemedText type="footnote">
               Lowest {formatAmount(s.min)} · average {formatAmount(s.avg)} · {s.count}×
             </ThemedText>
@@ -102,7 +110,7 @@ export function WalletProduct({ productKey }: { productKey: string }) {
         {product.keys.length > 1 ? (
           <TextButton
             label="Unmerge"
-            tone="danger"
+            destructive
             disabled={busy}
             onPress={() => unmerge.mutate(product.key)}
             testID="wallet-product-unmerge"
@@ -118,6 +126,7 @@ export function WalletProduct({ productKey }: { productKey: string }) {
               <GlassSurface
                 key={o.key}
                 kind="glass"
+                blur={false}
                 radius={Layout.radius.row}
                 style={styles.card}
                 testID={`wallet-product-similar-${slug(o.key)}`}>

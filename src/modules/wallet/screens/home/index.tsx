@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { EmptyState } from '@/components/ui/empty-state';
@@ -11,6 +11,8 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { TextButton } from '@/components/ui/text-button';
+import { UndoBar } from '@/components/ui/undo-bar';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useThemeName } from '@/hooks/use-theme';
@@ -20,15 +22,19 @@ import { countLabel } from '@/utils/plural';
 import { firstParam } from '@/utils/route-params';
 
 import { ReceiptsTab } from './receipts-tab';
-import { rememberDeletedCard, useDeletedCard } from '../../data/deleted-card';
-import { rememberDeletedReceipt, useDeletedReceipt } from '../../data/deleted-receipt';
+import { forgetDeletedCard, rememberDeletedCard, useDeletedCard } from '../../data/deleted-card';
+import {
+  forgetDeletedReceipt,
+  rememberDeletedReceipt,
+  useDeletedReceipt,
+} from '../../data/deleted-receipt';
 import { type WalletCard, useCards, useRestoreCard } from '../../data/queries';
 import { useExportReceipts, useReceipts, useRestoreReceipt } from '../../data/receipt-queries';
 import { readable } from '../../domain/barcodes';
-import { cardLook, maskedNumber } from '../../domain/card-brands';
+import { cardLabels, cardLook, maskedNumber } from '../../domain/card-brands';
 import { cardColor } from '../../domain/card-colors';
+import { allReceipts, type ReceiptFilter } from '../../domain/receipt-export';
 import { CardFace } from '../components/card-face';
-import { UndoBar } from '../components/undo-bar';
 
 const addCard = () => router.push('/wallet/card-new');
 
@@ -52,7 +58,9 @@ export function WalletHome() {
   const restoreReceipt = useRestoreReceipt();
   const hasReceipts = (useReceipts().data?.length ?? 0) > 0;
   const today = useToday();
-  const exportReceipts = useExportReceipts();
+  // Shown and exported alike: the ZIP holds what the list shows.
+  const [filter, setFilter] = useState<ReceiptFilter>(allReceipts);
+  const exportReceipts = useExportReceipts(filter);
   const [exportMessage, setExportMessage] = useState<{ text: string; failed: boolean } | null>(
     null,
   );
@@ -123,6 +131,18 @@ export function WalletHome() {
             onChange={setTab}
             testID="wallet-tab"
           />
+          {exportReceipts.progress ? (
+            <View style={styles.progress}>
+              <ThemedText role="status" style={styles.fill} testID="wallet-export-progress">
+                {`Saving ${exportReceipts.progress.done} of ${exportReceipts.progress.total}`}
+              </ThemedText>
+              <TextButton
+                label="Cancel"
+                onPress={exportReceipts.cancel}
+                testID="wallet-export-cancel"
+              />
+            </View>
+          ) : null}
           {tab === 'receipts' && exportMessage ? (
             <ThemedText
               role={exportMessage.failed ? 'alert' : 'status'}
@@ -138,29 +158,35 @@ export function WalletHome() {
           <ReceiptsTab
             scanning={scanning}
             onScanningChange={setScanning}
+            filter={filter}
+            onFilterChange={setFilter}
             pib={pib}
             onClearPib={() => setPib(undefined)}
           />
         )}
       </SafeAreaView>
+      {/* One bar at a time; the next deleted thing gets its turn after this one. */}
       {deletedCard ? (
         <UndoBar
+          key={deletedCard.id}
           message={`${deletedCard.name} deleted`}
           onUndo={() => {
             restoreCard.mutate(deletedCard);
-            rememberDeletedCard(null);
+            forgetDeletedCard();
           }}
           onDismiss={() => rememberDeletedCard(null)}
+          idPrefix="wallet"
         />
-      ) : null}
-      {deletedReceipt ? (
+      ) : deletedReceipt ? (
         <UndoBar
+          key={deletedReceipt.id}
           message="Receipt deleted"
           onUndo={() => {
             restoreReceipt.mutate(deletedReceipt);
-            rememberDeletedReceipt(null);
+            forgetDeletedReceipt();
           }}
           onDismiss={() => rememberDeletedReceipt(null)}
+          idPrefix="wallet"
         />
       ) : null}
     </Wallpaper>
@@ -170,6 +196,7 @@ export function WalletHome() {
 // Four states, data first: cached data stays visible if a refetch fails (07 §1, 14 §3).
 function WalletContent() {
   const { data, error, isError, refetch } = useCards();
+  const insets = useSafeAreaInsets();
 
   if (data) {
     if (data.length === 0) {
@@ -182,15 +209,23 @@ function WalletContent() {
         />
       );
     }
+    const labels = cardLabels(data);
+    const lone = data.length % 2 === 1 ? data.length - 1 : -1;
     return (
       <FlatList
         data={data}
         keyExtractor={keyExtractor}
-        renderItem={renderItem}
+        renderItem={({ item, index }) => (
+          <>
+            <CardTile card={item} label={labels.get(item.id)} />
+            {/* The last one alone in its row keeps the size of the others. */}
+            {index === lone ? <View style={styles.tile} /> : null}
+          </>
+        )}
         numColumns={2}
         columnWrapperStyle={styles.columns}
         contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + Spacing.five }]}
         testID="wallet-list"
       />
     );
@@ -203,20 +238,19 @@ function WalletContent() {
 
 const keyExtractor = (item: WalletCard) => item.id;
 
-const renderItem = ({ item }: { item: WalletCard }) => <CardTile card={item} />;
-
-function CardTile({ card }: { card: WalletCard }) {
+function CardTile({ card, label }: { card: WalletCard; label?: string }) {
   const scheme = useThemeName();
   return (
     <Pressable
       role="button"
-      aria-label={card.name}
+      aria-label={card.pinned ? `${card.name}, pinned` : card.name}
       testID={`wallet-card-${card.id}`}
       style={styles.tile}
       onPress={() => router.push({ pathname: '/wallet/card/[id]', params: { id: card.id } })}>
       <CardFace
         look={cardLook(card.name, cardColor(card.color, scheme))}
         name={card.name}
+        label={label}
         detail={`${card.pinned ? '★ ' : ''}${readable(card.number) ? maskedNumber(card.number) : ''}`.trim()}
       />
     </Pressable>
@@ -225,6 +259,8 @@ function CardTile({ card }: { card: WalletCard }) {
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  fill: { flex: 1 },
+  progress: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   tabs: {
     width: '100%',
     maxWidth: MaxContentWidth,

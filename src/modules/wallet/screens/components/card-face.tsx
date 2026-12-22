@@ -109,6 +109,8 @@ function Motif({ style, ink }: { style: CardStyle; ink: string }) {
 type Props = {
   look: CardLook;
   name: string;
+  /** What to call it when the name's first two words would not tell it from another card. */
+  label?: string;
   /** The last digits of the card number. */
   detail?: string;
   testID?: string;
@@ -118,7 +120,7 @@ type Props = {
  * A loyalty card drawn from a program's colors: a gradient, a motif and a top-left highlight,
  * with a badge of the name's initials, the name and the last digits of the number.
  */
-export function CardFace({ look, name, detail, testID }: Props) {
+export function CardFace({ look, name, label, detail, testID }: Props) {
   const { from, to, ink } = look;
   const stacked = useStackedRow();
   const logo = look.brand ? cardLogos[look.brand] : undefined;
@@ -151,7 +153,7 @@ export function CardFace({ look, name, detail, testID }: Props) {
           )}
         </View>
         <ThemedText style={[styles.name, { color: ink }]} numberOfLines={rowLines(stacked) && 2}>
-          {stacked ? name : shortName(name)}
+          {stacked ? name : (label ?? shortName(name))}
         </ThemedText>
       </View>
       {detail ? (

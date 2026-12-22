@@ -1,6 +1,7 @@
 import {
   shortName,
   suggestBrands,
+  cardLabels,
   cardLook,
   initialsOf,
   findBrand,
@@ -127,5 +128,30 @@ describe('recognizeCard', () => {
     expect(recognizeCard('3e3c')).toBeNull();
     expect(recognizeCard('jw==')).toBeNull();
     expect(recognizeCard('   ')).toBeNull();
+  });
+});
+
+describe('recognizeCard, addresses that only look alike', () => {
+  it('does not find a program inside another address', () => {
+    expect(recognizeCard('https://paradis.rs/k/1')).toBeNull();
+    expect(recognizeCard('https://adm.rs/k/1')).toBeNull();
+    expect(recognizeCard('https://dm.rs.example.com/1')).toBeNull();
+    expect(recognizeCard('https://example.com/OMV-token')).toBeNull();
+  });
+
+  it('matches a pattern only where a word starts', () => {
+    expect(findBrand('Minecraft')).toBeNull();
+    expect(findBrand('Crafter')?.name).toBe('Crafter Craftica');
+  });
+});
+
+describe('cardLabels', () => {
+  it('writes the whole name when two cards would read the same', () => {
+    const labels = cardLabels([
+      { id: 'a', name: 'Lidl Plus Ana' },
+      { id: 'b', name: 'Lidl Plus Marko' },
+      { id: 'c', name: 'Metro klub prijatelja' },
+    ]);
+    expect([...labels.values()]).toEqual(['Lidl Plus Ana', 'Lidl Plus Marko', 'Metro klub']);
   });
 });

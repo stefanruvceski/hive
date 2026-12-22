@@ -1,25 +1,11 @@
-import { useSyncExternalStore } from 'react';
+import type { Receipt } from './receipt-store';
+import { undoStack } from './undo-stack';
 
-import type { Receipt } from './receipt-queries';
+// Deleted receipts, kept so the list can offer Undo after the receipt's screen closed.
+const deleted = undoStack<Receipt>();
 
-// The receipt that was just deleted, kept so the list can offer Undo after its screen closed.
-let deleted: Receipt | null = null;
-const listeners = new Set<() => void>();
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-};
-
-export const rememberDeletedReceipt = (receipt: Receipt | null) => {
-  deleted = receipt;
-  listeners.forEach((listener) => listener());
-};
-export const useDeletedReceipt = () =>
-  useSyncExternalStore(
-    subscribe,
-    () => deleted,
-    () => null,
-  );
+/** Remembers a deleted receipt on top of the earlier ones; null forgets them all. */
+export const rememberDeletedReceipt = deleted.remember;
+/** Takes the last one off (it was put back), which offers the one before it. */
+export const forgetDeletedReceipt = deleted.pop;
+export const useDeletedReceipt = deleted.useLast;

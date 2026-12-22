@@ -1,5 +1,6 @@
 import { merge, pair, rename, unmerge } from './aliases';
 import {
+  isOldPrice,
   displayName,
   type PriceReceipt,
   priceKey,
@@ -154,5 +155,79 @@ describe('price-book', () => {
     const merged = products(pricePoints([x, y, z], shops), [])[0]?.shops;
     expect(merged?.map((s) => s.shop)).toEqual(['Kod Mike']);
     expect(merged?.[0]?.count).toBe(3);
+  });
+});
+
+describe('per kilo and per piece', () => {
+  const rs = [
+    maxi('1', '2026-10-01', [['BANANA', 1.2, 15900, 'KG']]),
+    maxi('2', '2026-10-02', [['BANANA', 1, 3500, 'KOM']]),
+    maxi('3', '2026-10-03', [['BANANA', 0.8, 16900, 'KG']]),
+    maxi('4', '2026-10-04', [['BANANA', 1, 14900]]),
+  ];
+
+  it('are two products, the first way it was bought under the plain key', () => {
+    const all = products(pricePoints(rs), []);
+    expect(all.map((p) => [p.key, p.unit, p.count])).toEqual([
+      ['BANANA', 'KG', 3],
+      ['BANANA @PIECE', 'KOM', 1],
+    ]);
+    expect(all[0]?.shops[0]).toMatchObject({ min: 14900, last: 14900 });
+    expect(suggestions(all[0]!, all, [])).toEqual([]);
+  });
+
+  it('keep the merges and names saved before the split', () => {
+    const groups = rename(merge([], 'BANANA', 'BANANE'), 'BANANA', 'Banane');
+    const all = products(pricePoints(rs), groups);
+    expect(all.map((p) => p.name)).toEqual(['Banane', 'BANANA']);
+  });
+});
+
+describe('old prices', () => {
+  it('come after recent ones however low they are', () => {
+    const p = products(
+      pricePoints([
+        maxi('1', '2026-01-10', [['KAFA', 1, 10000]]),
+        rec('2', 'Mercator-S doo', '2-Idea', '2026-10-10', [['KAFA', 1, 20000]]),
+      ]),
+      [],
+    )[0]!;
+    expect(p.shops.map((s) => s.shop)).toEqual(['Idea', 'Maxi']);
+    expect(isOldPrice('2026-01-10', '2026-10-10')).toBe(true);
+    expect(isOldPrice('2026-09-10', '2026-10-10')).toBe(false);
+  });
+});
+
+describe('what is a price', () => {
+  it('skips a proforma, which was never paid', () => {
+    const lines: Line[] = [['HLEB', 1, 7000]];
+    const r = rec('1', 'Pekara', '1-Centar', '2026-10-01', lines, { kind: 'proforma' });
+    expect(pricePoints([r])).toEqual([]);
+  });
+
+  it('is filed under the local day when the receipt has no time', () => {
+    const r = rec('1', 'Pekara', '1', '2026-10-01', [['HLEB', 1, 7000]], {
+      time: null,
+      addedAt: new Date(2026, 9, 5, 0, 30).getTime(),
+    });
+    expect(pricePoints([r])[0]?.date).toBe('2026-10-05');
+  });
+});
+
+describe('product search', () => {
+  const ps = products(
+    pricePoints([
+      maxi('1', '2026-10-01', [
+        ['MLEVENA KAFA', 1, 25000],
+        ['CREAM MLEKA', 1, 15000],
+        ['MLEKO 1L', 1, 14900],
+      ]),
+      maxi('2', '2026-10-02', [['CREAM MLEKA', 1, 15000]]),
+    ]),
+    [],
+  );
+
+  it('does not find ground coffee for milk, and puts the exact word first', () => {
+    expect(searchProducts(ps, 'mleko').map((p) => p.name)).toEqual(['MLEKO 1L', 'CREAM MLEKA']);
   });
 });

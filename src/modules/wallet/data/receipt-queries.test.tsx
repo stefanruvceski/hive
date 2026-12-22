@@ -10,15 +10,18 @@ import {
   useDeleteReceiptItem,
   useEditReceiptItem,
   useEditReceiptNote,
+  useExportReceipts,
   useReceipts,
   useRestoreReceipt,
+  useRestoreReceiptItems,
   useSetReceiptOwner,
 } from './receipt-queries';
+import { pickZipFolder, saveZip } from './receipt-zip-file';
 import { walletReceiptItems, walletReceipts } from './schema';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
 jest.mock('./fiscal-client', () => ({ fetchFiscal: jest.fn() }));
-jest.mock('./receipt-zip-file', () => ({ saveZipToPickedFolder: jest.fn() }));
+jest.mock('./receipt-zip-file', () => ({ pickZipFolder: jest.fn(), saveZip: jest.fn() }));
 
 beforeEach(async () => {
   jest.mocked(fetchFiscal).mockReset();
@@ -137,5 +140,78 @@ describe('Wallet receipts in SQLite', () => {
     getDb().delete(walletReceipts).run();
 
     expect(getDb().select().from(walletReceiptItems).all()).toEqual([]);
+  });
+});
+
+describe('lines put back from the printed receipt', () => {
+  const journal = `Назив   Цена         Кол.         Укупно
+HLEB /KOM (Ђ)
+     100,00          1          100,00
+MLEKO /KOM (Ђ)
+     100,00          2          200,00
+----------------------------------------
+Укупан износ:                     300,00`;
+
+  it('undoes edits and deletions, and tells other modules', async () => {
+    seedOk();
+    getDb().update(walletReceipts).set({ journal }).run();
+    await runMutation(useDeleteReceiptItem, { receiptId: 'r1', itemId: 'i1' });
+
+    expect(await runMutation(useRestoreReceiptItems, 'r1')).toBe(true);
+    expect((await receipts())[0]?.items.map((i) => [i.name, i.total])).toEqual([
+      ['HLEB', 10000],
+      ['MLEKO', 20000],
+    ]);
+    expect(types()).toEqual(['receipt.updated', 'receipt.updated']);
+  });
+
+  it('changes nothing when the text has no lines', async () => {
+    seedOk();
+    expect(await runMutation(useRestoreReceiptItems, 'r1')).toBe(false);
+    expect((await receipts())[0]?.items).toHaveLength(2);
+  });
+});
+
+describe('an edited line', () => {
+  it('must have a quantity above zero', async () => {
+    seedOk();
+    const edit = { receiptId: 'r1', itemId: 'i2', unitPrice: 5000 };
+    await expect(runMutation(useEditReceiptItem, { ...edit, quantity: 0 })).rejects.toThrow();
+    expect((await receipts())[0]?.items[1]?.quantity).toBe(2);
+  });
+});
+
+describe('Undo after the receipt was scanned again', () => {
+  it('keeps the new copy instead of failing', async () => {
+    seedOk();
+    const snapshot = await runMutation(useDeleteReceipt, 'r1');
+    jest.mocked(fetchFiscal).mockResolvedValue({ kind: 'offline' });
+    const again = await runMutation(useAddReceipt, 'suf.purs.gov.rs/v/?vl=K1');
+
+    await runMutation(useRestoreReceipt, snapshot!);
+    expect((await receipts()).map((r) => r.id)).toEqual([again.id]);
+  });
+});
+
+describe('useExportReceipts', () => {
+  const useExport = () => useExportReceipts() as never;
+
+  it('asks for the folder first and builds nothing when that is cancelled', async () => {
+    seedOk();
+    jest.mocked(pickZipFolder).mockResolvedValue(null);
+    expect(await runMutation(useExport, '2026-12-15')).toBeNull();
+    expect(saveZip).not.toHaveBeenCalled();
+  });
+
+  it('writes the ZIP into the folder and counts the receipts', async () => {
+    seedOk();
+    jest.mocked(pickZipFolder).mockResolvedValue({ name: 'Download' } as never);
+    jest.mocked(saveZip).mockResolvedValue('Download');
+    expect(await runMutation(useExport, '2026-12-15')).toEqual({ count: 1, folder: 'Download' });
+    expect(saveZip).toHaveBeenCalledWith(
+      { name: 'Download' },
+      'hive-receipts-2026-12-15.zip',
+      expect.any(Uint8Array),
+    );
   });
 });

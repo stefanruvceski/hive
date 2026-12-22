@@ -4,6 +4,8 @@ import { normalizeSearch } from '@/utils/search-text';
 
 import type { AliasGroup } from './aliases';
 import { latin } from './fiscal-parse';
+import { localTime } from './receipt-events';
+import { countsAsSpending, type ReceiptKind } from './receipt-kind';
 import { shopOf } from './shop-brands';
 
 // Totals, grouping and search for the Receipts tab (pure, unit tested). Ported from hive-poc
@@ -23,6 +25,8 @@ export type StatsReceipt = {
   city: string | null;
   note: string;
   invoiceNumber: string | null;
+  /** Missing = an ordinary receipt. */
+  kind?: ReceiptKind;
   items: readonly StatsItem[];
 };
 
@@ -40,27 +44,31 @@ export function fuel(r: Pick<StatsReceipt, 'items'>): Fuel | null {
   return { liters, pricePerLiter: liters > 0 ? amount / liters : 0, amount, name: biggest.name };
 }
 
-const addedIso = (r: Pick<StatsReceipt, 'addedAt'>) =>
-  new Date(r.addedAt).toISOString().slice(0, 19);
-const sortKey = (r: StatsReceipt) => r.time ?? addedIso(r);
+/** When the receipt was issued, else when it was scanned: both in local time, like a printed one. */
+const sortKey = (r: Pick<StatsReceipt, 'time' | 'addedAt'>) =>
+  r.time ?? localTime(new Date(r.addedAt));
 
 /** The day a receipt is for, `YYYY-MM-DD`. */
-export const receiptDate = (r: StatsReceipt) => sortKey(r).slice(0, 10);
+export const receiptDate = (r: Pick<StatsReceipt, 'time' | 'addedAt'>) => sortKey(r).slice(0, 10);
 
 /** Newest first; receipts still waiting for their details sort by when they were scanned. */
-export function sortReceipts<T extends StatsReceipt>(rs: readonly T[]): T[] {
-  return [...rs].sort((a, b) => (sortKey(a) < sortKey(b) ? 1 : sortKey(a) > sortKey(b) ? -1 : 0));
+export function sortReceipts<T extends Pick<StatsReceipt, 'time' | 'addedAt'>>(
+  rs: readonly T[],
+): T[] {
+  return rs
+    .map((r) => ({ r, key: sortKey(r) }))
+    .sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0))
+    .map(({ r }) => r);
 }
 
-/** Money spent (refunds subtract), only receipts that were read. */
-export const totalOf = (rs: readonly StatsReceipt[]) =>
-  rs.filter((r) => r.status === 'ok').reduce((sum, r) => sum + (r.total ?? 0), 0);
-
-export const litersOf = (rs: readonly StatsReceipt[]) =>
-  rs.reduce((sum, r) => sum + (fuel(r)?.liters ?? 0), 0);
+/** Money spent (refunds subtract): only receipts that were read, no proforma, copy or training. */
+export const totalOf = (rs: readonly Pick<StatsReceipt, 'status' | 'total' | 'kind'>[]) =>
+  rs
+    .filter((r) => r.status === 'ok' && countsAsSpending(r.kind ?? 'normal'))
+    .reduce((sum, r) => sum + (r.total ?? 0), 0);
 
 /** Receipts grouped by month (`YYYY-MM`), newest month first. */
-export function byMonth<T extends StatsReceipt>(
+export function byMonth<T extends Pick<StatsReceipt, 'time' | 'addedAt'>>(
   rs: readonly T[],
 ): { month: string; receipts: T[] }[] {
   const groups: { month: string; receipts: T[] }[] = [];
@@ -77,27 +85,47 @@ export function byMonth<T extends StatsReceipt>(
 export const titleOf = (r: Pick<StatsReceipt, 'shop' | 'company'>) =>
   r.shop ?? r.company ?? 'Receipt';
 
+type SearchReceipt = Omit<StatsReceipt, 'items'> & {
+  tin?: string | null;
+  items: readonly { name: string }[];
+};
+
+/** Between the fields of a prepared text, so a query never matches across two of them. */
+const FIELD = '\n';
+/** Each receipt's searchable text, prepared once: normalizing every item on every key was slow. */
+const prepared = new WeakMap<object, { groups: readonly AliasGroup[]; text: string }>();
+
+function searchText(r: SearchReceipt, groups: readonly AliasGroup[]): string {
+  const known = prepared.get(r);
+  if (known?.groups === groups) return known.text;
+  const text = [
+    shopOf(r, groups)[1],
+    titleOf(r),
+    r.shop,
+    r.company,
+    r.address,
+    r.city,
+    r.note,
+    r.invoiceNumber,
+    ...r.items.map((i) => i.name),
+  ]
+    .map((field) => normalizeSearch(field ?? ''))
+    .join(FIELD);
+  prepared.set(r, { groups, text });
+  return text;
+}
+
+const noGroups: readonly AliasGroup[] = [];
+
 /** Free-text search over shop, company, address, items and note; Cyrillic input matches Latin text. */
-export function searchReceipts<T extends StatsReceipt & { tin?: string | null }>(
+export function searchReceipts<T extends SearchReceipt>(
   rs: readonly T[],
   query: string,
-  groups: readonly AliasGroup[] = [],
+  groups: readonly AliasGroup[] = noGroups,
 ): T[] {
   const q = normalizeSearch(query);
   if (q === '') return [...rs];
-  return rs.filter((r) =>
-    [
-      shopOf(r, groups)[1],
-      titleOf(r),
-      r.shop,
-      r.company,
-      r.address,
-      r.city,
-      r.note,
-      r.invoiceNumber,
-      ...r.items.map((i) => i.name),
-    ].some((field) => field !== null && normalizeSearch(field).includes(q)),
-  );
+  return rs.filter((r) => searchText(r, groups).includes(q));
 }
 
 /** "8.379,98" from minor units: receipts show amounts as the tax office prints them. */

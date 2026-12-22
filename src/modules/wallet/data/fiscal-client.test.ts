@@ -33,4 +33,10 @@ describe('fetchFiscal', () => {
     mockedText.mockRejectedValue(new TypeError('Network request failed'));
     await expect(fetchFiscal(url)).resolves.toEqual({ kind: 'offline' });
   });
+
+  it('takes a request that ran out of time for a slow office, not for being offline', async () => {
+    const error = Object.assign(new Error('signal timed out'), { name: 'TimeoutError' });
+    mockedText.mockRejectedValue(error);
+    await expect(fetchFiscal(url)).resolves.toEqual({ kind: 'http', code: 408 });
+  });
 });

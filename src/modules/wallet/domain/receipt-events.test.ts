@@ -1,4 +1,4 @@
-import { isPib, receiptPayload, repriced, toMinor, toStoredItem } from './receipt-events';
+import { isPib, itemsGap, receiptPayload, repriced, toMinor, toStoredItem } from './receipt-events';
 
 describe('receipt events', () => {
   it('turns dinars into para without float drift', () => {
@@ -86,5 +86,21 @@ describe('receipt events', () => {
     expect(isPib('104052135')).toBe(true);
     expect(isPib('1234')).toBe(false);
     expect(isPib('10405213a')).toBe(false);
+  });
+});
+
+describe('itemsGap', () => {
+  const lines = (...totals: number[]) => totals.map((total) => ({ total }));
+
+  it('is what the lines leave out of the total', () => {
+    expect(itemsGap(30000, lines(10000, 15000))).toBe(5000);
+    expect(itemsGap(30000, lines(10000, 25000))).toBe(-5000);
+    expect(itemsGap(-30000, lines(10000, 20000))).toBe(0);
+  });
+
+  it('ignores rounding, a missing total and a receipt without lines', () => {
+    expect(itemsGap(30000, lines(29980))).toBe(0);
+    expect(itemsGap(null, lines(1))).toBe(0);
+    expect(itemsGap(30000, [])).toBe(0);
   });
 });

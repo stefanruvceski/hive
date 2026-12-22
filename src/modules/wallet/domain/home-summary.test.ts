@@ -79,3 +79,27 @@ describe('walletHomeSummary', () => {
     expect(summary).toMatchObject({ body: '1 receipt · 1 waiting' });
   });
 });
+
+describe('walletHomeSummary, what counts', () => {
+  it('leaves a proforma out and files a night scan under the local month', () => {
+    const summary = walletHomeSummary(
+      [
+        receipt('a'),
+        receipt('proforma', { kind: 'proforma' }),
+        receipt('night', {
+          status: 'pending',
+          total: null,
+          time: null,
+          addedAt: new Date(2026, 10, 1, 0, 30).getTime(),
+        }),
+      ],
+      0,
+      '2026-11-04',
+    );
+    expect(summary).toMatchObject({ headline: '1.000,00', body: '1 receipt · 1 waiting' });
+  });
+
+  it('knows about older receipts when it is given only the month', () => {
+    expect(walletHomeSummary([], 0, '2026-11-04', true)).toMatchObject({ headline: 'No receipts' });
+  });
+});

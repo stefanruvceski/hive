@@ -2,6 +2,7 @@ import { act, render, screen, userEvent } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { useBusinesses } from '@/hooks/use-businesses';
 import { ApiError } from '@/lib/api';
 
 import { WalletHome } from './index';
@@ -10,7 +11,10 @@ import { rememberDeletedReceipt } from '../../data/deleted-receipt';
 import { useShopGroups } from '../../data/price-queries';
 import { useCards, useRestoreCard } from '../../data/queries';
 import {
+  useAddReceipt,
   useExportReceipts,
+  useLeaveOut,
+  useMiscounted,
   useReceipts,
   useRestoreReceipt,
   useSyncReceipts,
@@ -25,6 +29,7 @@ jest.mock('../components/use-stacked-row', () => ({
 }));
 jest.mock('../../data/receipt-queries');
 jest.mock('../../data/price-queries');
+jest.mock('@/hooks/use-businesses');
 jest.mock('expo-camera', () => ({
   useCameraPermissions: () => [{ granted: true, canAskAgain: true }, jest.fn()],
   CameraView: () => null,
@@ -70,6 +75,10 @@ beforeEach(() => {
   jest.mocked(useSyncReceipts).mockReturnValue({ refresh: jest.fn(), isRefreshing: false });
   jest.mocked(useReceipts).mockReturnValue(loaded([]));
   jest.mocked(useShopGroups).mockReturnValue(loaded([]));
+  jest.mocked(useBusinesses).mockReturnValue(loaded([]));
+  jest.mocked(useAddReceipt).mockReturnValue({ mutate: jest.fn(), isPending: false } as never);
+  jest.mocked(useMiscounted).mockReturnValue(loaded([]));
+  jest.mocked(useLeaveOut).mockReturnValue({ mutate: jest.fn(), isPending: false } as never);
 });
 
 describe('WalletHome', () => {
@@ -272,5 +281,59 @@ describe('WalletHome', () => {
     await userEvent.setup().press(screen.getByTestId('wallet-receipt-export'));
 
     expect(exportReceipts).not.toHaveBeenCalled();
+  });
+
+  it('shows how far the export is and lets the user stop it', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ tab: 'receipts' });
+    jest.mocked(useCards).mockReturnValue(loaded([]));
+    jest.mocked(useReceipts).mockReturnValue(loaded([receipt('r1')]));
+    const cancel = jest.fn();
+    jest.mocked(useExportReceipts).mockReturnValue({
+      mutate: exportReceipts,
+      isPending: true,
+      progress: { done: 120, total: 800 },
+      cancel,
+    } as never);
+    await renderHome();
+
+    expect(screen.getByTestId('wallet-export-progress')).toHaveTextContent('Saving 120 of 800');
+    await userEvent.setup().press(screen.getByTestId('wallet-export-cancel'));
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it('exports what the filter shows', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ tab: 'receipts' });
+    jest.mocked(useCards).mockReturnValue(loaded([]));
+    jest.mocked(useReceipts).mockReturnValue(loaded([receipt('r1')]));
+    await renderHome();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-receipts-filter'));
+    await user.press(screen.getByTestId('wallet-receipts-owner-personal'));
+
+    expect(useExportReceipts).toHaveBeenLastCalledWith({ period: 'all', owner: 'personal' });
+  });
+
+  it('gives cards that start alike their whole names', async () => {
+    jest
+      .mocked(useCards)
+      .mockReturnValue(
+        loaded([card('a', { name: 'Lidl Plus Ana' }), card('b', { name: 'Lidl Plus Marko' })]),
+      );
+    await renderHome();
+
+    expect(screen.getByText('Lidl Plus Ana')).toBeOnTheScreen();
+    expect(screen.getByText('Lidl Plus Marko')).toBeOnTheScreen();
+  });
+
+  it('offers Undo for each of two cards deleted one after the other', async () => {
+    jest.mocked(useCards).mockReturnValue(loaded([]));
+    await renderHome();
+    const user = userEvent.setup();
+    await act(async () => rememberDeletedCard(card('x', { name: 'Maxi' })));
+    await act(async () => rememberDeletedCard(card('y', { name: 'Idea' })));
+
+    expect(screen.getByText('Idea deleted')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('wallet-undo'));
+    expect(screen.getByText('Maxi deleted')).toBeOnTheScreen();
   });
 });

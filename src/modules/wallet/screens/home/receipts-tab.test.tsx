@@ -1,15 +1,24 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { act, render, screen, userEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { useBusinesses } from '@/hooks/use-businesses';
+
 import { ReceiptsTab } from './receipts-tab';
 import { useShopGroups } from '../../data/price-queries';
-import { useAddReceipt, useReceipts, useSyncReceipts } from '../../data/receipt-queries';
+import {
+  useAddReceipt,
+  useLeaveOut,
+  useMiscounted,
+  useReceipts,
+  useSyncReceipts,
+} from '../../data/receipt-queries';
 import { loaded, receipt } from '../test-data';
 
 jest.mock('../../data/receipt-queries');
 jest.mock('../../data/price-queries');
+jest.mock('@/hooks/use-businesses');
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
   router: { push: jest.fn(), back: jest.fn() },
@@ -29,6 +38,7 @@ jest.mock('expo-camera', () => {
 
 const add = jest.fn();
 const refresh = jest.fn();
+const leaveOut = jest.fn();
 const frame = {
   frame: { x: 0, y: 0, width: 390, height: 844 },
   insets: { top: 0, left: 0, right: 0, bottom: 0 },
@@ -44,6 +54,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useAddReceipt).mockReturnValue({ mutate: add, isPending: false } as never);
   jest.mocked(useShopGroups).mockReturnValue(loaded([]));
+  jest.mocked(useBusinesses).mockReturnValue(loaded([]));
+  jest.mocked(useMiscounted).mockReturnValue(loaded([]));
+  jest.mocked(useLeaveOut).mockReturnValue({ mutate: leaveOut, isPending: false } as never);
   jest.mocked(useSyncReceipts).mockReturnValue({ refresh, isRefreshing: false });
 });
 
@@ -187,5 +200,97 @@ describe('ReceiptsTab', () => {
 
     expect(screen.getByTestId('wallet-receipts-error')).toBeOnTheScreen();
     expect(screen.queryByText(/SELECT failed/)).not.toBeOnTheScreen();
+  });
+
+  it('adds up each month and leaves a proforma out, with a badge', async () => {
+    jest
+      .mocked(useReceipts)
+      .mockReturnValue(
+        loaded([
+          receipt('r1', { total: 100000 }),
+          receipt('r2', { total: 25050 }),
+          receipt('r3', { total: 99900, kind: 'proforma' }),
+        ]),
+      );
+    await renderTab();
+
+    expect(screen.getByTestId('wallet-month-total-2026-10')).toHaveTextContent('1.250,50 RSD');
+    expect(screen.getByText(/Proforma/)).toBeOnTheScreen();
+    expect(screen.getByTestId('wallet-receipt-r3')).toHaveAccessibleName(/not counted/);
+  });
+
+  it('opens the saved receipt when it is scanned again', async () => {
+    jest.mocked(useReceipts).mockReturnValue(loaded([receipt('r1')]));
+    add.mockImplementation((_text: string, o: { onSuccess: (r: object) => void }) =>
+      o.onSuccess({ id: 'r1', duplicate: true }),
+    );
+    await renderTab({ scanning: true });
+    await userEvent.setup().press(screen.getByTestId('fake-camera'));
+
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/wallet/receipt/[id]',
+      params: { id: 'r1' },
+    });
+  });
+
+  it.each([
+    ['offline', /offline.*saved/],
+    ['busy', /isn't answering/],
+  ])('says a new receipt is saved but not read yet (%s)', async (sync, text) => {
+    jest.mocked(useReceipts).mockReturnValue(loaded([receipt('r1')]));
+    add.mockImplementation((_text: string, o: { onSuccess: (r: object) => void }) =>
+      o.onSuccess({ id: 'r2', duplicate: false, sync }),
+    );
+    await renderTab({ scanning: true });
+    await userEvent.setup().press(screen.getByTestId('fake-camera'));
+
+    expect(screen.getByTestId('wallet-receipt-message')).toHaveTextContent(text);
+  });
+
+  it('says that the phone is offline after a pull to refresh', async () => {
+    jest.mocked(useReceipts).mockReturnValue(loaded([receipt('r1')]));
+    refresh.mockResolvedValueOnce({ ok: 0, failed: 0, offline: 1, busy: 0, skipped: 0 });
+    await renderTab();
+
+    await act(async () =>
+      screen.getByTestId('wallet-receipts-list').props.refreshControl.props.onRefresh(),
+    );
+    expect(screen.getByTestId('wallet-receipt-message')).toHaveTextContent(/offline/);
+  });
+
+  it('takes a pasted link instead of the camera', async () => {
+    jest.mocked(useReceipts).mockReturnValue(loaded([]));
+    await renderTab();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-receipt-paste'));
+    await user.type(screen.getByTestId('wallet-receipt-link'), 'suf.purs.gov.rs/v/?vl=Q1');
+    await user.press(screen.getByTestId('wallet-receipt-link-add'));
+
+    expect(add).toHaveBeenCalledWith('suf.purs.gov.rs/v/?vl=Q1', expect.anything());
+  });
+
+  it('shows the receipts of the chosen owner, and hands the choice up for the export', async () => {
+    jest
+      .mocked(useReceipts)
+      .mockReturnValue(loaded([receipt('r1', { buyerTin: '104052135' }), receipt('r2')]));
+    const onFilterChange = jest.fn();
+    await renderTab({ filter: { period: 'all', owner: 'personal' }, onFilterChange });
+    const user = userEvent.setup();
+
+    expect(screen.queryByTestId('wallet-receipt-r1')).not.toBeOnTheScreen();
+    expect(screen.getByTestId('wallet-receipt-r2')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('wallet-receipts-filter'));
+    await user.press(screen.getByTestId('wallet-receipts-period-year'));
+    expect(onFilterChange).toHaveBeenCalledWith({ period: 'year', owner: 'personal' });
+  });
+
+  it('leaves old proforma receipts out only when the user says so', async () => {
+    jest.mocked(useReceipts).mockReturnValue(loaded([receipt('r1')]));
+    jest.mocked(useMiscounted).mockReturnValue(loaded(['r1']));
+    await renderTab();
+
+    expect(leaveOut).not.toHaveBeenCalled();
+    await userEvent.setup().press(screen.getByTestId('wallet-miscounted-leave-out'));
+    expect(leaveOut).toHaveBeenCalledWith(['r1']);
   });
 });

@@ -1,7 +1,10 @@
-import { strToU8, type Zippable, zipSync } from 'fflate';
+import { strToU8, Zip, ZipDeflate, ZipPassThrough, type Zippable, zipSync } from 'fflate';
 
 import { latin } from './fiscal-parse';
 import { qrPng } from './qr-png';
+import { localTime } from './receipt-events';
+import type { ReceiptKind } from './receipt-kind';
+import { receiptDate } from './receipt-stats';
 import { shopTitle } from './shop-brands';
 
 // Every receipt in one ZIP (pure, unit tested): its QR code as a PNG, its printed text, and a CSV
@@ -23,12 +26,67 @@ export type ExportReceipt = {
   note: string;
   /** Epoch milliseconds the receipt was scanned. */
   addedAt: number;
+  /** Missing = an ordinary receipt. */
+  kind?: ReceiptKind;
+  /** The buyer's PIB; null or missing = personal. */
+  buyerTin?: string | null;
+  items?: readonly ExportItem[];
 };
+
+/** One line of a receipt; money in minor units (para). */
+export type ExportItem = {
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  total: number;
+  unit: string | null;
+  vat: string | null;
+};
+
+export type ReceiptPeriod = 'all' | 'month' | 'last-month' | 'year' | 'last-year';
+/** Which receipts are shown and exported: whose, and from when. */
+export type ReceiptFilter = {
+  period: ReceiptPeriod;
+  /** `all`, `personal`, or the PIB of a business. */
+  owner: string;
+};
+export const allReceipts: ReceiptFilter = { period: 'all', owner: 'all' };
+
+/** The start of the dates in `period` (`2026-12`, `2026`), seen from `today`; '' = any date. */
+function periodPrefix(period: ReceiptPeriod, today: string): string {
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  switch (period) {
+    case 'all':
+      return '';
+    case 'month':
+      return today.slice(0, 7);
+    case 'last-month':
+      return month === 1 ? `${year - 1}-12` : `${year}-${String(month - 1).padStart(2, '0')}`;
+    case 'year':
+      return String(year);
+    case 'last-year':
+      return String(year - 1);
+  }
+}
+
+/** The receipts of one owner and period; a receipt not read yet counts by the day it was scanned. */
+export function filterReceipts<
+  T extends { time: string | null; addedAt: number; buyerTin?: string | null },
+>(receipts: readonly T[], filter: ReceiptFilter, today: string): T[] {
+  const prefix = periodPrefix(filter.period, today);
+  return receipts.filter((r) => {
+    const mine =
+      filter.owner === 'all' ||
+      (filter.owner === 'personal' ? !r.buyerTin : r.buyerTin === filter.owner);
+    return mine && (prefix === '' || receiptDate(r).startsWith(prefix));
+  });
+}
 
 export const receiptsZipName = (today: string) => `hive-receipts-${today}.zip`;
 
 /** `YYYY-MM-DDTHH:mm`: when the receipt was issued, else when it was scanned. */
-const when = (r: ExportReceipt) => (r.time ?? new Date(r.addedAt).toISOString()).slice(0, 16);
+const when = (r: ExportReceipt) => (r.time ?? localTime(new Date(r.addedAt))).slice(0, 16);
 
 function slug(text: string): string {
   const s = (latin(text) ?? text)
@@ -103,7 +161,8 @@ export function receiptsCsv(rows: readonly { file: string; receipt: ExportReceip
         r.tin?.trim() ?? '',
         amount(r.total),
         r.invoiceNumber ?? '',
-        r.status,
+        // A proforma or a copy is not a purchase: whoever adds the rows up has to see that.
+        r.status === 'ok' && r.kind && r.kind !== 'normal' ? r.kind : r.status,
         r.note,
         r.url,
       ];
@@ -112,39 +171,122 @@ export function receiptsCsv(rows: readonly { file: string; receipt: ExportReceip
   return `﻿${lines.map((cells) => cells.map(quote).join(',')).join('\r\n')}\r\n`;
 }
 
+const itemsHeader = [
+  'file',
+  'date',
+  'shop',
+  'line',
+  'name',
+  'quantity',
+  'unit',
+  'unit_price_rsd',
+  'total_rsd',
+  'vat_label',
+] as const;
+
+/** One row per receipt line, for a spreadsheet: `file` is the same as in `receipts.csv`. */
+export function itemsCsv(rows: readonly { file: string; receipt: ExportReceipt }[]): string {
+  const lines = rows.flatMap(({ file, receipt: r }) =>
+    (r.items ?? []).map((item, index) => [
+      file,
+      when(r).slice(0, 10),
+      shopTitle(r),
+      String(index + 1),
+      item.name,
+      String(item.quantity),
+      item.unit ?? '',
+      amount(item.unitPrice),
+      amount(item.total),
+      item.vat ?? '',
+    ]),
+  );
+  const table = [[...itemsHeader], ...lines];
+  return `\uFEFF${table.map((cells) => cells.map(quote).join(',')).join('\r\n')}\r\n`;
+}
+
+/** The lists at the top of the ZIP; no items file when no receipt has any. */
+function csvFiles(rows: readonly { file: string; receipt: ExportReceipt }[]) {
+  const files = [{ name: 'receipts.csv', bytes: strToU8(receiptsCsv(rows)) }];
+  if (rows.some(({ receipt }) => receipt.items?.length)) {
+    files.push({ name: 'items.csv', bytes: strToU8(itemsCsv(rows)) });
+  }
+  return files;
+}
+
+/** Pixels per module: a till or a phone reads it easily, and it draws three times faster than 8. */
+const QR_SCALE = 4;
+
 function exportRows(receipts: readonly ExportReceipt[]) {
   const used = new Set<string>();
   return receipts.map((receipt) => ({ file: exportFileBase(receipt, used), receipt }));
 }
 
-function addReceipt(files: Zippable, file: string, receipt: ExportReceipt) {
-  // PNG is already compressed: store it as is.
-  files[`${file}.png`] = [qrPng(receipt.url), { level: 0 }];
-  files[`${file}.txt`] = strToU8(receiptText(receipt));
-}
-
-/** The ZIP: `receipts.csv` plus `<name>.png` (QR code) and `<name>.txt` for every receipt. */
+/** The ZIP: `receipts.csv`, `items.csv`, and `<name>.png` (QR code) and `<name>.txt` per receipt. */
 export function receiptsZip(receipts: readonly ExportReceipt[]): Uint8Array {
   const rows = exportRows(receipts);
-  const files: Zippable = { 'receipts.csv': strToU8(receiptsCsv(rows)) };
-  for (const { file, receipt } of rows) addReceipt(files, file, receipt);
+  const files: Zippable = {};
+  for (const { name, bytes } of csvFiles(rows)) files[name] = bytes;
+  for (const { file, receipt } of rows) {
+    // PNG is already compressed: store it as is.
+    files[`${file}.png`] = [qrPng(receipt.url, { scale: QR_SCALE }), { level: 0 }];
+    files[`${file}.txt`] = strToU8(receiptText(receipt));
+  }
   return zipSync(files, { level: 6 });
 }
 
-/** Receipts drawn between two yields to the UI thread while a large export is built. */
-const ZIP_BATCH = 25;
+/** The user stopped the export. */
+export class ExportCancelledError extends Error {
+  constructor() {
+    super('Export cancelled');
+    this.name = 'ExportCancelledError';
+  }
+}
+
+export type ExportProgress = { done: number; total: number };
+
+/** How long the export may hold the JS thread before it lets the screen draw (half a frame). */
+const SLICE_MS = 8;
 
 /**
- * The same ZIP as `receiptsZip`, built in batches with a yield between them, so hundreds of QR
- * codes do not freeze the screen (and its spinner) while they are drawn.
+ * The same ZIP as `receiptsZip`, one receipt at a time with a pause whenever a slice of time is
+ * used up, so the screen keeps moving, shows the progress and can cancel.
  */
-export async function receiptsZipAsync(receipts: readonly ExportReceipt[]): Promise<Uint8Array> {
+export async function receiptsZipAsync(
+  receipts: readonly ExportReceipt[],
+  { onProgress, signal }: { onProgress?: (p: ExportProgress) => void; signal?: AbortSignal } = {},
+): Promise<Uint8Array> {
   const rows = exportRows(receipts);
-  const files: Zippable = { 'receipts.csv': strToU8(receiptsCsv(rows)) };
-  for (let i = 0; i < rows.length; i += 1) {
-    const { file, receipt } = rows[i]!;
-    addReceipt(files, file, receipt);
-    if ((i + 1) % ZIP_BATCH === 0) await new Promise((resolve) => setTimeout(resolve, 0));
+  const chunks: Uint8Array[] = [];
+  let failure: Error | null = null;
+  const zip = new Zip((error, chunk) => {
+    if (error) failure = error;
+    else chunks.push(chunk);
+  });
+  const add = (name: string, bytes: Uint8Array, compress: boolean) => {
+    const entry = compress ? new ZipDeflate(name, { level: 6 }) : new ZipPassThrough(name);
+    zip.add(entry);
+    entry.push(bytes, true);
+  };
+
+  for (const { name, bytes } of csvFiles(rows)) add(name, bytes, true);
+  let sliceStart = Date.now();
+  for (const [index, { file, receipt }] of rows.entries()) {
+    add(`${file}.png`, qrPng(receipt.url, { scale: QR_SCALE }), false);
+    add(`${file}.txt`, strToU8(receiptText(receipt)), true);
+    if (Date.now() - sliceStart < SLICE_MS && index < rows.length - 1) continue;
+    onProgress?.({ done: index + 1, total: rows.length });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    if (signal?.aborted) throw new ExportCancelledError();
+    sliceStart = Date.now();
   }
-  return zipSync(files, { level: 6 });
+  zip.end();
+  if (failure) throw failure;
+
+  const out = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
 }

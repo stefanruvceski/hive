@@ -1,11 +1,15 @@
 import * as Brightness from 'expo-brightness';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useFocusEffect } from 'expo-router';
 import { AppState, Platform } from 'react-native';
 
+const awakeTag = 'wallet-card';
+
 /**
- * Full screen brightness while the screen is focused and the app is in front, so the code scans
- * at the till; the previous brightness comes back when the user leaves or switches apps. Failures
- * are ignored: a dim barcode still works.
+ * Full screen brightness, and a screen that stays on, while the screen is focused and the app is
+ * in front, so the code scans at the till even after a wait in the queue; the previous brightness
+ * comes back when the user leaves or switches apps. Failures are ignored: a dim barcode still
+ * works.
  */
 export function useFullBrightness() {
   // A module-level function is the same object on every render, with or without React Compiler,
@@ -21,6 +25,7 @@ function brightenWhileFocused() {
   const raise = async () => {
     if (raised) return;
     raised = true;
+    activateKeepAwakeAsync(awakeTag).catch(() => undefined);
     try {
       previous ??= await Brightness.getBrightnessAsync();
       if (active) await Brightness.setBrightnessAsync(1);
@@ -31,6 +36,7 @@ function brightenWhileFocused() {
   const restore = async () => {
     if (!raised) return;
     raised = false;
+    deactivateKeepAwake(awakeTag).catch(() => undefined);
     try {
       if (Platform.OS === 'android') await Brightness.restoreSystemBrightnessAsync();
       else if (previous !== null) await Brightness.setBrightnessAsync(previous);

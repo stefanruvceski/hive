@@ -4,6 +4,8 @@
 // HTML page are read too. Fields missing from the JSON are taken from the printed text.
 // Ported from hive-poc FiscalParse.kt. Amounts here are in dinars (major units).
 
+import { kindOfInvoiceType, printedKind, type ReceiptKind } from './receipt-kind';
+
 export const FISCAL_HOST = 'suf.purs.gov.rs';
 
 export type ReceiptStatus = 'pending' | 'ok' | 'failed';
@@ -30,6 +32,8 @@ export type ReceiptData = {
   time: string | null;
   invoiceNumber: string | null;
   refund: boolean;
+  /** Proforma, copy and training receipts are not money spent. */
+  kind: ReceiptKind;
   payment: string | null;
   items: ReceiptItemData[];
   /** The receipt as printed, in the tax office's text. */
@@ -52,6 +56,7 @@ export const emptyReceipt: ReceiptData = {
   time: null,
   invoiceNumber: null,
   refund: false,
+  kind: 'normal',
   payment: null,
   items: [],
   journal: null,
@@ -86,11 +91,12 @@ export function receiptKey(url: string): string {
 
 /**
  * "8.200,00" → 8200; "40,000" → 40; "8.200" → 8200; "1" → 1. Comma is the decimal mark when there
- * is one; without a comma, dots between groups of three digits separate thousands.
+ * is one; without a comma, dots between groups of three digits separate thousands (but "0.535" is
+ * a weight). For what the tax office writes; what a person types goes through `normalizeDecimal`.
  */
 export function number(s: string): number | null {
   const t = s.trim().replace(/[\s\u00A0\u202F]/g, '');
-  const thousands = /^[-+]?\d{1,3}(\.\d{3})+$/.test(t);
+  const thousands = /^[-+]?[1-9]\d{0,2}(\.\d{3})+$/.test(t);
   const normalized = t.includes(',') || thousands ? t.replace(/\./g, '').replace(',', '.') : t;
   if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(normalized)) return null;
   return Number(normalized);
@@ -255,12 +261,16 @@ function splitName(raw: string): [string, string | null] {
   return [cleanItemName(latin(s.trim()) ?? s.trim()), unit];
 }
 
+/** Characters on one printed line: a longer item name goes on at the next line, cut mid-word. */
+const LINE_WIDTH = 40;
+
 /** The items between the "Назив Цена Кол. Укупно" header and the next dashed line: name line(s), then price, quantity, total. */
 export function journalItems(lines: readonly string[]): ReceiptItemData[] {
   const start = lines.findIndex((l) => /Назив|Naziv/i.test(l) && /Укупно|Ukupno/i.test(l));
   if (start < 0) return [];
   const out: ReceiptItemData[] = [];
   let name = '';
+  let previous = '';
   for (const l of lines.slice(start + 1)) {
     const t = l.trim();
     if (t.startsWith('---') || t.startsWith('===') || t.startsWith('***')) break;
@@ -282,7 +292,10 @@ export function journalItems(lines: readonly string[]): ReceiptItemData[] {
       });
       name = '';
     } else {
-      name = name === '' ? t : `${name} ${t}`;
+      // A line filled to the edge was cut there, so the next one continues it without a space.
+      const joined = previous.length >= LINE_WIDTH ? name + l : `${name} ${t}`;
+      name = name === '' ? l : joined;
+      previous = l;
     }
   }
   return out;
@@ -325,7 +338,12 @@ export function parseJournal(base: ReceiptData, journal: string): ReceiptData {
     return null;
   };
   const refund = lines.some((l) => /РЕФУНДАЦИЈА|REFUNDACIJA/i.test(l));
-  const rawTotal = field('Укупан износ:', 'Ukupan iznos:');
+  const rawTotal = field(
+    'Укупан износ:',
+    'Ukupan iznos:',
+    'Укупна рефундација:',
+    'Ukupna refundacija:',
+  );
   const total = rawTotal === null ? null : number(rawTotal);
   const payments = PAYMENT_LABELS.filter(([labels]) =>
     labels.some((label) => lines.some((l) => startsWithCI(l.trim(), label))),
@@ -345,6 +363,7 @@ export function parseJournal(base: ReceiptData, journal: string): ReceiptData {
     invoiceNumber:
       field('ПФР број рачуна:', 'PFR broj računa:', 'PFR broj racuna:') ?? base.invoiceNumber,
     refund,
+    kind: printedKind(journal) ?? base.kind,
     payment: payments.length > 0 ? payments.join(', ') : base.payment,
     items: items.length > 0 ? items : base.items,
     journal,
@@ -385,6 +404,8 @@ export function parseHtml(base: ReceiptData, html: string): ReceiptData | null {
   const total = rawTotal === null ? null : number(rawTotal);
   if (journal === null && total === null) return null;
   const r = journal !== null ? parseJournal(base, journal) : base;
+  // A page without a total holds no receipt yet: "ok" would leave it empty for good.
+  if (total === null && r.total === null) return null;
   const time = span('sdcDateTimeLabel');
   const buyer = span('buyerIdLabel');
   return {
@@ -466,7 +487,13 @@ export function parseJson(base: ReceiptData, body: string): ReceiptData | null {
   const transactionType = req?.transactionType;
   const refund = typeof transactionType === 'number' ? transactionType === 1 : fromText.refund;
   const rawTotal = num(res, 'totalAmount') ?? fromText.total;
-  const total = rawTotal !== null && refund ? -Math.abs(rawTotal) : rawTotal;
+  // An answer without a total is an empty one ({"invoiceResult": {}}), not a receipt.
+  if (rawTotal === null) {
+    return root.isValid === false
+      ? { ...base, status: 'failed', error: "The tax office doesn't know this receipt." }
+      : null;
+  }
+  const total = refund ? -Math.abs(rawTotal) : rawTotal;
   const sdc = str(res, 'sdcTime');
   const buyer = str(req, 'buyer');
   const payment = [...new Set(payments)].join(', ');
@@ -484,6 +511,11 @@ export function parseJson(base: ReceiptData, body: string): ReceiptData | null {
     time: (sdc !== null ? sdcTime(sdc) : null) ?? fromText.time,
     invoiceNumber: str(res, 'invoiceNumber') ?? fromText.invoiceNumber,
     refund,
+    // The printed header is what the customer got; the number is only used without it.
+    kind:
+      (journal !== null ? printedKind(journal) : null) ??
+      kindOfInvoiceType(req?.invoiceType) ??
+      'normal',
     payment: payment !== '' ? payment : fromText.payment,
     items: items.length > 0 ? items : fromText.items,
     journal: journal ?? fromText.journal,

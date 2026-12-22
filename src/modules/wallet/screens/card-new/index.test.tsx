@@ -4,7 +4,8 @@ import { Linking } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { WalletCardNew } from './index';
-import { useCreateCard } from '../../data/queries';
+import { useCards, useCreateCard } from '../../data/queries';
+import { card, loaded } from '../test-data';
 
 jest.mock('../../data/queries');
 jest.mock('expo-router', () => ({
@@ -43,6 +44,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockScan.mockReturnValue({ type: 'ean13', data: '4006381333931' });
   mockPermission.mockReturnValue([{ granted: true, canAskAgain: true }, jest.fn()]);
+  jest.mocked(useCards).mockReturnValue(loaded([]));
   jest.mocked(useCreateCard).mockReturnValue({ mutate, isPending: false } as never);
 });
 
@@ -205,5 +207,77 @@ describe('WalletCardNew', () => {
     await renderScreen();
     expect(screen.queryByTestId('wallet-card-format-scroll')).not.toBeOnTheScreen();
     expect(screen.queryByTestId('wallet-card-color-scroll')).not.toBeOnTheScreen();
+  });
+
+  it('keeps the barcode type the user picked while the number is typed', async () => {
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-scanner-close'));
+    await user.press(screen.getByTestId('wallet-card-format-CODE_39'));
+    await user.type(screen.getByTestId('wallet-card-number'), '4006381333931');
+
+    expect(screen.getByTestId('wallet-card-format-CODE_39')).toBeChecked();
+  });
+
+  it('says that a PDF417 card cannot be drawn and saves it as another type only when asked', async () => {
+    mockScan.mockReturnValue({ type: 'pdf417', data: 'AB-12345' });
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('fake-camera'));
+    expect(screen.getByTestId('wallet-card-unsupported')).toHaveTextContent(/can't draw/);
+
+    await user.type(screen.getByTestId('wallet-card-name'), 'Gym');
+    await user.press(screen.getByTestId('wallet-card-save'));
+    expect(mutate).not.toHaveBeenCalled();
+
+    await user.press(screen.getByTestId('wallet-card-format-CODE_128'));
+    await user.press(screen.getByTestId('wallet-card-save'));
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ format: 'CODE_128' }),
+      expect.anything(),
+    );
+  });
+
+  it('saves an iPhone scan of a UPC-A card as UPC-A', async () => {
+    mockScan.mockReturnValue({ type: 'ean13', data: '036000291452' });
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('fake-camera'));
+    await user.type(screen.getByTestId('wallet-card-name'), 'Gym');
+    await user.press(screen.getByTestId('wallet-card-save'));
+
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ number: '036000291452', format: 'UPC_A' }),
+      expect.anything(),
+    );
+  });
+
+  it('warns about a number that is already saved', async () => {
+    jest.mocked(useCards).mockReturnValue(loaded([card('a', { name: 'Maxi' })]));
+    await renderScreen();
+    await userEvent.setup().press(screen.getByTestId('fake-camera'));
+
+    expect(screen.getByTestId('wallet-card-duplicate')).toHaveTextContent(/already saved as Maxi/);
+  });
+
+  it('says when the card was not saved and lets the user try again', async () => {
+    mutate.mockImplementation((_draft: unknown, options: { onError: () => void }) =>
+      options.onError(),
+    );
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('fake-camera'));
+    await user.type(screen.getByTestId('wallet-card-name'), 'Gym');
+    await user.press(screen.getByTestId('wallet-card-save'));
+    expect(screen.getByTestId('wallet-card-new-error')).toHaveTextContent(/not saved/);
+
+    await user.press(screen.getByTestId('wallet-card-save'));
+    expect(mutate).toHaveBeenCalledTimes(2);
+  });
+
+  it('lights the code with the torch', async () => {
+    await renderScreen();
+    await userEvent.setup().press(screen.getByTestId('wallet-scanner-torch'));
+    expect(screen.getByRole('button', { name: 'Turn the light off' })).toBeOnTheScreen();
   });
 });

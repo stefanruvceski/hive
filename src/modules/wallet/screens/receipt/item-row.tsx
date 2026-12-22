@@ -1,12 +1,16 @@
 import { useState } from 'react';
-import { Alert, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { FormError } from '@/components/ui/form-error';
+import { Field } from '@/components/ui/form-fields';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SwipeRow } from '@/components/ui/swipe-row';
-import { Fonts, Layout, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { TextButton } from '@/components/ui/text-button';
+import { Layout, Spacing } from '@/constants/theme';
+import { useNumberFormat } from '@/hooks/use-number-format';
+import { minorToField, numberToField } from '@/utils/amount';
 import type { SwipeSide } from '@/utils/swipe';
 
 import {
@@ -14,11 +18,9 @@ import {
   useDeleteReceiptItem,
   useEditReceiptItem,
 } from '../../data/receipt-queries';
-import { cleanItemName, number, unitLabel } from '../../domain/fiscal-parse';
-import { toMinor } from '../../domain/receipt-events';
+import { cleanItemName, unitLabel } from '../../domain/fiscal-parse';
+import { itemProblem, parsePrice, parseQuantity } from '../../domain/item-edit';
 import { formatAmount } from '../../domain/receipt-stats';
-
-const toText = (value: number) => String(value).replace('.', ',');
 
 /** An item: swipe towards the end to correct a misread price or quantity, towards the start to delete it. */
 export function ItemRow({
@@ -32,16 +34,25 @@ export function ItemRow({
   open: SwipeSide | null;
   onOpenChange: (side: SwipeSide | null) => void;
 }) {
-  const theme = useTheme();
+  const format = useNumberFormat();
   const edit = useEditReceiptItem();
   const remove = useDeleteReceiptItem();
-  const [editing, setEditing] = useState(false);
-  const [quantity, setQuantity] = useState(toText(item.quantity));
-  const [price, setPrice] = useState(toText(item.unitPrice / 100));
-  const q = number(quantity);
-  const p = number(price);
-  const valid = q !== null && p !== null;
+  // What is typed; null while the row is only shown.
+  const [draft, setDraft] = useState<{ quantity: string; price: string } | null>(null);
+  const quantityText = numberToField(item.quantity, format);
   const name = cleanItemName(item.name);
+  const problem = draft ? itemProblem(draft.quantity, draft.price) : null;
+
+  const save = () => {
+    if (!draft) return;
+    const quantity = parseQuantity(draft.quantity);
+    const unitPrice = parsePrice(draft.price);
+    if (quantity === null || unitPrice === null) return;
+    edit.mutate(
+      { receiptId, itemId: item.id, quantity, unitPrice },
+      { onSuccess: () => setDraft(null) },
+    );
+  };
 
   const confirmDelete = () =>
     Alert.alert('Delete this item?', `${name} is taken off this receipt.`, [
@@ -58,13 +69,20 @@ export function ItemRow({
       <SwipeRow
         open={open}
         onOpenChange={onOpenChange}
-        onEdit={() => setEditing(true)}
+        onEdit={() =>
+          setDraft({ quantity: quantityText, price: minorToField(item.unitPrice, format) })
+        }
         onArchive={confirmDelete}
         archiveLabel="Delete"
-        enabled={!editing}
+        enabled={draft === null}
         name={name}
         testID={`wallet-receipt-item-${item.id}`}>
-        <GlassSurface kind="glass" radius={Layout.radius.row} style={styles.item}>
+        <GlassSurface
+          kind="glass"
+          // Rows of a long receipt: a live blur behind each one makes scrolling stutter.
+          blur={false}
+          radius={Layout.radius.row}
+          style={styles.item}>
           <View style={styles.itemHead}>
             <ThemedText style={styles.itemName}>{name}</ThemedText>
             <ThemedText testID={`wallet-receipt-item-total-${item.id}`}>
@@ -72,57 +90,64 @@ export function ItemRow({
             </ThemedText>
           </View>
           <ThemedText type="footnote">
-            {toText(item.quantity)}
+            {quantityText}
             {item.unit ? ` ${unitLabel(item.unit)}` : ''} × {formatAmount(item.unitPrice)}
           </ThemedText>
-          {editing ? (
-            <View style={styles.editRow}>
-              <TextInput
-                aria-label="Quantity"
-                value={quantity}
-                onChangeText={setQuantity}
-                keyboardType="decimal-pad"
-                maxLength={16}
-                selectionColor={theme.accent}
-                style={[styles.editInput, { color: theme.text }]}
-                testID={`wallet-receipt-item-qty-${item.id}`}
-              />
-              <TextInput
-                aria-label="Unit price"
-                value={price}
-                onChangeText={setPrice}
-                keyboardType="decimal-pad"
-                maxLength={16}
-                selectionColor={theme.accent}
-                style={[styles.editInput, { color: theme.text }]}
-                testID={`wallet-receipt-item-price-${item.id}`}
-              />
-              <PrimaryButton
-                label="Save"
-                size="compact"
-                disabled={!valid}
-                onPress={() => {
-                  if (q === null || p === null) return;
-                  edit.mutate(
-                    { receiptId, itemId: item.id, quantity: q, unitPrice: toMinor(p) },
-                    { onSuccess: () => setEditing(false) },
-                  );
-                }}
-                testID={`wallet-receipt-item-save-${item.id}`}
-              />
-              <Pressable
-                role="button"
-                aria-label="Cancel"
-                hitSlop={Spacing.two}
-                onPress={() => {
-                  setQuantity(toText(item.quantity));
-                  setPrice(toText(item.unitPrice / 100));
-                  setEditing(false);
-                }}
-                testID={`wallet-receipt-item-cancel-${item.id}`}>
-                <ThemedText themeColor="accentText">Cancel</ThemedText>
-              </Pressable>
-            </View>
+          {edit.isError || remove.isError ? (
+            <FormError
+              message="The change was not saved. Try again."
+              type="footnote"
+              testID={`wallet-receipt-item-failed-${item.id}`}
+            />
+          ) : null}
+          {draft ? (
+            <>
+              <View style={styles.editRow}>
+                <View style={styles.editField}>
+                  <Field
+                    label="Quantity"
+                    value={draft.quantity}
+                    onChangeText={(quantity) => setDraft({ ...draft, quantity })}
+                    keyboardType="decimal-pad"
+                    maxLength={16}
+                    selectTextOnFocus
+                    testID={`wallet-receipt-item-qty-${item.id}`}
+                  />
+                </View>
+                <View style={styles.editField}>
+                  <Field
+                    label="Unit price"
+                    value={draft.price}
+                    onChangeText={(price) => setDraft({ ...draft, price })}
+                    keyboardType="decimal-pad"
+                    maxLength={16}
+                    selectTextOnFocus
+                    testID={`wallet-receipt-item-price-${item.id}`}
+                  />
+                </View>
+              </View>
+              {problem ? (
+                <FormError
+                  message={problem}
+                  type="footnote"
+                  testID={`wallet-receipt-item-problem-${item.id}`}
+                />
+              ) : null}
+              <View style={styles.buttons}>
+                <TextButton
+                  label="Cancel"
+                  onPress={() => setDraft(null)}
+                  testID={`wallet-receipt-item-cancel-${item.id}`}
+                />
+                <PrimaryButton
+                  label="Save"
+                  size="compact"
+                  disabled={problem !== null}
+                  onPress={save}
+                  testID={`wallet-receipt-item-save-${item.id}`}
+                />
+              </View>
+            </>
           ) : null}
         </GlassSurface>
       </SwipeRow>
@@ -135,6 +160,12 @@ const styles = StyleSheet.create({
   swipe: { borderRadius: Layout.radius.row, overflow: 'hidden' },
   item: { paddingHorizontal: Spacing.three, paddingVertical: Spacing.two, alignItems: 'stretch' },
   itemHead: { flexDirection: 'row', gap: Spacing.three, justifyContent: 'space-between' },
-  editRow: { flexDirection: 'row', gap: Spacing.two, alignItems: 'center' },
-  editInput: { flex: 1, minHeight: Layout.minTouch, fontSize: 17, fontFamily: Fonts.sans },
+  editRow: { flexDirection: 'row', gap: Spacing.three },
+  editField: { flex: 1 },
+  buttons: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    gap: Spacing.three,
+  },
 });

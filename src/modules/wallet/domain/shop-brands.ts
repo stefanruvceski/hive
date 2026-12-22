@@ -15,22 +15,33 @@ const KNOWN_SHOPS: Readonly<Record<string, string>> = {
 export const knownShop = (tin: string | null | undefined): string | null =>
   KNOWN_SHOPS[tin?.trim() ?? ''] ?? null;
 
+/**
+ * A chain whose name is an ordinary word (or two letters) many other firms use too: "EKO PROMET" is
+ * not EKO, "DM INŽENJERING" is not dm. Only the name alone, with a legal form or a place code after
+ * it, or followed by one of `next` counts.
+ */
+const only = (name: string, next = ''): RegExp =>
+  new RegExp(
+    `^(?:BS |BENZINSKA STANICA )?${name}(?:[ ,-]+(?:SERBIA|SRBIJA|SRB${next ? `|${next}` : ''})\\b.*|[ ,-]*(?:D\\.?O\\.?O|A\\.?D)\\b.*|[ -]*\\d+.*)?$`,
+  );
+
 const RULES: readonly (readonly [RegExp, string])[] = [
   [/NAFTNA INDUSTRIJA SRBIJE|\bNIS\b|NIS PETROL/, 'NIS'],
   [/LUKOIL/, 'Lukoil'],
   [/\bOMV\b/, 'OMV'],
-  [/\bMOL\b/, 'MOL'],
-  [/\bCORAL\b/, 'Coral'],
+  [only('MOL'), 'MOL'],
+  [only('CORAL'), 'Coral'],
   [/GAZPROM/, 'Gazprom'],
-  [/\bEKO SERBIA\b|\bEKO\b/, 'EKO'],
+  [only('EKO', 'BENZ|BS'), 'EKO'],
   [/\bLIDL\b/, 'Lidl'],
   [/\bMAXI\b|DELHAIZE/, 'Maxi'],
   [/\bIDEA\b|MERCATOR/, 'Idea'],
   [/\bRODA\b/, 'Roda'],
   [/UNIVEREXPORT/, 'Univerexport'],
-  [/\bTEMPO\b/, 'Tempo'],
-  [/METRO CASH|\bMETRO\b/, 'Metro'],
-  [/\bAMAN\b/, 'Aman'],
+  [only('TEMPO', 'CENTAR|HIPERMARKET'), 'Tempo'],
+  [/METRO CASH/, 'Metro'],
+  [only('METRO', 'CENTAR|DISTRIBUTIVNI'), 'Metro'],
+  [only('AMAN', 'MARKET|PLUS'), 'Aman'],
   [/GIGATRON/, 'Gigatron'],
   [/TEHNOMANIJA/, 'Tehnomanija'],
   [/DR TECHNO/, 'Dr Techno'],
@@ -40,11 +51,12 @@ const RULES: readonly (readonly [RegExp, string])[] = [
   [/DECATHLON/, 'Decathlon'],
   [/SPORT ?VISION/, 'Sport Vision'],
   [/DEICHMANN/, 'Deichmann'],
-  [/\bDM\b|DM-DROGERIE/, 'dm'],
+  [only('DM', 'DROGERIE|FILIJALA|PRODAVNICA'), 'dm'],
   [/\bLILLY\b/, 'Lilly'],
   [/\bBENU\b/, 'Benu'],
   [/PET CENTAR/, 'Pet Centar'],
-  [/\bLAGUNA\b/, 'Laguna'],
+  [only('LAGUNA', 'KNJIZARA|KNJIŽARA|KLUB'), 'Laguna'],
+  [/KNJI[ZŽ]AR[AE] LAGUNA|DELFI KNJI[ZŽ]AR/, 'Laguna'],
   [/MC ?DONALD/, "McDonald's"],
   [/\bKFC\b/, 'KFC'],
 ];
@@ -54,7 +66,9 @@ const up = (s: string | null | undefined) => (latin(s) ?? '').toUpperCase();
 /** The chain behind a company or shop name, or null. */
 export function brandOf(company: string | null, shop: string | null): string | null {
   for (const text of [company, shop]) {
-    const t = up(text);
+    const t = up(text)
+      .replace(/^\d+\s*-\s*/, '')
+      .trim();
     if (t === '') continue;
     const hit = RULES.find(([re]) => re.test(t));
     if (hit) return hit[1];

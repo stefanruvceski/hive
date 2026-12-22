@@ -1,5 +1,6 @@
 import { render, screen, userEvent, waitFor } from '@testing-library/react-native';
 import * as Brightness from 'expo-brightness';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -10,6 +11,10 @@ import { card, loaded } from '../test-data';
 
 jest.mock('../../data/queries');
 jest.mock('expo-brightness');
+jest.mock('expo-keep-awake', () => ({
+  activateKeepAwakeAsync: jest.fn(async () => {}),
+  deactivateKeepAwake: jest.fn(async () => {}),
+}));
 jest.mock('expo-router', () => {
   const { useEffect } = jest.requireActual<typeof import('react')>('react');
   return {
@@ -85,7 +90,9 @@ describe('WalletCardScreen', () => {
   it('pins and unpins', async () => {
     jest.mocked(useCard).mockReturnValue(loaded(card('a')));
     await renderScreen();
-    await userEvent.setup().press(screen.getByTestId('wallet-card-pin'));
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-card-menu'));
+    await user.press(screen.getByTestId('wallet-card-pin'));
 
     expect(pin).toHaveBeenCalledWith({ id: 'a', pinned: true });
   });
@@ -97,7 +104,9 @@ describe('WalletCardScreen', () => {
       options.onSuccess(card('a')),
     );
     await renderScreen();
-    await userEvent.setup().press(screen.getByTestId('wallet-card-delete'));
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-card-menu'));
+    await user.press(screen.getByTestId('wallet-card-delete'));
 
     expect(remove).not.toHaveBeenCalled();
     const buttons = alert.mock.calls[0]?.[2] ?? [];
@@ -111,5 +120,56 @@ describe('WalletCardScreen', () => {
     await renderScreen();
 
     expect(screen.getByTestId('wallet-card-missing')).toBeOnTheScreen();
+  });
+
+  it('keeps the screen on while the code is shown', async () => {
+    jest.mocked(useCard).mockReturnValue(loaded(card('a')));
+    const view = await renderScreen();
+    expect(activateKeepAwakeAsync).toHaveBeenCalledWith('wallet-card');
+    await view.unmount();
+    expect(deactivateKeepAwake).toHaveBeenCalledWith('wallet-card');
+  });
+
+  it('draws a UPC-A card saved on an iPhone as EAN-13 with its own bars', async () => {
+    const path = () => screen.getByTestId('barcode-path').props.d;
+    jest
+      .mocked(useCard)
+      .mockReturnValue(loaded(card('a', { number: '036000291452', format: 'UPC_A' })));
+    const view = await renderScreen();
+    const right = path();
+    await view.unmount();
+
+    jest
+      .mocked(useCard)
+      .mockReturnValue(loaded(card('a', { number: '036000291452', format: 'EAN_13' })));
+    await renderScreen();
+    expect(path()).toBe(right);
+  });
+
+  it('shows the code full screen and closes it with a tap', async () => {
+    jest.mocked(useCard).mockReturnValue(loaded(card('a')));
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-card-enlarge'));
+    await user.press(screen.getByTestId('wallet-code-full-screen'));
+    expect(screen.queryByTestId('wallet-code-full-screen')).not.toBeOnTheScreen();
+  });
+
+  it('says so when Hive cannot draw the type of the code', async () => {
+    jest.mocked(useCard).mockReturnValue(loaded(card('a', { format: 'PDF_417' })));
+    await renderScreen();
+    expect(screen.getByText(/can't draw PDF417/i)).toBeOnTheScreen();
+  });
+
+  it('opens the card for editing', async () => {
+    jest.mocked(useCard).mockReturnValue(loaded(card('a')));
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-card-menu'));
+    await user.press(screen.getByTestId('wallet-card-edit'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/wallet/card-edit/[id]',
+      params: { id: 'a' },
+    });
   });
 });

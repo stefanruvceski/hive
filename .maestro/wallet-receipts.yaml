@@ -20,3 +20,12 @@ tags:
     commands:
       - assertVisible:
           id: 'wallet-receipt-export'
+# Without a camera a receipt's link can be pasted; the flow does not send one (it would ask the tax office).
+- tapOn:
+    id: 'wallet-receipt-paste'
+- assertVisible:
+    id: 'wallet-receipt-link-add'
+- tapOn:
+    id: 'wallet-receipts-filter'
+- assertVisible:
+    id: 'wallet-receipts-period-month'
