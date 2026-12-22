@@ -19,6 +19,19 @@ Money tracks income and spending for one person who also runs a business: salary
 7. **Recurring rules** create entries when Money opens, up to today. The unique index `(recurring_id, date)` makes this idempotent. A foreign-currency rule waits until a rate is known instead of guessing.
 8. **Charts use `react-native-svg`** (new native dependency ⇒ store release).
 
+## Amendments (2026-12)
+
+These replace the points above where they differ.
+
+- **Recurring rules (7).** A rule keeps a cursor, `generated_through`: days up to it were handled once and are never looked at again, so an entry the user deletes or moves does not come back. Each generated entry also keeps the day it stands for (`occurrence_date`), which stays the same when the entry moves to another date. A rule from before the cursor counts everything before the first run after the update as handled: nothing is created or removed for the past. Rules can also repeat every two weeks, every three months and every year. They run at app start and when the app comes back, not only when Money opens.
+- **A rule in a foreign currency** takes a rate at most seven days old. It asks the NBS first; without one it waits, and the Recurring screen says so.
+- **Rates (6).** Only a rate of the exact day is stored as that day's rate. One typed by the user for the day wins over the NBS one, which wins over an earlier rate; the entry says which day an earlier rate is from and warns after a week. A failed request is never remembered as an answer. The user can also type what the bank charged in RSD: the rate follows from it and is kept on that entry only.
+- **Refunds** are expenses with a negative amount: they lower what a category spent and are not income.
+- **Receipts** become one entry per line that keeps the item's name (`item_name`); the difference between the lines and the total, or the whole total when no line could be read, goes to Other. The category of a line, a receipt or every receipt of a shop can be changed in Money and survives updates of the receipt.
+- **Default categories have a key**, so renaming Food does not break automatic categories.
+- **Business budgets are shared.** Businesses share one category list and one limit per category, so a business budget counts the spending of all of them, and the Budgets screen says so.
+- **CSV** comes in two forms: commas with decimal points, and semicolons with decimal commas for Excel with Serbian settings.
+
 ## Rates source
 
 `kurs.resenje.org` republishes the official NBS list as JSON without a key, so nothing secret is in the app. It is a third-party mirror and the first source. Since 2026-11-04 (amended with [ADR 0004](0004-shared-businesses.md)'s review) a failure is no longer silent: `getNbsRate` says **why** (`network`, `status` with the HTTP code, `shape` for an answer that is not a list of rates, `unlisted` for a currency the list lacks) and the entry screen shows it ("Could not get the NBS rate: the rate service answered with an error (HTTP 503). Enter one.").

@@ -29,7 +29,7 @@ describe('MoneyRates', () => {
       ]),
     );
     await renderScreen();
-    expect(screen.getByTestId('money-rate-EUR')).toHaveTextContent(/117\.2 RSD/);
+    expect(screen.getByTestId('money-rate-EUR')).toHaveTextContent(/117,2 RSD/);
   });
 
   it('says there are no rates yet', async () => {

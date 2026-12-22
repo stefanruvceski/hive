@@ -64,7 +64,7 @@ describe('MoneyRate, editing', () => {
     );
     const user = userEvent.setup();
 
-    expect(screen.getByTestId('money-rate-rate')).toHaveDisplayValue('117.2');
+    expect(screen.getByTestId('money-rate-rate')).toHaveDisplayValue('117,2');
     expect(screen.getByTestId('money-rate-date')).toHaveDisplayValue('2026-10-20');
     await user.press(screen.getByTestId('money-rate-save'));
     expect(save).toHaveBeenCalledWith(

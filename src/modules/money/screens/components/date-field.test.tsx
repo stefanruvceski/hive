@@ -22,7 +22,7 @@ describe('DateField', () => {
     await render(<DateField label="Date" value="2026-11-04" onChange={jest.fn()} testID="day" />);
     const user = userEvent.setup();
 
-    expect(screen.getByTestId('day')).toHaveTextContent('2026-11-04');
+    expect(screen.getByTestId('day')).toHaveTextContent('04.11.2026');
     expect(screen.queryByTestId('day-picker')).not.toBeOnTheScreen();
     await user.press(screen.getByTestId('day'));
     expect(screen.getByTestId('day-picker')).toBeOnTheScreen();

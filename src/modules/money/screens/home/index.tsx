@@ -1,40 +1,64 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { EmptyState } from '@/components/ui/empty-state';
 import { GlassButton } from '@/components/ui/glass-button';
-import { GlassSurface } from '@/components/ui/glass-surface';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { showSnackbar } from '@/components/ui/snackbar';
+import { UndoBar } from '@/components/ui/undo-bar';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
-import { formatExact, formatWhole } from '@/utils/amount';
 import { goBack } from '@/utils/navigation';
 
-import { type Entry, useCategories, useEntries } from '../../data/queries';
+import { Day, type SwipedRow } from './components/day';
+import { MonthTotals } from './components/month-totals';
+import { useBudgets } from '../../data/budget-queries';
+import {
+  type Entry,
+  type Removed,
+  useCategories,
+  useDeleteEntry,
+  useEntries,
+  useItems,
+  useRestoreEntries,
+} from '../../data/queries';
 import { useGenerateRecurring } from '../../data/recurring-queries';
-import { monthLabel, monthOf, shiftMonth } from '../../domain/dates';
+import { budgetsInUse } from '../../domain/budgets';
+import {
+  monthBounds,
+  monthLabel,
+  monthOf,
+  monthWindow,
+  sameDayIn,
+  shiftMonth,
+} from '../../domain/dates';
 import { groupByDay, totalsOf } from '../../domain/entries';
+import type { Labels } from '../../domain/labels';
 import { categoryLabel, inView } from '../../domain/owners';
-import { receiptIdOf } from '../../domain/receipt-entries';
+import { likelyDuplicates } from '../../domain/receipt-groups';
+import { BudgetStrip } from '../components/budget-strip';
 import { Gate } from '../components/gate';
 import { ReceiptImport } from '../components/receipt-import';
+import { Stepper } from '../components/stepper';
 import { useMoneyView } from '../components/use-money-view';
 import { ViewChips } from '../components/view-chips';
 
-const openEntry = (id?: string) =>
-  router.push(id ? { pathname: '/money/entry', params: { id } } : '/money/entry');
-
-// An entry made from a receipt is read-only here: a tap opens the receipt it came from.
-const openReceipt = (id: string) =>
-  router.push({ pathname: '/wallet/receipt/[id]', params: { id } });
+/** A new entry in the month being looked at: today, or the same day of another month. */
+const addEntry = (month: string, today: string) =>
+  router.push(
+    month === monthOf(today)
+      ? '/money/entry'
+      : { pathname: '/money/entry', params: { date: sameDayIn(month, today) } },
+  );
 
 /** Money's entry screen: the open space, one month at a time, newest day first. */
 export function MoneyHome() {
   const today = useToday();
+  const [month, setMonth] = useState(monthOf(today));
   const generate = useGenerateRecurring();
   const { mutate } = generate;
 
@@ -63,7 +87,13 @@ export function MoneyHome() {
             <GlassButton
               icon={{ ios: 'chart.bar', android: 'bar_chart', web: 'bar_chart' }}
               label="Overview"
-              onPress={() => router.push('/money/overview')}
+              onPress={() =>
+                router.push(
+                  month === monthOf(today)
+                    ? '/money/overview'
+                    : { pathname: '/money/overview', params: { month } },
+                )
+              }
               testID="money-overview-open"
             />
             <GlassButton
@@ -75,253 +105,152 @@ export function MoneyHome() {
             <GlassButton
               icon={{ ios: 'plus', android: 'add', web: 'add' }}
               label="Add entry"
-              onPress={() => openEntry()}
+              onPress={() => addEntry(month, today)}
               testID="money-add"
             />
           </View>
         </View>
-        <MoneyContent today={today} />
+        <MoneyContent today={today} month={month} onMonth={setMonth} />
       </SafeAreaView>
     </Wallpaper>
   );
 }
 
 // Four states, data first: cached data stays visible if a refetch fails (07 §1, 14 §3).
-function MoneyContent({ today }: { today: string }) {
+function MoneyContent({
+  today,
+  month,
+  onMonth,
+}: {
+  today: string;
+  month: string;
+  onMonth: (month: string) => void;
+}) {
   const insets = useSafeAreaInsets();
-  const entries = useEntries();
+  const range = monthWindow(month);
+  const entries = useEntries(range);
+  const items = useItems(range);
+  const later = useEntries({ from: monthBounds(shiftMonth(month, 1)).from });
   const categories = useCategories();
+  const budgets = useBudgets();
   const scope = useMoneyView();
-  const [month, setMonth] = useState(monthOf(today));
+  const remove = useDeleteEntry();
+  const restore = useRestoreEntries();
+  const [swiped, setSwiped] = useState<SwipedRow>(null);
+  const [removed, setRemoved] = useState<Removed | null>(null);
 
-  const monthEntries = (entries.data ?? []).filter(
-    (entry) => inView(entry, scope.view) && monthOf(entry.date) === month,
-  );
-  const ready = [entries, categories, ...scope.queries].every((query) => query.data !== undefined);
+  const ofMonth = (entries.data ?? []).filter((entry) => monthOf(entry.date) === month);
+  const mine = ofMonth.filter((entry) => inView(entry, scope.view));
+  const queries = [entries, items, categories, budgets, ...scope.queries];
+  const ready = queries.every((query) => query.data !== undefined);
   const showOwner = scope.view === 'all' && scope.live.length > 0;
-  const names = new Map((categories.data ?? []).map((c) => [c.id, categoryLabel(c, showOwner)]));
-  const owners = new Map(scope.businesses.map((b) => [b.id, b.name]));
+  const labels: Labels = {
+    categories: new Map((categories.data ?? []).map((c) => [c.id, categoryLabel(c, showOwner)])),
+    businesses: new Map(scope.businesses.map((b) => [b.id, b.name])),
+    split: new Set((items.data ?? []).map((item) => item.entryId)),
+  };
+  // Months to come open up only when something is planned in them.
+  const planned = (later.data ?? []).some(
+    (entry) => monthOf(entry.date) > month && inView(entry, scope.view),
+  );
+  const canGoOn = month < monthOf(today) || planned;
+
+  const deleteEntry = (entry: Entry) =>
+    remove.mutate(entry.id, {
+      onSuccess: setRemoved,
+      onError: () =>
+        showSnackbar({ message: 'Could not delete the entry. Try again.', tone: 'error' }),
+    });
+  const undo = () => {
+    if (!removed) return;
+    restore.mutate(removed, {
+      onError: () => showSnackbar({ message: 'Could not bring the entry back.', tone: 'error' }),
+    });
+    setRemoved(null);
+  };
+
   // Day by day, only the days on screen are rendered: a busy month is hundreds of rows.
   return (
-    <FlatList
-      data={ready ? groupByDay(monthEntries) : []}
-      keyExtractor={(day) => day.date}
-      renderItem={({ item }) => (
-        <Day day={item} names={names} owners={owners} showOwner={showOwner} />
-      )}
-      ListHeaderComponent={
-        <View style={styles.listHeader}>
-          <ThemedText type="title" role="heading" testID="money-title">
-            Money
-          </ThemedText>
-          <ReceiptImport />
-          <ViewChips view={scope.view} businesses={scope.live} onChange={scope.setView} />
-          <MonthSwitcher
-            month={month}
-            onPrevious={() => setMonth(shiftMonth(month, -1))}
-            onNext={month < monthOf(today) ? () => setMonth(shiftMonth(month, 1)) : undefined}
+    <>
+      <FlatList
+        data={ready ? groupByDay(mine) : []}
+        keyExtractor={(day) => day.date}
+        renderItem={({ item }) => (
+          <Day
+            day={item}
+            today={today}
+            labels={labels}
+            showOwner={showOwner}
+            duplicates={likelyDuplicates(item.entries)}
+            swiped={swiped}
+            onSwipe={setSwiped}
+            onDelete={deleteEntry}
           />
-          <Gate queries={[entries, categories, ...scope.queries]} id="money">
-            <MonthSummary entries={monthEntries} />
-          </Gate>
-        </View>
-      }
-      ItemSeparatorComponent={DayGap}
-      contentContainerStyle={[styles.width, { paddingBottom: insets.bottom + Spacing.five }]}
-      testID="money-content"
-    />
+        )}
+        ListHeaderComponent={
+          <View style={styles.listHeader}>
+            <ThemedText type="title" role="heading" testID="money-title">
+              Money
+            </ThemedText>
+            <ReceiptImport />
+            <ViewChips view={scope.view} businesses={scope.live} onChange={scope.setView} />
+            <Stepper
+              label={monthLabel(month)}
+              unit="month"
+              onPrevious={() => onMonth(shiftMonth(month, -1))}
+              onNext={canGoOn ? () => onMonth(shiftMonth(month, 1)) : undefined}
+              idPrefix="money-month"
+            />
+            <Gate queries={queries} id="money">
+              {mine.length === 0 ? (
+                <EmptyState
+                  title="Nothing this month"
+                  description="Add what you earn and spend, and it adds up here."
+                  action={
+                    <PrimaryButton
+                      label="Add entry"
+                      onPress={() => addEntry(month, today)}
+                      testID="money-empty-add"
+                    />
+                  }
+                  testID="money-empty"
+                />
+              ) : (
+                <MonthTotals totals={totalsOf(mine)} />
+              )}
+              <BudgetStrip
+                budgets={budgetsInUse(
+                  ofMonth,
+                  items.data ?? [],
+                  categories.data ?? [],
+                  budgets.data ?? [],
+                  scope.view,
+                  month,
+                )}
+                month={month}
+              />
+            </Gate>
+          </View>
+        }
+        ItemSeparatorComponent={DayGap}
+        contentContainerStyle={[styles.width, { paddingBottom: insets.bottom + Spacing.six }]}
+        testID="money-content"
+      />
+      {removed ? (
+        <UndoBar
+          key={removed.entries[0]?.id}
+          message="Entry deleted"
+          onUndo={undo}
+          onDismiss={() => setRemoved(null)}
+          idPrefix="money"
+        />
+      ) : null}
+    </>
   );
 }
 
 function DayGap() {
   return <View style={styles.dayGap} />;
-}
-
-function MonthSwitcher({
-  month,
-  onPrevious,
-  onNext,
-}: {
-  month: string;
-  onPrevious: () => void;
-  onNext?: () => void;
-}) {
-  return (
-    <View style={styles.switcher}>
-      <Arrow label="Previous month" glyph="‹" onPress={onPrevious} testID="money-month-prev" />
-      <ThemedText type="headline" role="heading" testID="money-month-label">
-        {monthLabel(month)}
-      </ThemedText>
-      <Arrow label="Next month" glyph="›" onPress={onNext} testID="money-month-next" />
-    </View>
-  );
-}
-
-function Arrow({
-  label,
-  glyph,
-  onPress,
-  testID,
-}: {
-  label: string;
-  glyph: string;
-  onPress?: () => void;
-  testID: string;
-}) {
-  return (
-    <Pressable
-      role="button"
-      aria-label={label}
-      aria-disabled={!onPress}
-      disabled={!onPress}
-      onPress={onPress}
-      testID={testID}
-      style={[styles.arrow, !onPress && styles.disabled]}>
-      <ThemedText type="headline" themeColor="accentText" aria-hidden>
-        {glyph}
-      </ThemedText>
-    </Pressable>
-  );
-}
-
-/** The month's totals, or the empty state when nothing was added in it. */
-function MonthSummary({ entries }: { entries: Entry[] }) {
-  if (entries.length === 0) {
-    return (
-      <EmptyState
-        title="Nothing this month"
-        description="Add what you earn and spend, and it adds up here."
-        action={
-          <PrimaryButton label="Add entry" onPress={() => openEntry()} testID="money-empty-add" />
-        }
-        testID="money-empty"
-      />
-    );
-  }
-  const totals = totalsOf(entries);
-  return (
-    <GlassSurface
-      kind="glass"
-      radius={Layout.radius.row}
-      style={styles.totals}
-      testID="money-totals">
-      <View style={styles.totalsRow}>
-        <Total label="Income" value={totals.income} testID="money-total-income" />
-        <Total label="Spent" value={totals.expense} testID="money-total-expense" />
-        <Total label="Balance" value={totals.balance} testID="money-total-balance" />
-      </View>
-      <ThemedText
-        type="footnote"
-        themeColor="textTertiary"
-        style={styles.note}
-        testID="money-totals-note">
-        Totals in RSD
-      </ThemedText>
-    </GlassSurface>
-  );
-}
-
-function Day({
-  day,
-  names,
-  owners,
-  showOwner,
-}: {
-  day: { date: string; entries: Entry[] };
-  names: Map<string, string>;
-  owners: Map<string, string>;
-  showOwner: boolean;
-}) {
-  return (
-    <View style={styles.day} testID={`money-day-${day.date}`}>
-      <ThemedText type="listHeader">{day.date}</ThemedText>
-      <GlassSurface kind="glass" blur={false} radius={Layout.radius.row} style={styles.rows}>
-        {day.entries.map((entry) => (
-          <EntryRow
-            key={entry.id}
-            entry={entry}
-            names={names}
-            owner={
-              showOwner
-                ? entry.space === 'private'
-                  ? 'Private'
-                  : (owners.get(entry.businessId ?? '') ?? 'Business')
-                : null
-            }
-            source={owners.get(entry.businessId ?? '') ?? 'Business'}
-          />
-        ))}
-      </GlassSurface>
-    </View>
-  );
-}
-
-function Total({ label, value, testID }: { label: string; value: number; testID: string }) {
-  return (
-    <View style={styles.total} testID={testID}>
-      <ThemedText type="footnote" themeColor="textTertiary">
-        {label}
-      </ThemedText>
-      <ThemedText
-        type="headline"
-        themeColor={value < 0 ? 'danger' : 'text'}
-        numberOfLines={1}
-        adjustsFontSizeToFit>
-        {formatWhole(value)}
-      </ThemedText>
-    </View>
-  );
-}
-
-function EntryRow({
-  entry,
-  names,
-  owner,
-  source,
-}: {
-  entry: Entry;
-  names: Map<string, string>;
-  owner: string | null;
-  /** The business a payout comes from. */
-  source: string;
-}) {
-  const title =
-    entry.kind === 'payout'
-      ? `Payout ${source} → Private`
-      : (names.get(entry.categoryId ?? '') ?? 'Split');
-  // A payout is an inflow in Private and an outflow of Business.
-  const outflow =
-    entry.kind === 'expense' || (entry.kind === 'payout' && entry.space === 'business');
-  // A refund is a negative expense: money coming back.
-  const leaves = outflow ? entry.amountMinor >= 0 : entry.amountMinor < 0;
-  const amount = `${leaves ? '−' : '+'}${formatExact(Math.abs(entry.amountMinor), entry.currency)}`;
-  const receiptId = receiptIdOf(entry.sourceRef);
-  const subtitle = [owner, receiptId ? 'Wallet' : null, entry.note].filter(Boolean).join(' · ');
-  return (
-    <Pressable
-      role="button"
-      aria-label={`${title}, ${amount}`}
-      onPress={() => (receiptId ? openReceipt(receiptId) : openEntry(entry.id))}
-      testID={`money-entry-${entry.id}`}
-      style={styles.entry}>
-      <View style={styles.entryText}>
-        <ThemedText>{title}</ThemedText>
-        {subtitle ? (
-          <ThemedText type="footnote" themeColor="textTertiary">
-            {subtitle}
-          </ThemedText>
-        ) : null}
-      </View>
-      <View style={styles.amounts}>
-        <ThemedText>{amount}</ThemedText>
-        {entry.currency !== 'RSD' ? (
-          <ThemedText type="footnote" themeColor="textTertiary">
-            {formatExact(entry.amountRsdMinor)}
-          </ThemedText>
-        ) : null}
-      </View>
-    </Pressable>
-  );
 }
 
 const styles = StyleSheet.create({
@@ -336,33 +265,4 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', gap: Spacing.two },
   listHeader: { gap: Layout.sectionGap, marginBottom: Layout.sectionGap },
   dayGap: { height: Layout.sectionGap },
-  switcher: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.three,
-  },
-  arrow: {
-    minWidth: Layout.minTouchAndroid,
-    minHeight: Layout.minTouchAndroid,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  disabled: { opacity: 0.35 },
-  totals: { padding: Spacing.three, gap: Spacing.two },
-  totalsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: Spacing.two },
-  note: { textAlign: 'right' },
-  total: { flex: 1, gap: Spacing.one },
-  day: { gap: Layout.labelGap },
-  rows: { paddingHorizontal: Spacing.three },
-  entry: {
-    minHeight: Layout.minTouchAndroid,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.three,
-    paddingVertical: Spacing.two,
-  },
-  entryText: { flex: 1 },
-  amounts: { alignItems: 'flex-end' },
 });

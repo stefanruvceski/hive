@@ -25,6 +25,7 @@ export function ViewChips({
       value={view}
       onChange={onChange}
       idPrefix="money-view"
+      label="Show"
     />
   );
 }

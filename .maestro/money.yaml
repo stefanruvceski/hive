@@ -1,4 +1,4 @@
-# Money: opens from its Home card, adds an expense and sees it in the month.
+# Money: opens from its Home card, adds an expense, sees it in the month and finds it in Search.
 appId: com.ruvceski.hive.dev
 tags:
   - money
@@ -13,12 +13,26 @@ tags:
 - tapOn:
     id: 'money-entry-amount'
 - inputText: '12.50'
+- hideKeyboard
+- tapOn:
+    id: 'money-entry-category-.*'
+- scrollUntilVisible:
+    element:
+      id: 'money-entry-note'
 - tapOn:
     id: 'money-entry-note'
 - inputText: 'Maestro lunch'
 - hideKeyboard
 - tapOn:
-    id: 'money-entry-category-.*'
-- tapOn:
     id: 'money-entry-save'
-- assertVisible: 'Maestro lunch'
+# The row is one element whose label also has the category and the amount.
+- assertVisible: '.*Maestro lunch.*'
+- tapOn:
+    id: 'money-search-open'
+- tapOn:
+    id: 'money-search-query'
+- inputText: 'Maestro lunch'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'money-search-result-.*'

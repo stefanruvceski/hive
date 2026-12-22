@@ -3,13 +3,15 @@ import { router } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { MoneyHome } from './index';
+import { useBudgets } from '../../data/budget-queries';
 import { useBusinesses } from '../../data/business-queries';
-import { useActiveView, useCategories, useEntries, useSetView } from '../../data/queries';
+import { useActiveView, useCategories, useEntries, useItems, useSetView } from '../../data/queries';
 import { useReceiptSync } from '../../data/receipt-import';
 import { useGenerateRecurring } from '../../data/recurring-queries';
 import { category, entry, loaded, metrics } from '../test-data';
 
 jest.mock('../../data/queries');
+jest.mock('../../data/budget-queries');
 jest.mock('../../data/business-queries');
 jest.mock('../../data/receipt-import');
 jest.mock('../../data/recurring-queries');
@@ -21,6 +23,8 @@ beforeEach(() => {
   jest.mocked(useSetView).mockReturnValue({ mutate: jest.fn() } as never);
   jest.mocked(useGenerateRecurring).mockReturnValue({ mutate: jest.fn() } as never);
   jest.mocked(useCategories).mockReturnValue(loaded([category('food', { name: 'Food' })]));
+  jest.mocked(useItems).mockReturnValue(loaded([]));
+  jest.mocked(useBudgets).mockReturnValue(loaded([]));
   jest.mocked(useActiveView).mockReturnValue(loaded('private'));
   jest.mocked(useBusinesses).mockReturnValue(loaded([]));
   jest
@@ -47,10 +51,12 @@ describe('MoneyHome with Wallet receipts', () => {
       );
     await renderHome();
 
-    expect(screen.getByTestId('money-entry-a')).toHaveTextContent(/Wallet · Maxi 12/);
+    // Both lines are one row (F2): the shop, then where it comes from; a tap shows the lines.
+    expect(screen.getByTestId('money-receipt-r1')).toHaveTextContent(/Maxi 12.*Wallet · 2 items/);
+    await userEvent.setup().press(screen.getByTestId('money-receipt-r1'));
     expect(screen.getByTestId('money-entry-a')).toHaveTextContent(/−100 RSD/);
     expect(screen.getByTestId('money-entry-b')).toHaveTextContent(/\+50 RSD/);
-    await userEvent.setup().press(screen.getByTestId('money-entry-a'));
+    await userEvent.setup().press(screen.getByTestId('money-receipt-open-r1'));
     expect(router.push).toHaveBeenCalledWith({
       pathname: '/wallet/receipt/[id]',
       params: { id: 'r1' },

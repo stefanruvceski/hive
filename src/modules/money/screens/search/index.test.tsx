@@ -64,7 +64,8 @@ describe('MoneySearch', () => {
     await user.press(screen.getByTestId('money-search-category-fun'));
     expect(screen.getByTestId('money-search-result-b')).toBeOnTheScreen();
     await user.press(screen.getByTestId('money-search-clear'));
-    await user.type(screen.getByTestId('money-search-from'), '2026-11-01');
+    // Dates are picked, not typed (F19).
+    await user.press(screen.getByTestId('money-search-dates-month'));
     expect(screen.queryByTestId('money-search-result-b')).not.toBeOnTheScreen();
   });
 

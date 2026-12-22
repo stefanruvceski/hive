@@ -43,8 +43,8 @@ describe('moneyHomeSummary', () => {
     expect(summary).toMatchObject({
       kind: 'message',
       caption: 'Private',
-      headline: '4,000',
-      body: '1,000 spent',
+      headline: '4.000',
+      body: '1.000 spent',
       footnote: 'RSD',
     });
   });
@@ -57,18 +57,18 @@ describe('moneyHomeSummary', () => {
     ];
 
     expect(summarize(entries, 'f1')).toMatchObject({
-      body: '2,000 spent',
+      body: '2.000 spent',
       caption: 'Shop',
     });
     expect(summarize(entries, 'all')).toMatchObject({
-      body: '3,000 spent',
+      body: '3.000 spent',
       caption: 'All',
     });
   });
 
   it('shows a minus for a negative balance', () => {
     expect(summarize([entry('a')], 'private')).toMatchObject({
-      headline: '−1,000',
+      headline: '−1.000',
     });
   });
 
