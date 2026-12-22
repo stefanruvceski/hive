@@ -70,6 +70,33 @@ export const coreEventCursor = sqliteTable('core_event_cursor', {
 });
 
 /**
+ * Events a consumer failed to handle: how often, and why. After `MAX_ATTEMPTS` the outbox steps over
+ * the event, so one bad event never blocks the ones behind it.
+ */
+export const coreEventFailures = sqliteTable(
+  'core_event_failures',
+  {
+    consumer: text('consumer').notNull(),
+    eventId: integer('event_id').notNull(),
+    attempts: integer('attempts').notNull(),
+    error: text('error').notNull(),
+    /** Epoch milliseconds of the last attempt. */
+    failedAt: integer('failed_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.consumer, table.eventId] })],
+);
+
+/** The last errors the app ran into, for "Report a problem". Stays on the phone; capped in size. */
+export const coreErrorLog = sqliteTable('core_error_log', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  /** Epoch milliseconds. */
+  at: integer('at').notNull(),
+  /** Where it came from: `query`, `mutation`, `render`, … */
+  source: text('source').notNull(),
+  message: text('message').notNull(),
+});
+
+/**
  * The businesses the user runs, shared by every module (ADR 0004). Money owners, Wallet receipts
  * and their buyer all point at the same row; the PIB (Serbian tax number) tells two apart.
  */

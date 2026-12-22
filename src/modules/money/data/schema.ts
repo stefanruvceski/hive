@@ -25,7 +25,7 @@ export type EntryKind = (typeof entryKinds)[number];
 export const categoryKinds = ['expense', 'income'] as const;
 export type CategoryKind = (typeof categoryKinds)[number];
 
-export const frequencies = ['weekly', 'monthly'] as const;
+export const frequencies = ['weekly', 'fortnightly', 'monthly', 'quarterly', 'yearly'] as const;
 export type Frequency = (typeof frequencies)[number];
 
 /** Small key/value store for this module's own choices (the open view, …). */
@@ -40,6 +40,8 @@ export const moneyCategories = sqliteTable('money_categories', {
   kind: text('kind', { enum: categoryKinds }).notNull(),
   name: text('name').notNull(),
   emoji: text('emoji').notNull(),
+  /** Which default category it is (`food`, `other`, …), whatever its name; null = made by the user. */
+  key: text('key'),
   position: integer('position').notNull(),
   /** Archived categories stay on old entries but are not offered for new ones. */
   archivedAt: text('archived_at'),
@@ -67,19 +69,29 @@ export const moneyEntries = sqliteTable(
     note: text('note').notNull().default(''),
     /** The two halves of one payout share it. */
     pairId: text('pair_id'),
-    /** The rule that created it; with `date` it is unique, so a rule never creates a day twice. */
+    /** The rule that created it. */
     recurringId: text('recurring_id'),
+    /**
+     * The day of the rule this entry stands for; with `recurringId` it is unique, so a rule never
+     * creates a day twice even when the entry's own `date` was changed.
+     */
+    occurrenceDate: text('occurrence_date'),
     createdAt: text('created_at').notNull(),
     /** Which module made the entry (`wallet`); null = typed by hand. Such entries are read-only. */
     source: text('source'),
     /** Stable id within the source (`wallet:<receiptId>:<line>`): re-delivered events never duplicate. */
     sourceRef: text('source_ref'),
+    /** What was bought, for one line of a receipt. */
+    itemName: text('item_name'),
+    /** The user picked the category of an imported entry: later updates of the receipt keep it. */
+    categoryManual: integer('category_manual', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [
-    index('money_entries_space_date').on(table.space, table.date),
+    // Months, days and totals read a date range of both spaces.
+    index('money_entries_date').on(table.date),
     // Deleting one half of a payout finds the other half.
     index('money_entries_pair').on(table.pairId),
-    uniqueIndex('money_entries_recurring_day').on(table.recurringId, table.date),
+    uniqueIndex('money_entries_recurring_occurrence').on(table.recurringId, table.occurrenceDate),
     uniqueIndex('money_entries_source_ref').on(table.sourceRef),
   ],
 );
@@ -102,6 +114,14 @@ export const moneyItems = sqliteTable(
   },
   (table) => [index('money_items_entry').on(table.entryId)],
 );
+
+/** The category the user chose for a shop's receipts, by the shop's PIB. */
+export const moneyShopCategories = sqliteTable('money_shop_categories', {
+  tin: text('tin').primaryKey(),
+  categoryId: text('category_id')
+    .notNull()
+    .references(() => moneyCategories.id),
+});
 
 /** Rates seen for a currency on a day: from the source or typed by hand. */
 export const moneyRates = sqliteTable(
@@ -143,9 +163,14 @@ export const moneyRecurring = sqliteTable('money_recurring', {
     .references(() => moneyCategories.id),
   note: text('note').notNull().default(''),
   frequency: text('frequency', { enum: frequencies }).notNull(),
-  /** Weekday 1–7 (Monday = 1) for weekly, day of month 1–31 for monthly. */
+  /** Weekday 1–7 (Monday = 1) for weekly and fortnightly, else day of month 1–31. */
   day: integer('day').notNull(),
   startDate: text('start_date').notNull(),
   /** Set when the rule is stopped; later days create nothing. */
   endDate: text('end_date'),
+  /**
+   * The rule has been handled up to and including this day: only later days create entries, so a
+   * deleted or moved entry never comes back. Null on rules from before this column.
+   */
+  generatedThrough: text('generated_through'),
 });

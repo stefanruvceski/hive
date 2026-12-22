@@ -1,5 +1,12 @@
 import { index, integer, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
+/**
+ * What was printed: only `normal` and `advance` receipts are money spent. Stored by value — never
+ * rename.
+ */
+export const receiptKinds = ['normal', 'advance', 'proforma', 'copy', 'training'] as const;
+export type ReceiptKind = (typeof receiptKinds)[number];
+
 // Wallet tables. Every table name starts with `wallet_` so modules never collide in hive.db.
 // After changing this file run `pnpm db:generate` and commit the new migration (07 §8).
 
@@ -43,6 +50,7 @@ export const walletReceipts = sqliteTable(
     time: text('time'),
     invoiceNumber: text('invoice_number'),
     refund: integer('refund', { mode: 'boolean' }).notNull().default(false),
+    kind: text('kind', { enum: receiptKinds }).notNull().default('normal'),
     payment: text('payment'),
     /** The receipt as printed. */
     journal: text('journal'),
@@ -54,6 +62,12 @@ export const walletReceipts = sqliteTable(
     /** The owner was set by hand; reading the receipt again keeps it. */
     ownerManual: integer('owner_manual', { mode: 'boolean' }).notNull().default(false),
     starred: integer('starred', { mode: 'boolean' }).notNull().default(false),
+    /** Local ISO date until which the receipt is worth keeping (return, warranty). */
+    keepUntil: text('keep_until'),
+    /** How many times the tax office was asked without an answer that settles it. */
+    attempts: integer('attempts').notNull().default(0),
+    /** Epoch milliseconds before which it is not asked again by itself. */
+    nextTryAt: integer('next_try_at'),
   },
   (table) => [
     // Receipts still to read (pending, failed) are retried in one query.

@@ -44,6 +44,8 @@ export const habitsHabits = sqliteTable('habits_habits', {
   aggregation: text('aggregation', { enum: aggregations }).notNull().default('sum'),
   /** A habit to quit: done when held out (yes/no) or when the amount stays at or under `target`. */
   quit: integer('quit', { mode: 'boolean' }).notNull().default(false),
+  /** The habit's own reminder, `HH:MM` local time; null = only the part of the day's reminder. */
+  reminderTime: text('reminder_time'),
 });
 
 /** The days a habit was done: one row per habit and local date. No row = not done that day. */
@@ -57,6 +59,13 @@ export const habitsCompletions = sqliteTable(
     date: text('date').notNull(),
     /** What a measurable habit was given that day; null is a plain "done". */
     amount: real('amount'),
+    /**
+     * Whether the day met the goal the habit had when it was logged, so editing the goal later
+     * never rewrites past days. Null on rows from before this column: judged by today's goal.
+     */
+    done: integer('done', { mode: 'boolean' }),
+    /** The day was skipped on purpose (ill, travelling): it neither counts nor breaks a streak. */
+    skipped: integer('skipped', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.habitId, table.date] }),
