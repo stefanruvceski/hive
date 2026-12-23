@@ -1,0 +1,214 @@
+import { addDays, momentOf } from './days';
+import { newsFor, personalBest } from './news';
+import { planNotices } from './notices';
+import { defaultPrefs, noticeKinds } from './prefs';
+import { badges, challenges, goalDate, weightPerWeek, weightTrend, yearStats } from './progress';
+import { bedtimeSpread, nightClock, nightStats, regularity, scoreWord, sleepDebt } from './sleep';
+import { activity, exercise, night, session, testData, wellness } from './test-data';
+
+const today = '2026-12-23'; // a Wednesday
+
+describe('sleep', () => {
+  const good = night(today, [
+    ['awake', 10],
+    ['light', 240],
+    ['deep', 90],
+    ['awake', 5],
+    ['rem', 110],
+    ['awake', 1],
+    ['light', 30],
+  ]);
+
+  it('measures a night', () => {
+    const stats = nightStats(good);
+    expect(stats).toMatchObject({
+      inBed: 486,
+      asleep: 470,
+      deep: 90,
+      rem: 110,
+      light: 270,
+      latency: 10,
+      awakeInside: 6,
+      awakenings: 1,
+      efficiency: 97,
+      staged: true,
+    });
+    expect(stats.score).toBeGreaterThan(95);
+    expect(scoreWord(stats.score)).toBe('Excellent');
+    expect(nightClock(good.start, good)).toBe('00:00');
+  });
+
+  it('scores a night without stages on what it knows', () => {
+    const plain = { ...good, stages: [] };
+    expect(nightStats(plain)).toMatchObject({ staged: false, score: 100, deep: 0 });
+    const short = night(today, [['light', 200], ['awake', 90], ['light', 60]]); // prettier-ignore
+    expect(scoreWord(nightStats(short).score)).toBe('Poor');
+  });
+
+  it('knows regular nights from irregular ones', () => {
+    const nights = (shift: (index: number) => number) =>
+      Array.from({ length: 7 }, (_, index) =>
+        night(addDays(today, index - 6), [['asleep', 480]], shift(index)),
+      );
+    expect(regularity(nights(() => 0), today)).toBe(100); // prettier-ignore
+    expect(regularity(nights((i) => (i % 2) * 120), today)).toBeLessThan(75); // prettier-ignore
+    expect(regularity(nights(() => 0).slice(0, 4), today)).toBeNull();
+    expect(bedtimeSpread(nights(() => 0), today)).toBe(0); // prettier-ignore
+    expect(bedtimeSpread(nights((i) => (i % 2) * 60), today)).toBeGreaterThan(25); // prettier-ignore
+  });
+
+  it('adds up what is missing', () => {
+    const nights = [360, 420, 510].map((minutes, index) =>
+      night(addDays(today, index - 2), [['asleep', minutes]]),
+    );
+    // 90 + 30 short, 60 over (repays at most half).
+    expect(sleepDebt(nights, today, 7.5)).toBe(60);
+  });
+});
+
+describe('weight', () => {
+  const weights = Array.from({ length: 28 }, (_, index) => ({
+    date: addDays(today, index - 27),
+    kg: 84 - index * 0.05,
+    source: 'watch' as const,
+  }));
+
+  it('fits a trend and says when the goal comes', () => {
+    const trend = weightTrend(weights);
+    const perWeek = weightPerWeek(trend, today);
+    expect(perWeek).toBeCloseTo(-0.33, 1);
+    expect(goalDate(82.7, 82, -0.35, today)).toBe(addDays(today, 14));
+    expect(goalDate(82.7, 85, -0.35, today)).toBeNull();
+    expect(goalDate(82.7, 82, null, today)).toBeNull();
+    expect(weightPerWeek(trend.slice(0, 3), today)).toBeNull();
+  });
+});
+
+const swings = (date: string, kg: number, more = {}) =>
+  session(date, [exercise('kb-swing', [[kg, 10], [kg, 10]])], more); // prettier-ignore
+
+describe('challenges, badges and the year', () => {
+  const data = testData({
+    activities: [
+      activity('2026-12-07', 'Swim', { meters: 3200, seconds: 4000 }),
+      activity('2026-12-11', 'Run', { meters: 10_400, seconds: 3400, time: '06:30' }),
+      activity('2025-06-11', 'Run', { meters: 5000 }),
+    ],
+    sessions: [
+      swings('2026-12-08', 16, { saunaMinutes: 60 }),
+      swings('2026-12-15', 20, { saunaMinutes: 60, kind: 'strength-upper' }),
+    ],
+    wellness: [wellness('2026-12-08', { hrv: 60, sleepSeconds: 27_000 })],
+  });
+
+  it('follows the month', () => {
+    const list = challenges(data, today);
+    expect(list.find((entry) => entry.id === 'swim')?.current).toBeCloseTo(3.2);
+    expect(list.find((entry) => entry.id === 'sauna')).toMatchObject({ current: 2, done: false });
+    expect(list.find((entry) => entry.id === 'plan')?.current).toBe(4);
+  });
+
+  it('hands out badges on the day they were earned', () => {
+    const earned = badges(data, today).filter((badge) => badge.earnedOn);
+    expect(earned.map((badge) => [badge.id, badge.earnedOn])).toEqual([
+      ['first', '2026-12-08'],
+      ['swim-3', '2026-12-07'],
+      ['run-10', '2026-12-11'],
+    ]);
+  });
+
+  it('sums up the year', () => {
+    expect(yearStats(data, 2026, today)).toMatchObject({
+      done: 4,
+      activeDays: 4,
+      longestRunKm: 10.4,
+      strengthWorkouts: 2,
+      liftedKg: 720,
+      records: 1,
+      topExercise: 'kb-swing',
+      saunaHours: 2,
+      bestMonth: { name: 'December', done: 4 },
+      longestStreak: 0,
+      hrv: 60,
+    });
+  });
+});
+
+describe('news', () => {
+  it('tells about the workout, a personal best and new badges', () => {
+    const runs = [40, 30, 20].map((back) =>
+      activity(addDays(today, -back), 'Run', { meters: 5000, seconds: 1700 }),
+    );
+    const walk = activity(today, 'Walk', { meters: 5000, seconds: 3000 });
+    const best = activity(addDays(today, -1), 'Run', { meters: 5000, seconds: 1500 });
+    const data = testData({ activities: [...runs, best, walk], sessions: [swings(today, 16)] });
+    expect(personalBest(data, best)).toBe('Fastest run in 90 days: 5:00/km over 5,00 km.');
+    const kinds = newsFor(data, today).map((item) => item.kind);
+    expect(kinds).toEqual(expect.arrayContaining(['workout-done', 'personal-best', 'badge']));
+    const quiet = testData({
+      ...data,
+      prefs: { ...defaultPrefs, news: { badge: false, 'personal-best': false } },
+    });
+    expect(newsFor(quiet, today).map((item) => item.kind)).toEqual(['workout-done']);
+  });
+});
+
+describe('reminders', () => {
+  const all = Object.fromEntries(Object.keys(noticeKinds).map((kind) => [kind, true]));
+  const prefs = { ...defaultPrefs, notices: all };
+  const kindsOn = (data: ReturnType<typeof testData>, now: Date, day: string) =>
+    planNotices(data, now, today)
+      .filter((notice) => notice.date === day)
+      .map((notice) => notice.kind);
+
+  it('plans a week, only ahead of now', () => {
+    const now = momentOf(today, '07:00');
+    const notices = planNotices(testData({ prefs }), now, today);
+    expect(notices.every((notice) => notice.at > now)).toBe(true);
+    expect(new Set(notices.map((notice) => notice.id)).size).toBe(notices.length);
+    // Thursday: upper body at 06:00 with sauna.
+    expect(kindsOn(testData({ prefs }), now, addDays(today, 1))).toEqual(
+      expect.arrayContaining(['pre-workout', 'morning', 'evening', 'sauna']),
+    );
+    expect(kindsOn(testData({ prefs }), now, '2026-12-27')).toEqual(
+      expect.arrayContaining(['plan-review', 'coach', 'week-recap']),
+    );
+  });
+
+  it('takes a reminder away once the workout is done', () => {
+    const thursday = addDays(today, 1);
+    const now = momentOf(thursday, '12:00');
+    const kinds = (sessions: ReturnType<typeof session>[]) =>
+      planNotices(testData({ prefs, sessions }), now, thursday)
+        .filter((notice) => notice.date === thursday)
+        .map((notice) => notice.kind);
+    expect(kinds([])).toContain('evening');
+    const done = swings(thursday, 16, { kind: 'strength-upper', saunaMinutes: 15 });
+    expect(kinds([done])).not.toContain('evening');
+    expect(kinds([done])).not.toContain('sauna');
+  });
+
+  it('says what is missing: a workout, sleep, weight, the watch', () => {
+    const old = [activity(addDays(today, -10), 'Run')];
+    const data = testData({
+      prefs,
+      activities: old,
+      wellness: [wellness(today, { sleepSeconds: 20_000 })],
+      weights: [{ date: addDays(today, -9), kg: 80, source: 'manual' }],
+    });
+    const kinds = kindsOn(data, momentOf(today, '05:00'), today);
+    expect(kinds).toEqual(expect.arrayContaining(['missed', 'bedtime', 'weigh-in', 'rings']));
+    expect(kinds).not.toContain('evening');
+    // Sunday, Monday, Tuesday: strength, swim, strength; not enough to say the watch is silent.
+    expect(kinds).not.toContain('no-data');
+    const monday = '2026-12-28';
+    const silent = planNotices(data, momentOf(monday, '08:00'), monday);
+    expect(silent.map((notice) => notice.kind)).toContain('no-data');
+  });
+
+  it('keeps quiet when switched off', () => {
+    const off = Object.fromEntries(Object.keys(noticeKinds).map((kind) => [kind, false]));
+    const data = testData({ prefs: { ...defaultPrefs, notices: off } });
+    expect(planNotices(data, momentOf(today, '05:00'), today)).toEqual([]);
+  });
+});

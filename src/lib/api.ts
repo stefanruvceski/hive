@@ -149,3 +149,65 @@ export async function publicJson<T>(url: string, timeoutMs = DEFAULT_TIMEOUT_MS)
 export function publicText(url: string, timeoutMs = DEFAULT_TIMEOUT_MS): Promise<string> {
   return publicBody(url, timeoutMs);
 }
+
+export type RemoteRequest = {
+  method?: 'GET' | 'POST' | 'PUT';
+  headers?: Record<string, string>;
+  /** Text as it is, or a form. */
+  body?: string | Record<string, string>;
+  timeoutMs?: number;
+  /** Send and keep the host's cookies: only for a sign-in that needs them. */
+  cookies?: boolean;
+  /** Other hosts a redirect may end on. */
+  redirectHosts?: readonly string[];
+  maxBytes?: number;
+};
+
+export type RemoteAnswer = { status: number; text: string };
+
+const REMOTE_MAX_BYTES = 12 * KB * KB;
+
+/** `a=1&b=two`, as a form is sent. */
+export const formBody = (fields: Record<string, string>): string =>
+  Object.entries(fields)
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .join('&');
+
+/**
+ * A request to a service the user connected with their own key or account. The caller passes the
+ * credentials in `headers` and reads the status itself; a wrong status is an answer, not an error.
+ * https only, no cookies unless asked for, and a redirect to another host is refused, so a
+ * credential never travels further than the host it is for. Messages never carry the query, the
+ * headers or the answer.
+ */
+export async function remote(url: string, request: RemoteRequest = {}): Promise<RemoteAnswer> {
+  const parsed = new URL(url);
+  if (parsed.protocol !== 'https:') throw new BlockedUrlError();
+  const form = typeof request.body === 'object';
+  const method = request.method ?? 'GET';
+  const response = await fetch(url, {
+    method,
+    credentials: request.cookies ? 'include' : 'omit',
+    signal: AbortSignal.timeout(request.timeoutMs ?? 30_000),
+    headers: {
+      ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
+      ...request.headers,
+    },
+    ...(request.body === undefined
+      ? {}
+      : { body: typeof request.body === 'string' ? request.body : formBody(request.body) }),
+  });
+  const label = `${method} ${describe(parsed)}`;
+  if (response.url) {
+    const final = new URL(response.url);
+    const allowed = [parsed.host, ...(request.redirectHosts ?? [])];
+    if (final.protocol !== 'https:' || !allowed.includes(final.host)) {
+      throw new ApiError(0, `${label} was redirected away`);
+    }
+  }
+  const text = await response.text();
+  if (text.length > (request.maxBytes ?? REMOTE_MAX_BYTES)) {
+    throw new ApiError(0, `${label} answered too much`);
+  }
+  return { status: response.status, text };
+}

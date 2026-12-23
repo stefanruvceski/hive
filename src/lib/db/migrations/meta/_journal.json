@@ -169,6 +169,13 @@
       "when": 1797931310571,
       "tag": "0023_lethal_silver_sable",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "6",
+      "when": 1798035221911,
+      "tag": "0024_tired_legion",
+      "breakpoints": true
     }
   ]
 }

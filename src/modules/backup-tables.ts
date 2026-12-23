@@ -6,7 +6,8 @@
 // on purpose: `settings` (the backup folder is a URI only this phone can open, and the last-backup
 // time describes this phone), `home_app_usage` (a rolling 30-day open count) and the event outbox
 // (`core_events`, `core_event_cursor`, `core_event_failures`: in-flight work, cleared by the restore
-// itself) and `core_error_log` (what went wrong on this phone).
+// itself), `core_error_log` (what went wrong on this phone) and `health_syncs` (when this phone last
+// asked each service).
 import { coreBusinesses, homeApps, homeGroups } from '@/lib/db/schema';
 
 import {
@@ -16,6 +17,21 @@ import {
   habitsReminders,
   habitsTodos,
 } from './habits/data/schema';
+import {
+  healthActivities,
+  healthCoachNotes,
+  healthCustomExercises,
+  healthIntensity,
+  healthMarks,
+  healthNights,
+  healthPlanDays,
+  healthPrefs,
+  healthSessionExercises,
+  healthSessions,
+  healthSets,
+  healthWeights,
+  healthWellness,
+} from './health/data/schema';
 import {
   moneyBudgets,
   moneyCategories,
@@ -55,6 +71,19 @@ export const backupTables = [
   habitsMood,
   habitsTodos,
   habitsReminders,
+  healthPrefs,
+  healthPlanDays,
+  healthMarks,
+  healthActivities,
+  healthSessions,
+  healthSessionExercises,
+  healthSets,
+  healthCustomExercises,
+  healthWeights,
+  healthWellness,
+  healthNights,
+  healthIntensity,
+  healthCoachNotes,
   moneyPrefs,
   moneyCategories,
   moneyRecurring,

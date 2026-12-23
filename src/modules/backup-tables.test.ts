@@ -5,6 +5,7 @@ import { backupColumnTypes } from '@/lib/backup/app-backup';
 
 import { backupTables, tablesInEveryBackup } from './backup-tables';
 import * as habits from './habits/data/schema';
+import * as health from './health/data/schema';
 import * as money from './money/data/schema';
 import * as split from './split/data/schema';
 import * as wallet from './wallet/data/schema';
@@ -18,6 +19,7 @@ describe('backupTables', () => {
     expect(new Set(listed).size).toBe(listed.length);
     for (const table of [
       ...tablesOf(habits),
+      ...tablesOf(health).filter((table) => table !== health.healthSyncs),
       ...tablesOf(money),
       ...tablesOf(split),
       ...tablesOf(wallet),
@@ -34,6 +36,8 @@ describe('backupTables', () => {
     before('money_categories', 'money_entries');
     before('money_entries', 'money_items');
     before('habits_habits', 'habits_completions');
+    before('health_sessions', 'health_session_exercises');
+    before('health_session_exercises', 'health_sets');
     before('wallet_receipts', 'wallet_receipt_items');
     before('split_people', 'split_members');
     before('split_groups', 'split_expenses');

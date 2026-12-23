@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/expo-sqlite/migrator';
 
+import { forgetSecrets } from '../secrets';
 import { enableForeignKeys, getDb, releaseStatements, withoutForeignKeys } from './client';
 import migrations from './migrations/migrations';
 import { deleteSharedFiles } from './share-database';
@@ -9,8 +10,8 @@ import { deleteSnapshots } from './snapshots';
 const quoted = (name: string) => sql.identifier(name);
 
 /**
- * Deletes everything Hive keeps in its database, settings and the copies on the phone included, and
- * leaves it as on the first start. Backups in the user's own folder are not touched. The caller has
+ * Deletes everything Hive keeps in its database, settings, saved keys and the copies on the phone
+ * included, and leaves it as on the first start. Backups in the user's own folder are not touched. The caller has
  * asked the user twice and refreshes every query afterwards.
  *
  * The copies go last: until the tables are gone for good, they are still a way back.
@@ -32,6 +33,7 @@ export async function deleteAllData(): Promise<void> {
   enableForeignKeys();
   // Rewrites the file, so deleted rows do not stay readable in its free pages or its log.
   db.$client.execSync('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');
+  await forgetSecrets();
   deleteSnapshots();
   deleteSharedFiles();
 }

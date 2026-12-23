@@ -1,5 +1,6 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 
+import { healthKeys } from './keys';
 import type { Exercise } from '../exercises/types';
 import type { Tracks } from '../figure/types';
 
@@ -8,7 +9,7 @@ export type LoadedExercise = Exercise & { tracks: Tracks };
 /** Steps and movement of one exercise. The library is big, so it loads when the first one opens. */
 export const exerciseQuery = (id: string) =>
   queryOptions({
-    queryKey: ['health', 'exercise', id] as const,
+    queryKey: healthKeys.exercise(id),
     queryFn: async (): Promise<LoadedExercise | null> => {
       const [{ findExercise }, tracks] = await Promise.all([
         import('../exercises/library'),
