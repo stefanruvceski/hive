@@ -66,3 +66,8 @@ example
 
 # editors
 .idea/
+
+# The 3D figure, between steps (scripts/figure/body)
+scripts/figure/body/out/
+scripts/figure/body/*.np[yz]
+scripts/figure/body/*.json

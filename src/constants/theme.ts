@@ -425,3 +425,40 @@ export const Blur = {
 } as const;
 
 export const MaxContentWidth = 800;
+
+/**
+ * The 3D figure in Health: working muscles, iron, light. One set for both schemes on purpose, like a
+ * photograph; the scene behind it is transparent.
+ */
+/** Bands on the bells, as on competition kettlebells. */
+const bellColors: Record<number, string> = {
+  8: '#F472B6',
+  12: '#60A5FA',
+  16: '#FACC15',
+  20: '#A78BFA',
+  24: '#4ADE80',
+  28: '#FB923C',
+  32: '#F87171',
+};
+
+export const FigureColors = {
+  main: '#E8203F',
+  helping: '#F2913D',
+  rim: '#BFE3FF',
+  /** Rings of the eye: until this many degrees from its middle. */
+  eye: [
+    [10, '#0D0A09'],
+    [23, '#6A4A33'],
+    [25.5, '#33241B'],
+  ] as const,
+  eyeWhite: '#978D85',
+  iron: '#262B36',
+  steel: '#9AA3B2',
+  pad: '#2B3447',
+  mat: '#33506B',
+  sun: '#FFF4E6',
+  sky: '#A5DCFF',
+  air: '#EEF1FF',
+  ground: '#5A5560',
+  bell: (kg: number) => bellColors[kg] ?? '#CBD5E1',
+};

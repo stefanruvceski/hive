@@ -1,0 +1,35 @@
+# The 3D figure
+
+The exercises in Health are shown by one 3D person. Nothing here runs in the app or in CI; these are
+the tools that made the files in `assets/figure/` and `assets/exercises/`.
+
+| Step               | Command                                | Result                                                              |
+| ------------------ | -------------------------------------- | ------------------------------------------------------------------- |
+| Elbows and balance | `pnpm figure:bake`                     | `src/modules/health/exercises/tracks.json`, `catalog.json`          |
+| List pictures      | `pnpm figure:thumbs`                   | `assets/exercises/*.webp`, `src/modules/health/exercises/thumbs.ts` |
+| The body (rarely)  | the Python files in `body/`, see below | `assets/figure/*`                                                   |
+
+## Adding an exercise
+
+1. Add it to a file in `src/modules/health/exercises/`. Say only where the hips, trunk, feet and hands
+   are at a few moments (`poses.ts` has the common ones). Elbows, shoulder blades, forearm rotation and
+   balance are worked out by `src/modules/health/figure/rig.ts`.
+2. `pnpm figure:bake` prints every joint that would leave the range of a healthy person. Fix the
+   positions, never the limits.
+3. `pnpm figure:thumbs <id>`, look at the picture, then run it without an id to refresh `thumbs.ts`.
+4. `pnpm test src/modules/health/exercises` checks all of it again.
+
+## The body
+
+Made from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh and morph
+targets, which are released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (see
+`LICENSE.ASSETS.md` there). The muscles, relief, clothes and hair are drawn by our own scripts.
+
+```bash
+pip install numpy scipy pillow
+git clone --depth 1 https://github.com/makehumancommunity/makehuman /tmp/makehuman
+cd scripts/figure/body && mkdir -p out
+export MAKEHUMAN_DATA=/tmp/makehuman/makehuman/data
+python build_body.py raw.npz && python geo.py && python bake.py 1024 && python paint.py 1024 && python pack.py
+cp out/{albedo,detail,id}.png out/body.json ../../../assets/figure/
+```
