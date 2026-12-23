@@ -12,7 +12,7 @@ jest.mock('expo-router', () => ({
   useIsFocused: () => true,
   // The unsaved-changes guard (useConfirmDiscard) has its own test.
   useNavigation: () => ({ dispatch: jest.fn() }),
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.fn(() => () => undefined),
   router: { push: jest.fn(), back: jest.fn() },
 }));
 

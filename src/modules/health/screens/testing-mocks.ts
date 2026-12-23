@@ -11,7 +11,7 @@ export const mockRouter = () => ({
   },
   useLocalSearchParams: jest.fn(() => ({})),
   useNavigation: () => ({ dispatch: jest.fn() }),
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.fn(() => () => undefined),
   useIsFocused: () => true,
 });
 

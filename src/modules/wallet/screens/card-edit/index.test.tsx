@@ -14,7 +14,7 @@ jest.mock('expo-camera', () => ({
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
   useNavigation: () => ({ dispatch: jest.fn() }),
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.fn(() => () => undefined),
   router: { push: jest.fn(), back: jest.fn() },
 }));
 

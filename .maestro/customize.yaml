@@ -1,5 +1,6 @@
-# Customize Home (#31), the issue's "How to verify" with Habits, the only app of its group:
-#   1. Customize → tap Habits → Move here on Creative → Done → Habits is in Creative
+# Customize Home (#31), the issue's "How to verify" with Habits:
+#   1. Customize → move Habits, then Health (the other app of its group) to Creative → Done → both
+#      are in Creative and the empty group is gone
 #   2. Pin Habits → it is in the Dock; Hide it → gone from Home, listed under Hidden, then back
 #   3. Restart the app → everything kept
 # A full Dock and the folder of a group with more than four apps need five modules: covered by Jest
@@ -14,7 +15,7 @@ tags:
 - assertVisible:
     id: 'home-group-body-mind'
 
-# 1. Move Habits to Creative.
+# 1. Move Habits and Health to Creative.
 - tapOn:
     id: 'home-customize'
 - assertVisible:
@@ -23,11 +24,31 @@ tags:
     id: 'customize-app-habits'
 - assertVisible:
     id: 'customize-actions'
+# Past the actions bar, which floats over the bottom of the list.
 - scrollUntilVisible:
     element:
-      id: 'customize-group-creative-move-here'
+      id: 'customize-hidden'
+- waitForAnimationToEnd
 - tapOn:
     id: 'customize-group-creative-move-here'
+- scrollUntilVisible:
+    element:
+      id: 'customize-app-health'
+    direction: UP
+- waitForAnimationToEnd
+- tapOn:
+    id: 'customize-app-health'
+- scrollUntilVisible:
+    element:
+      id: 'customize-hidden'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'customize-group-creative-move-here'
+- scrollUntilVisible:
+    element:
+      id: 'customize-done'
+    direction: UP
+- waitForAnimationToEnd
 - tapOn:
     id: 'customize-done'
 - assertVisible:
@@ -46,6 +67,11 @@ tags:
 - eraseText: 20
 - inputText: 'Making'
 - pressKey: Enter
+- scrollUntilVisible:
+    element:
+      id: 'customize-done'
+    direction: UP
+- waitForAnimationToEnd
 - tapOn:
     id: 'customize-done'
 - assertVisible:
@@ -61,6 +87,11 @@ tags:
     id: 'customize-pin'
 - assertVisible:
     id: 'customize-dock-habits'
+- scrollUntilVisible:
+    element:
+      id: 'customize-done'
+    direction: UP
+- waitForAnimationToEnd
 - tapOn:
     id: 'customize-done'
 - assertVisible:
@@ -76,6 +107,11 @@ tags:
 - scrollUntilVisible:
     element:
       id: 'customize-hidden-habits'
+- scrollUntilVisible:
+    element:
+      id: 'customize-done'
+    direction: UP
+- waitForAnimationToEnd
 - tapOn:
     id: 'customize-done'
 - assertNotVisible:
@@ -91,8 +127,14 @@ tags:
     element:
       id: 'customize-group-creative-move-here'
     direction: UP
+- waitForAnimationToEnd
 - tapOn:
     id: 'customize-group-creative-move-here'
+- scrollUntilVisible:
+    element:
+      id: 'customize-done'
+    direction: UP
+- waitForAnimationToEnd
 - tapOn:
     id: 'customize-done'
 - assertVisible:

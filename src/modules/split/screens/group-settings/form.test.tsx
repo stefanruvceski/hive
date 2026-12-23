@@ -7,7 +7,7 @@ import { SplitGroupSettings } from './index';
 import { useArchiveGroup, useDeleteGroup, useSaveGroup, useSplitState } from '../../data/queries';
 import { expense, group, loaded, metrics, mutation, payment, state } from '../test-data';
 
-const mockPreventRemove = jest.fn();
+const mockPreventRemove = jest.fn((_dirty: boolean) => () => undefined);
 jest.mock('../../data/queries');
 jest.mock('expo-router', () => ({
   useNavigation: () => ({ dispatch: jest.fn() }),

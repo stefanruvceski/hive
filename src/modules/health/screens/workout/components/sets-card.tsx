@@ -88,7 +88,8 @@ export function SetsCard({ session, exercise, data, onTick, onChange }: Props) {
               aria-checked={set.done}
               aria-label={`${name} done`}
               onPress={() => onTick(index, !set.done)}
-              android_ripple={{ ...ripple, borderless: true }}
+              // Never borderless: Android then draws the circle on the parent, and nobody sees it.
+              android_ripple={ripple}
               testID={`health-set-${index}-done`}
               style={[
                 styles.check,

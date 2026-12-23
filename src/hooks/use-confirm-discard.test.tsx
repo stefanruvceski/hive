@@ -1,25 +1,25 @@
-import { renderHook } from '@testing-library/react-native';
+import { act, renderHook } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
 import { useConfirmDiscard } from './use-confirm-discard';
 
-const mockDispatch = jest.fn();
-const mockPrevent: { enabled: boolean; callback?: (e: { data: { action: object } }) => void } = {
-  enabled: false,
-};
+type Blocked = { repeat: () => void };
+const mockRepeat = jest.fn();
+const mockStopAsking = jest.fn();
+const mockPrevent: { enabled: boolean; callback?: (e: Blocked) => void } = { enabled: false };
 
+// The hook alone; with the real router: use-confirm-discard.router.test.tsx.
 jest.mock('expo-router', () => ({
-  useNavigation: () => ({ dispatch: mockDispatch }),
-  usePreventRemove: (enabled: boolean, callback: (e: { data: { action: object } }) => void) => {
+  usePreventRemove: (enabled: boolean, callback: (e: Blocked) => void) => {
     mockPrevent.enabled = enabled;
     mockPrevent.callback = callback;
+    return mockStopAsking;
   },
 }));
 
-const action = { type: 'GO_BACK' };
-
 beforeEach(() => {
-  mockDispatch.mockClear();
+  mockRepeat.mockClear();
+  mockStopAsking.mockClear();
   jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
   jest.mocked(Alert.alert).mockClear();
 });
@@ -40,11 +40,11 @@ describe('useConfirmDiscard', () => {
     await rerender({ name: 'Rent' });
     expect(mockPrevent.enabled).toBe(true);
 
-    mockPrevent.callback?.({ data: { action } });
-    expect(mockDispatch).not.toHaveBeenCalled();
+    mockPrevent.callback?.({ repeat: mockRepeat });
+    expect(mockRepeat).not.toHaveBeenCalled();
     const buttons = jest.mocked(Alert.alert).mock.calls[0]?.[2] ?? [];
-    buttons.find((b) => b.text === 'Discard')?.onPress?.();
-    expect(mockDispatch).toHaveBeenCalledWith(action);
+    await act(async () => buttons.find((b) => b.text === 'Discard')?.onPress?.());
+    expect(mockRepeat).toHaveBeenCalledTimes(1);
   });
 
   it('does not ask when a save leaves through `leave`', async () => {
@@ -55,12 +55,13 @@ describe('useConfirmDiscard', () => {
       },
     );
     await rerender({ name: 'Rent' });
-    const navigate = jest.fn(() => mockPrevent.callback?.({ data: { action } }));
+    // The form is let go before the navigation, or the router would block it.
+    const navigate = jest.fn(() => expect(mockStopAsking).toHaveBeenCalledTimes(1));
 
-    result.current(navigate);
+    await act(async () => result.current(navigate));
 
     expect(navigate).toHaveBeenCalled();
     expect(Alert.alert).not.toHaveBeenCalled();
-    expect(mockDispatch).toHaveBeenCalledWith(action);
+    expect(mockPrevent.enabled).toBe(false);
   });
 });
