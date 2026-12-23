@@ -42,6 +42,7 @@ Placeholders in the screens are not product copy: `[AMOUNT]`, `[DESCRIPTION]`, `
 - Liquid Glass only on floating controls (header buttons, Dock, action bars); content sits on frosted
   cards over a fixed wallpaper glow.
 - Scrolling: the header stays put; content slides under it and under the Dock with a soft fade.
+- Your week (`/week`) opens from a text button beside the Today heading on Home. It has no canvas either: it reuses `Group`, `GlassButton` and the module screen frame.
 - Search (`/search`, across all apps) opens from a second header button on Home, left of Settings. It has no
   canvas yet: it uses the module frame, a glass field and one glass group per app.
 - **Health** (approved 2026-12-22 on its own sample page, https://claude.ai/artifact/6SRoBXFZGocewSmzx8QGF3,

@@ -1,0 +1,37 @@
+# Search also does what is typed: an expense, a weight, a to-do and a habit, each saved with one tap.
+# Run locally: pnpm test:e2e   (needs a dev build installed on the simulator/emulator)
+appId: com.ruvceski.hive.dev
+tags:
+  - search
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: 'home-search'
+- tapOn:
+    id: 'search-query'
+- inputText: 'coffee 350'
+- hideKeyboard
+- tapOn:
+    id: 'search-do-money-add'
+- assertVisible:
+    id: 'snackbar-action'
+- tapOn:
+    id: 'search-query'
+- inputText: 'todo call mom'
+- hideKeyboard
+- tapOn:
+    id: 'search-do-habits-todo'
+- tapOn:
+    id: 'search-query'
+- inputText: '82.4 kg'
+- hideKeyboard
+- tapOn:
+    id: 'search-do-health-weight'
+# What was saved is found again.
+- tapOn:
+    id: 'search-query'
+- inputText: 'coffee'
+- hideKeyboard
+- assertVisible:
+    id: 'search-result-.*'

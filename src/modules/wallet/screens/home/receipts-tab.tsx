@@ -210,6 +210,11 @@ export function ReceiptsTab({
           onPress={() => router.push('/wallet/prices')}
           testID="wallet-open-prices"
         />
+        <TextButton
+          label="Running low"
+          onPress={() => router.push('/wallet/running-low')}
+          testID="wallet-open-running-low"
+        />
       </View>
       {filtering ? (
         <Group>

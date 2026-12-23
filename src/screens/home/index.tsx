@@ -190,6 +190,7 @@ function AppsLayout({
             modules={todayApps}
             locked={settings.data?.lockedApps ?? []}
             onOpen={openApp}
+            onOpenWeek={() => router.push('/week')}
           />
         )}
         <View aria-label="Apps" style={[styles.grid, { width: gridWidth }]} testID="home-groups">
