@@ -12,6 +12,12 @@ export function formatNumber(value: number, decimals = 0): string {
 export const formatShort = (value: number): string =>
   formatNumber(value, Math.abs(value - Math.round(value)) < 0.05 ? 0 : 1);
 
+/** A target as it was set: 7.25 → "7,25", 7.5 → "7,5", 8000 → "8.000". */
+export function formatExact(value: number): string {
+  const decimals = [0, 1].find((count) => Math.abs(value - Number(value.toFixed(count))) < 0.005);
+  return formatNumber(value, decimals ?? 2);
+}
+
 export const formatKg = (kg: number): string => `${formatShort(kg)} kg`;
 
 /** Reads "82,4" and "82.4"; null for anything that is not a person's weight. */

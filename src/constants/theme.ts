@@ -420,6 +420,8 @@ export const Layout = {
     bar: 6,
     dot: 8,
     badge: { width: 104, emoji: 30 },
+    /** A ready workout's card: the edge of the next one shows. */
+    ready: 232,
   },
   /** Round glass button (Settings, Close, Back). */
   control: { size: 44, glyph: 21 },

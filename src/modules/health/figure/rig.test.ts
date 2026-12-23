@@ -51,6 +51,11 @@ describe('Rig', () => {
     expect(hands.R.grip.y).toBeGreaterThan(1.9);
   });
 
+  it('leaves the hand empty without a weight', () => {
+    expect(rig.pose(press, 0, tracks, 16).gear).toHaveLength(1);
+    expect(rig.pose(press, 0, tracks, 0).gear).toHaveLength(0);
+  });
+
   it('keeps the elbow under the bell in the rack', () => {
     const { hands } = rig.pose(press, 0, tracks);
     expect(hands.R.elbow.y).toBeLessThan(hands.R.grip.y);

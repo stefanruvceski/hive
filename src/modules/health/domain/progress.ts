@@ -9,6 +9,7 @@ import {
   formatKg,
   formatMinutes,
   formatNumber,
+  formatShort,
   present,
   sum,
 } from './numbers';
@@ -87,7 +88,7 @@ type Metric = {
 const watch = (value: (activity: Activity) => number | null) => (day: DayResult) =>
   day.matched[0] ? value(day.matched[0]) : null;
 const phone = (value: (session: Session) => number) => (day: DayResult) =>
-  day.session ? value(day.session) : null;
+  day.sessions.length > 0 ? sum(day.sessions.map(value)) : null;
 const bpm = (value: number) => `${Math.round(value)} bpm`;
 
 function metricsFor(day: DayResult): Metric[] {
@@ -395,7 +396,7 @@ export function yearStats(data: HealthData, year: number, today: string): YearSt
   const months = new Map<string, number>();
   for (let date = from; date <= to; date = addDays(date, 1)) {
     const day = analyzeDay(data, date, today);
-    if (day.matched.length + day.extra.length > 0 || (day.session && isLogged(day.session))) {
+    if (day.matched.length + day.extra.length > 0 || day.sessions.length > 0) {
       active += 1;
     }
     if (!isTraining(day)) continue;
@@ -440,4 +441,17 @@ export function yearStats(data: HealthData, year: number, today: string): YearSt
     hrv: averageOf(data, from, to, 'hrv'),
     sleepSeconds: averageOf(data, from, to, 'sleepSeconds'),
   };
+}
+
+/** The year as a few sentences, for sharing. */
+export function yearText(stats: YearStats): string {
+  return [
+    `My ${stats.year}: ${stats.done} planned workouts, ${stats.activeDays} active days, ${formatNumber(stats.hours)} hours of training.`,
+    stats.runKm > 0 ? `Ran ${formatShort(stats.runKm)} km.` : '',
+    stats.swimKm > 0 ? `Swam ${formatShort(stats.swimKm)} km.` : '',
+    stats.liftedKg > 0 ? `Lifted ${formatNumber(stats.liftedKg)} kg.` : '',
+    stats.records > 0 ? `${stats.records} personal records.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }

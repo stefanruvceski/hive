@@ -9,7 +9,7 @@ import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
 import { Stepper } from '../../components/stepper';
 import { useSetPrefs } from '../../data/health-queries';
-import { formatNumber, formatShort } from '../../domain/numbers';
+import { formatExact } from '../../domain/numbers';
 import {
   type GoalKind,
   goalKinds,
@@ -75,7 +75,7 @@ function Picks<K extends string>({
   const amount = (kind: K, count: number) => {
     const { unit, step } = kinds[kind];
     if (step === 0) return kind === 'plan' ? 'Follows the plan' : `${count} ${unit}`;
-    return `${step % 1 === 0 ? formatNumber(count) : formatShort(count)} ${unit}`;
+    return `${formatExact(count)} ${unit}`;
   };
   const step = (kind: K, by: number) =>
     onChange(

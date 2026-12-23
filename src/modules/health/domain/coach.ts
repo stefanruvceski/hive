@@ -1,7 +1,7 @@
 // What the AI coach is asked, and how its answer is kept. Pure; data/coach-client.ts sends it.
 import { analyzeDay, analyzeWeek, type DayResult, verdictFor } from './analysis';
 import { addDays, dayShort, mondayOf, weekOf, weekRange } from './days';
-import { type HealthData, isLogged, planFor, planOfWeek } from './health-data';
+import { type HealthData, planFor, planOfWeek } from './health-data';
 import {
   average,
   formatDuration,
@@ -90,7 +90,7 @@ function dayLine(data: HealthData, day: DayResult): string {
       day.byHand && 'checked off by hand, no watch data',
       verdict && `verdict: ${verdict.headline}`,
       ...[...day.matched, ...day.extra].map((activity) => `watch: ${activityLine(activity)}`),
-      day.session && isLogged(day.session) && sessionLine(data, day.session),
+      ...day.sessions.map((session) => sessionLine(data, session)),
     ],
     ' | ',
   );

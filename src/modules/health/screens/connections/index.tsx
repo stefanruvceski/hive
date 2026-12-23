@@ -163,7 +163,11 @@ function KeyCard({ name, title, about, connected, status, page, athlete }: KeyCa
           <TextButton
             label="Where is my key?"
             align="start"
-            onPress={() => void openBrowserAsync(page)}
+            onPress={() =>
+              openBrowserAsync(page).catch(() =>
+                showSnackbar({ message: 'The page could not be opened.', tone: 'error' }),
+              )
+            }
             testID={`health-key-${name}-page`}
           />
         </View>

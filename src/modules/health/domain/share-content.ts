@@ -1,7 +1,6 @@
 // What goes on the picture of a day. Pure.
 import type { DayResult } from './analysis';
 import { dateShort, dayLong } from './days';
-import { isLogged } from './health-data';
 import { formatDistance, formatDuration, formatKg, formatNumber } from './numbers';
 import { doneExercises, repsAtTop, sessionSets, sessionVolume, topKg } from './strength';
 import { type Activity, isRun, isSwim, pacePer100, pacePerKm } from './types';
@@ -41,7 +40,7 @@ const MAX_LINES = 8;
 export function shareContent(day: DayResult): ShareContent | null {
   const over = `${dayLong(day.date)}, ${dateShort(day.date)} ${day.date.slice(0, 4)}`;
   const watch = day.matched[0] ?? day.extra[0];
-  const session = day.session && isLogged(day.session) ? day.session : null;
+  const session = day.sessions.at(-1) ?? null;
   const zoneSeconds = watch?.details.zoneSeconds ?? [];
   if (session) {
     const exercises = doneExercises(session);

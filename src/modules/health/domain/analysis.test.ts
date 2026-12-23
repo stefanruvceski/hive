@@ -41,6 +41,22 @@ describe('a day', () => {
     expect(analyzeDay(testData({ sessions: [empty] }), tuesday, tuesday).status).toBe('open');
   });
 
+  it('counts every workout of a day, and an empty one hides nothing', () => {
+    const early = { startedAt: `${tuesday}T05:00:00Z`, saunaMinutes: 20 };
+    const late = { startedAt: `${tuesday}T06:00:00Z` };
+    const legs = session(tuesday, [exercise('kb-swing', [[16, 10]])], { id: 'legs', ...early });
+    const finisher = session(tuesday, [exercise('kb-row', [[16, 8]])], { id: 'emom', ...late });
+    const opened = session(tuesday, [], { id: 'opened', finished: false, ...late });
+    const both = analyzeDay(testData({ sessions: [finisher, legs] }), tuesday, tuesday);
+    expect(both.sessions.map(({ id }) => id)).toEqual(['legs', 'emom']);
+    const again = testData({ sessions: [legs, opened] });
+    expect(analyzeDay(again, tuesday, tuesday)).toMatchObject({
+      status: 'done',
+      session: { id: 'legs' },
+    });
+    expect(analyzeWeek(again, monday, tuesday).summary.saunas).toBe(1);
+  });
+
   it('judges the easy swim', () => {
     const swim = (more: object) => verdict(testData({ activities: [activity(monday, 'Swim', { meters: 2000, seconds: 2700, elapsedSeconds: 2700, averageHr: 125, ...more })] }), monday); // prettier-ignore
     expect(swim({})).toMatchObject({ level: 'good' });

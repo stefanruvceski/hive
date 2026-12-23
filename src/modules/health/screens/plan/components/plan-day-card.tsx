@@ -21,7 +21,7 @@ type Props = {
   onChange: (day: PlanDay) => void;
 };
 
-/** "6:5" and "0605" are times too; null for what is not one. */
+/** "6:05" and "0605" are times too; null for what is not one. */
 export function readTime(text: string): string | null {
   const [, hour, minute] = /^(\d{1,2})[:.]?(\d{2})$/.exec(text.trim()) ?? [];
   if (hour === undefined || minute === undefined) return null;

@@ -9,7 +9,7 @@ import { readSecret } from '@/lib/secrets';
 
 import { fetchIntensity } from './garmin-personal';
 import { readPhoneHealthDays, requestPhoneHealth, writePhoneWorkouts } from './health-connect';
-import { healthDataQuery } from './health-queries';
+import { recentHealthQuery } from './health-queries';
 import { fetchIntervals } from './intervals-client';
 import { healthKeys, healthMutations, refreshHealth } from './keys';
 import {
@@ -221,7 +221,7 @@ export function useSyncHealth() {
     scope: { id: 'health-sync' },
     mutationFn: async (): Promise<SyncReport> => {
       const today = toIsoDate(new Date());
-      const data = await queryClient.ensureQueryData(healthDataQuery());
+      const data = await queryClient.ensureQueryData(recentHealthQuery(today));
       const report: SyncReport = { failed: [], synced: [] };
       const sources: readonly [Source, typeof syncPhone][] = [
         ['intervals', syncIntervals],

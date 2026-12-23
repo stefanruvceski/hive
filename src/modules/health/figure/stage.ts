@@ -88,6 +88,7 @@ export class Stage {
     this.current = next;
     this.body.light(next.main, next.helping);
     this.scene.remove(this.props);
+    release(this.props);
     this.props = new Group();
     for (const item of next.move.props ?? []) this.props.add(prop(item));
     this.scene.add(this.props);
@@ -122,8 +123,19 @@ export class Stage {
 
   dispose() {
     this.body.dispose();
+    release(this.props);
+    release(this.gear.root);
     this.renderer.dispose();
   }
+}
+
+/** Frees what the graphics chip holds of these models. */
+function release(group: Group) {
+  group.traverse((child) => {
+    if (!(child instanceof Mesh)) return;
+    child.geometry.dispose();
+    for (const material of [child.material].flat()) material.dispose();
+  });
 }
 
 /** Looks at the whole repetition once and finds the space it takes. */

@@ -23,4 +23,7 @@ Health is the port of the training app in hive-poc. The old app showed two downl
 
 - A native change: new libraries, permissions for Health Connect and Android 8 as the lowest version. The next merge to `main` builds for the stores; no over-the-air update reaches older builds.
 - Several screens read one snapshot of all health data (`health-queries.ts`) instead of a query each. It is a few thousand small rows; if it ever grows past that, split it by year first.
+- Home, the widgets, the reminders and a sync read only the last 120 days of that snapshot (`recentHealthQuery`), so years of history never slow the start of the app.
+- The watch records a day's strength training once, so copying sends everything logged that day together.
+- A shared picture with streets or satellite asks Esri for map tiles of the route's area; "Route only" and "No map" ask nobody.
 - Changing an exercise means running `pnpm figure:bake` and `pnpm figure:thumbs`; the library test says so when it was forgotten.

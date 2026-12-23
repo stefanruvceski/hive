@@ -33,7 +33,7 @@ type Saved = {
 };
 
 /** Lasts about an hour, so it is only kept in memory. */
-let access: { token: string; until: number } | null = null;
+let access: { token: string; until: number; signIn: string } | null = null;
 
 /** The stored sign-in; one that can't be read counts as none, so signing in again repairs it. */
 async function savedSignIn(): Promise<Saved | null> {
@@ -224,7 +224,11 @@ async function newAccess(entry: Saved): Promise<string> {
   const answer = object(JSON.parse(body));
   const token = text(answer['access_token']);
   if (!token) throw new ServiceError('Garmin didn’t finish the sign-in. Try again.');
-  access = { token, until: Date.now() + ((number(answer['expires_in']) ?? 3600) - 120) * 1000 };
+  access = {
+    token,
+    signIn: entry.token,
+    until: Date.now() + ((number(answer['expires_in']) ?? 3600) - 120) * 1000,
+  };
   return token;
 }
 
@@ -234,7 +238,12 @@ async function call(
   body?: unknown,
   again = true,
 ): Promise<RemoteAnswer> {
-  const token = access && access.until > Date.now() ? access.token : await newAccess(await saved());
+  // Read every time: after "delete everything" or a sign-out no token in memory may still work.
+  const entry = await saved();
+  const token =
+    access && access.signIn === entry.token && access.until > Date.now()
+      ? access.token
+      : await newAccess(entry);
   const answer = await remote(`${API}${path}`, {
     method,
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

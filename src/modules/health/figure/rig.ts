@@ -658,7 +658,8 @@ function heldGear(
   kg: number,
 ): HeldGear[] {
   const kind = move.gear ?? 'kettlebell';
-  if (kind === 'none') return [];
+  // Zero kilograms is the exercise without a weight: nothing in the hand.
+  if (kind === 'none' || (kg <= 0 && kind !== 'barbell')) return [];
   const swing = (side?: Side) =>
     timeline.number(side ? sided('swing', side) : (key) => key.swing) * DEG;
   const across = vec(1, 0, 0).applyQuaternion(chest);

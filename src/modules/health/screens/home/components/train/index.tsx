@@ -10,7 +10,7 @@ import { countLabel } from '@/utils/plural';
 import { Card } from '../../../../components/card';
 import { ExerciseList } from '../../../../components/exercise-list';
 import { ExerciseThumb } from '../../../../components/exercise-thumb';
-import type { HealthData } from '../../../../domain/health-data';
+import { type HealthData, isLogged } from '../../../../domain/health-data';
 import {
   readyMinutes,
   type ReadyWorkout,
@@ -51,7 +51,7 @@ export function TrainTab({ data }: { data: HealthData }) {
           />
           <Card
             title="Your workouts"
-            value={countLabel(data.sessions.length, 'workout')}
+            value={countLabel(data.sessions.filter(isLogged).length, 'workout')}
             about="Every logged workout, and how each exercise is going."
             onPress={openWorkouts}
             testID="health-workouts-card"
@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
   // To the edges of the screen, so cards slide out of sight and not into a wall.
   bleed: { marginHorizontal: -Layout.screenMargin },
   ready: { paddingHorizontal: Layout.screenMargin, gap: Layout.listRow.gap },
-  card: { width: 232 },
+  card: { width: Layout.health.ready },
   thumbs: { flexDirection: 'row', gap: Spacing.one },
   text: { gap: Spacing.half },
   empty: { gap: Spacing.one },

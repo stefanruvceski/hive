@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlassButton } from '@/components/ui/glass-button';
+import { shareText } from '@/components/ui/share-text';
 import { Spacing } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
 
@@ -11,7 +12,7 @@ import { HealthPage } from '../../components/health-page';
 import { Stat, Stats } from '../../components/stat';
 import type { HealthData } from '../../domain/health-data';
 import { formatDuration, formatHours, formatNumber, formatShort } from '../../domain/numbers';
-import { type YearStats, yearStats } from '../../domain/progress';
+import { yearStats, yearText } from '../../domain/progress';
 
 const firstYear = (data: HealthData, today: string) =>
   Number(
@@ -20,19 +21,6 @@ const firstYear = (data: HealthData, today: string) =>
       .sort()[0]
       ?.slice(0, 4),
   );
-
-/** The year as a few sentences, for sharing. */
-function yearText(stats: YearStats): string {
-  return [
-    `My ${stats.year}: ${stats.done} planned workouts, ${stats.activeDays} active days, ${formatNumber(stats.hours)} hours of training.`,
-    stats.runKm > 0 ? `Ran ${formatShort(stats.runKm)} km.` : '',
-    stats.swimKm > 0 ? `Swam ${formatShort(stats.swimKm)} km.` : '',
-    stats.liftedKg > 0 ? `Lifted ${formatNumber(stats.liftedKg)} kg.` : '',
-    stats.records > 0 ? `${stats.records} personal records.` : '',
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
 
 export function YearScreen() {
   const today = useToday();
@@ -129,7 +117,7 @@ export function YearScreen() {
               <GlassButton
                 icon={{ ios: 'square.and.arrow.up', android: 'ios_share', web: 'ios_share' }}
                 label="Share your year"
-                onPress={() => void Share.share({ message: yearText(stats) })}
+                onPress={() => shareText(yearText(stats))}
                 testID="health-year-share"
               />
             </View>

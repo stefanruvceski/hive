@@ -1,6 +1,6 @@
 // What happened on a day and in a week, against the plan.
 import { addDays, dayShort, mondayOf, weekOf } from './days';
-import { activitiesOn, between, type HealthData, isLogged, planFor } from './health-data';
+import { activitiesOn, between, type HealthData, isLogged, loggedOn, planFor } from './health-data';
 import {
   average,
   formatDistance,
@@ -37,6 +37,9 @@ export type DayResult = {
   /** Workouts of the planned kind, and the others. */
   matched: readonly Activity[];
   extra: readonly Activity[];
+  /** The day's workouts logged on the phone, in the order they were done. */
+  sessions: readonly Session[];
+  /** The last one of them, or one that was only opened. */
   session: Session | null;
   status: DayStatus;
   /** Checked off by hand, with nothing recorded behind it. */
@@ -69,13 +72,14 @@ function dayOf(data: HealthData, date: string, today: string): DayResult {
   const activities = activitiesOn(data, date);
   const matched = activities.filter((activity) => matchesKind(kind, activity.type));
   const extra = activities.filter((activity) => !matched.includes(activity));
-  const session = data.sessionsOn.get(date)?.at(-1) ?? null;
-  const recorded =
-    matched.length > 0 || (isStrength(kind) && session !== null && isLogged(session));
+  const sessions = loggedOn(data, date);
+  // One that was opened and left empty never hides what was done.
+  const session = sessions.at(-1) ?? data.sessionsOn.get(date)?.at(-1) ?? null;
+  const recorded = matched.length > 0 || (isStrength(kind) && sessions.length > 0);
   const byHand = !recorded && plan !== null && data.doneByHand.has(date);
   const before = date < (data.startedOn ?? today);
   const status = before ? 'rest' : statusOf(date, today, kind, recorded || byHand);
-  return { date, plan, matched, extra, session, status, byHand, before };
+  return { date, plan, matched, extra, sessions, session, status, byHand, before };
 }
 
 function statusOf(date: string, today: string, kind: DayKind, done: boolean): DayStatus {
@@ -202,7 +206,9 @@ export const firstOf = (days: readonly DayResult[], kind: DayKind): Activity | n
 function summarize(days: readonly DayResult[]): WeekSummary {
   const training = days.filter(isTraining);
   const activities = days.flatMap((day) => [...day.matched, ...day.extra]);
-  const saunas = days.filter((day) => (day.session?.saunaMinutes ?? 0) > 0).length;
+  const saunas = days.filter((day) =>
+    day.sessions.some((session) => session.saunaMinutes > 0),
+  ).length;
   return {
     planned: training.length,
     done: training.filter((day) => day.status === 'done').length,

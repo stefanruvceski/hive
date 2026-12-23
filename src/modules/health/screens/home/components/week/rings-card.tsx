@@ -9,12 +9,13 @@ import { Ring } from '../../../../components/ring';
 import { mondayOf } from '../../../../domain/days';
 import type { HealthData } from '../../../../domain/health-data';
 import { formatNumber, formatShort } from '../../../../domain/numbers';
+import type { RingKind } from '../../../../domain/prefs';
 import { goalsOf, ringsOn } from '../../../../domain/targets';
 
 type Props = { data: HealthData; today: string };
 
 /** The ring keeps its color wherever it stands, so moving one never repaints the others. */
-const tints: Record<string, AppTint> = {
+const tints: Record<RingKind, AppTint> = {
   steps: 'money',
   minutes: 'health',
   calories: 'drawify',
@@ -47,7 +48,7 @@ export function RingsCard({ data, today }: Props) {
             value={ring.reached && ring.target === 1 ? '✓' : compact(ring.current)}
             title={ring.title}
             label={ring.label}
-            tint={tints[ring.kind] ?? 'health'}
+            tint={tints[ring.kind]}
             testID={`health-ring-${ring.kind}`}
           />
         ))}

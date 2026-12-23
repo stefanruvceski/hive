@@ -2,7 +2,7 @@
 import { analyzeDay, analyzeWeek } from './analysis';
 import { addDays, weekOf } from './days';
 import { activitiesOn, between, type HealthData, isLogged, loggedOn, planFor } from './health-data';
-import { average, formatNumber, formatShort, present, sum } from './numbers';
+import { average, formatExact, formatNumber, formatShort, present, sum } from './numbers';
 import { type Goal, type GoalKind, goalKinds, type Ring, type RingKind, ringKinds } from './prefs';
 import { sessionVolume } from './strength';
 import {
@@ -57,7 +57,7 @@ function progress<K extends string>(
     target,
     share: target > 0 ? current / target : 0,
     reached: target > 0 && current >= target,
-    label: `${amountText(current, measure.unit)} / ${amountText(target, measure.unit)} ${measure.unit}`,
+    label: `${amountText(current, measure.unit)} / ${formatExact(target)} ${measure.unit}`,
   };
 }
 

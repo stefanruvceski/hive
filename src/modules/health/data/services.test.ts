@@ -179,6 +179,14 @@ describe('Garmin', () => {
     expect(await garminAccount()).toBeNull();
   });
 
+  it('stops at once after "delete everything", token in memory or not', async () => {
+    answers = garmin();
+    await signInToGarmin('me@example.com', 'x');
+    await sendWorkoutToWatch(legs, 90);
+    await writeSecret('health.garmin', null);
+    await expect(copySetsToWatch(legs)).rejects.toThrow('Sign in to Garmin');
+  });
+
   it('says what went wrong', async () => {
     answers = garmin({ login: '<title>Sign in</title>' });
     await expect(signInToGarmin('a', 'b')).rejects.toThrow('wrong');

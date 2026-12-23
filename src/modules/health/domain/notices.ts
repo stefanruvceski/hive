@@ -104,11 +104,13 @@ function addWorkoutNotices(data: HealthData, date: string, today: string, add: A
       'Did it without the watch? Check it off.',
     );
   }
-  if (plan.sauna && !(day.session && day.session.saunaMinutes > 0)) {
+  if (plan.sauna && !day.sessions.some((session) => session.saunaMinutes > 0)) {
     add('sauna', '20:00', 'Sauna today?', 'Add the minutes to today’s workout.');
   }
+  // Tomorrow's is planned while today's workout is open, and taken back once it is done.
   const yesterday = analyzeDay(data, addDays(date, -1), today);
-  if (date === today && yesterday.status === 'missed') {
+  const missed = yesterday.status === 'missed' && date === today;
+  if (missed || (yesterday.status === 'open' && isTraining(yesterday))) {
     add(
       'missed',
       '08:00',

@@ -32,6 +32,17 @@ export function volumeOf(exercise: SessionExercise): number {
   return once * (exercise.perSide ? 2 : 1) * Math.max(1, exercise.weights);
 }
 
+/** "24 kg × 10, 10, 8", and one line for each weight. */
+export function setLines(exercise: SessionExercise): string[] {
+  const lines = new Map<number, number[]>();
+  for (const { kg, reps } of workingSets(exercise)) lines.set(kg, [...(lines.get(kg) ?? []), reps]);
+  return [...lines].map(([kg, reps]) => {
+    const amounts = reps.map((value) => (exercise.timed ? formatDuration(value) : String(value)));
+    const weight = kg > 0 ? `${exercise.weights === 2 ? '2 × ' : ''}${formatKg(kg)} × ` : '';
+    return `${weight}${amounts.join(', ')}${kg === 0 && !exercise.timed ? ' reps' : ''}`;
+  });
+}
+
 /** The exercises that count: the ticked ones, or all of a finished workout. */
 export const doneExercises = (session: Session): SessionExercise[] =>
   session.exercises.filter((exercise) => exercise.done || session.finished);
@@ -141,6 +152,25 @@ export function exerciseHistory(
   return points;
 }
 
+export const exerciseKeyOf = ({ exerciseId, name, timed }: ExerciseKey): string =>
+  `${exerciseId ?? name.trim().toLowerCase()}/${timed}`;
+
+/** The exercises done most often in the last forty workouts, more than once each. */
+export function favourites(sessions: readonly Session[], count = 6): SessionExercise[] {
+  const seen = new Map<string, { exercise: SessionExercise; times: number }>();
+  for (const session of sessions.slice(-40)) {
+    for (const exercise of doneExercises(session)) {
+      const key = exerciseKeyOf(exercise);
+      seen.set(key, { exercise, times: (seen.get(key)?.times ?? 0) + 1 });
+    }
+  }
+  return [...seen.values()]
+    .filter(({ times }) => times > 1)
+    .sort((a, b) => b.times - a.times)
+    .slice(0, count)
+    .map(({ exercise }) => exercise);
+}
+
 /** The exercise in the latest workout before `session` that has it. */
 export function lastTime(
   sessions: readonly Session[],
@@ -208,7 +238,7 @@ export function allRecords(sessions: readonly Session[]): { date: string; name: 
     if (!isLogged(session)) continue;
     for (const exercise of doneExercises(session)) {
       if (workingSets(exercise).length === 0) continue;
-      const key = `${exercise.exerciseId ?? exercise.name.trim().toLowerCase()}/${exercise.timed}`;
+      const key = exerciseKeyOf(exercise);
       const before = history.get(key) ?? [];
       if (recordOf(exercise, before)) records.push({ date: session.date, name: exercise.name });
       before.push({

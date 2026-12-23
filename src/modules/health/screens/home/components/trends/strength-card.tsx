@@ -7,31 +7,12 @@ import { Chart } from '../../../../components/chart';
 import { dateShort } from '../../../../domain/days';
 import type { HealthData } from '../../../../domain/health-data';
 import { formatDuration, formatKg } from '../../../../domain/numbers';
-import { doneExercises, exerciseHistory } from '../../../../domain/strength';
-import type { SessionExercise } from '../../../../domain/types';
-
-const keyOf = (exercise: SessionExercise) => exercise.exerciseId ?? exercise.name;
-
-/** The exercises done most often, each with its heaviest weight over time. */
-function favourites(data: HealthData, count = 6) {
-  const seen = new Map<string, { exercise: SessionExercise; times: number }>();
-  for (const session of data.sessions.slice(-40)) {
-    for (const exercise of doneExercises(session)) {
-      const known = seen.get(keyOf(exercise));
-      seen.set(keyOf(exercise), { exercise, times: (known?.times ?? 0) + 1 });
-    }
-  }
-  return [...seen.values()]
-    .filter(({ times }) => times > 1)
-    .sort((a, b) => b.times - a.times)
-    .slice(0, count)
-    .map(({ exercise }) => exercise);
-}
+import { exerciseHistory, exerciseKeyOf, favourites } from '../../../../domain/strength';
 
 export function StrengthCard({ data }: { data: HealthData }) {
-  const list = favourites(data);
+  const list = favourites(data.sessions);
   const [chosen, setChosen] = useState<string | null>(null);
-  const exercise = list.find((entry) => keyOf(entry) === chosen) ?? list[0];
+  const exercise = list.find((entry) => exerciseKeyOf(entry) === chosen) ?? list[0];
   if (!exercise) return null;
   const history = exerciseHistory(data.sessions, exercise);
   const loaded = history.some((point) => point.kg > 0);
@@ -39,8 +20,8 @@ export function StrengthCard({ data }: { data: HealthData }) {
     <Card title="Strength" testID="health-strength">
       <Chips
         label="Exercise"
-        options={list.map((entry) => ({ value: keyOf(entry), label: entry.name }))}
-        value={keyOf(exercise)}
+        options={list.map((entry) => ({ value: exerciseKeyOf(entry), label: entry.name }))}
+        value={exerciseKeyOf(exercise)}
         onChange={setChosen}
         idPrefix="health-strength"
       />

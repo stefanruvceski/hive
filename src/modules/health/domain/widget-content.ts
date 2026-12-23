@@ -6,7 +6,7 @@ import { type HealthData, planFor } from './health-data';
 import { formatDuration, formatHours, formatKg, formatShort, formatSigned } from './numbers';
 import { weightPerWeek, weightTrend } from './progress';
 import { recoveryOn } from './recovery';
-import { currentSet } from './strength';
+import { currentSet, workingSets } from './strength';
 import { goalsOf, ringsOn } from './targets';
 import { isRest, isStrength, type Session } from './types';
 
@@ -126,11 +126,13 @@ export function liveContent(session: Session, restUntil: string | null): LiveCon
       canTick: false,
     };
   }
+  // Counted like on the screen, where warm-ups have no number.
+  const number = exercise.sets.slice(0, position.set + 1).filter((entry) => !entry.warmup).length;
   const amount = exercise.timed ? formatDuration(set.reps) : `${set.reps} reps`;
   const weight = set.kg > 0 ? `${formatShort(set.kg)} kg × ` : '';
   return {
     title: exercise.name,
-    line: `${set.warmup ? 'Warm-up' : `Set ${position.set + 1} of ${exercise.sets.length}`} · ${weight}${amount}`,
+    line: `${set.warmup ? 'Warm-up' : `Set ${number} of ${workingSets(exercise).length}`} · ${weight}${amount}`,
     rest: restUntil ? `Rest until ${restUntil}` : '',
     progress,
     canTick: true,

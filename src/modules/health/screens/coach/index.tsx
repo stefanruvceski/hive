@@ -1,12 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Share, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { FormError } from '@/components/ui/form-error';
 import { Field } from '@/components/ui/form-fields';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { shareText } from '@/components/ui/share-text';
 import { TextButton } from '@/components/ui/text-button';
 import { Spacing } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
@@ -100,7 +101,7 @@ function Conversation(props: { data: HealthData; kind: CoachKind; date: string; 
           testID="health-coach-app">
           <PrimaryButton
             label="Send to Claude"
-            onPress={() => void Share.share({ message: message() })}
+            onPress={() => shareText(message())}
             testID="health-coach-send"
           />
           <Field

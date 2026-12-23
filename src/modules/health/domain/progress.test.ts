@@ -1,10 +1,13 @@
 import { addDays, momentOf } from './days';
 import { newsFor, personalBest } from './news';
 import { planNotices } from './notices';
+import { formatExact } from './numbers';
 import { defaultPrefs, noticeKinds } from './prefs';
 import { badges, challenges, goalDate, weightPerWeek, weightTrend, yearStats } from './progress';
 import { bedtimeSpread, nightClock, nightStats, regularity, scoreWord, sleepDebt } from './sleep';
+import { favourites } from './strength';
 import { activity, exercise, night, session, testData, wellness } from './test-data';
+import { allWorkouts } from './workout-list';
 
 const today = '2026-12-23'; // a Wednesday
 
@@ -197,6 +200,18 @@ describe('reminders', () => {
     expect(kinds([done])).not.toContain('sauna');
   });
 
+  it('tells the next morning about a missed workout, never about a missed rest day', () => {
+    const thursday = '2026-12-24';
+    const missedOn = (day: string, sessions: ReturnType<typeof session>[] = []) =>
+      planNotices(testData({ prefs, sessions }), momentOf(day, '12:00'), day)
+        .filter((notice) => notice.kind === 'missed')
+        .map((notice) => notice.date);
+    expect(missedOn(thursday)).toEqual(['2026-12-25']);
+    expect(missedOn(thursday, [swings(thursday, 16, { kind: 'strength-upper' })])).toEqual([]);
+    // Wednesday is for a walk.
+    expect(missedOn(today)).toEqual([]);
+  });
+
   it('says what is missing: a workout, sleep, weight, the watch', () => {
     const old = [activity(addDays(today, -10), 'Run')];
     const data = testData({
@@ -219,5 +234,31 @@ describe('reminders', () => {
     const off = Object.fromEntries(Object.keys(noticeKinds).map((kind) => [kind, false]));
     const data = testData({ prefs: { ...defaultPrefs, notices: off } });
     expect(planNotices(data, momentOf(today, '05:00'), today)).toEqual([]);
+  });
+});
+
+describe('lists and labels', () => {
+  const swing = (timed: boolean) => exercise('kb-swing', [[16, 20]], { name: 'Swing', timed });
+
+  it('an opened, empty workout hides neither itself nor the watch', () => {
+    const data = testData({
+      sessions: [session(today, [], { finished: false })],
+      activities: [activity(today, 'WeightTraining', { name: 'Strength' })],
+    });
+    expect(allWorkouts(data)).toMatchObject([{ data: [{ title: 'Strength' }] }]);
+  });
+
+  it('favourites keep swings by the clock apart from counted ones', () => {
+    const days = ['2026-12-01', '2026-12-03', '2026-12-05'];
+    const sessions = days.flatMap((day) => [
+      session(day, [swing(false)]),
+      session(day, [swing(true)]),
+    ]);
+    expect(favourites(sessions).map(({ timed }) => timed)).toEqual([false, true]);
+    expect(favourites(sessions.slice(0, 2))).toEqual([]);
+  });
+
+  it('writes a target as it was set', () => {
+    expect([7.25, 7.5, 8000, 1.75].map(formatExact)).toEqual(['7,25', '7,5', '8.000', '1,75']);
   });
 });

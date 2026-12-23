@@ -30,14 +30,15 @@ export function TodayCard({ data, today, active }: Props) {
 
   if (day.status === 'done') {
     const verdict = verdictFor(data, day);
+    const waiting = day.sessions.find((entry) => !entry.watchSyncedAt);
     return (
       <Card title={plan.title} value="Done ✓" onPress={() => openDay(today)} testID="health-today">
         {verdict ? <VerdictLines verdict={verdict} /> : null}
-        {session && !session.watchSyncedAt ? (
+        {waiting ? (
           <TextButton
             label="Copy sets to the watch"
             align="start"
-            onPress={() => openDone(session.id)}
+            onPress={() => openDone(waiting.id)}
             testID="health-today-copy"
           />
         ) : null}

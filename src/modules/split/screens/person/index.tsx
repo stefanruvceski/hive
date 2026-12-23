@@ -9,6 +9,7 @@ import { ModuleScreen } from '@/components/ui/module-screen';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { QueryGate } from '@/components/ui/query-gate';
 import { SaveButton } from '@/components/ui/save-button';
+import { shareText } from '@/components/ui/share-text';
 import { showSnackbar } from '@/components/ui/snackbar';
 import { TextButton } from '@/components/ui/text-button';
 import { Spacing } from '@/constants/theme';
@@ -21,7 +22,6 @@ import { myDebts, peopleOf } from '../../domain/overview';
 import { groupsOf } from '../../domain/people';
 import { balanceLine } from '../components/debt-line';
 import { ListRow } from '../components/rows';
-import { shareText } from '../components/share-text';
 import { useLastSeen } from '../components/use-last-seen';
 import { ManagePerson } from './components/manage-person';
 

@@ -19,9 +19,11 @@ export type HealthParts = {
   doneByHand: ReadonlySet<string>;
   /** Mondays of lighter weeks. */
   deloadWeeks: ReadonlySet<string>;
+  /** When the parts are only the last months: the first day there is anything about. */
+  startedOn?: string | null;
 };
 
-export type HealthData = HealthParts & {
+export type HealthData = Omit<HealthParts, 'startedOn'> & {
   /** The first day anything is known about; null for a new user. Before it nothing was missed. */
   startedOn: string | null;
   /** Oldest first, like every list here. */
@@ -52,13 +54,20 @@ export function healthData(parts: HealthParts): HealthData {
   const activities = [...parts.activities].sort(
     (a, b) => byDate(a, b) || (a.time < b.time ? -1 : 1),
   );
-  const sessions = [...parts.sessions].sort(byDate);
+  const sessions = [...parts.sessions].sort(
+    (a, b) => byDate(a, b) || ((a.startedAt ?? '') < (b.startedAt ?? '') ? -1 : 1),
+  );
   const known = [activities[0]?.date, sessions[0]?.date, ...parts.doneByHand].filter(
     (day) => day !== undefined,
   );
   return {
     ...parts,
-    startedOn: known.length === 0 ? null : known.reduce((a, b) => (a < b ? a : b)),
+    startedOn:
+      parts.startedOn !== undefined
+        ? parts.startedOn
+        : known.length === 0
+          ? null
+          : known.reduce((a, b) => (a < b ? a : b)),
     activities,
     sessions,
     weights: [...parts.weights].sort(byDate),

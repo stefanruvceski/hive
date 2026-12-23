@@ -5,6 +5,8 @@ export const healthKeys = {
   all: ['health'] as const,
   /** Everything the rules look at, as one snapshot. */
   data: () => [...healthKeys.all, 'data'] as const,
+  /** The same for the last months only; under `data`, so every write refreshes it too. */
+  recent: (since: string) => [...healthKeys.data(), 'since', since] as const,
   session: (id: string) => [...healthKeys.all, 'session', id] as const,
   exercise: (id: string) => [...healthKeys.all, 'exercise', id] as const,
   custom: () => [...healthKeys.all, 'custom-exercises'] as const,

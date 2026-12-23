@@ -10,6 +10,7 @@ import * as garmin from './garmin-client';
 import * as phone from './health-connect';
 import {
   healthDataQuery,
+  recentHealthQuery,
   type Mark,
   useHealthData,
   useMark,
@@ -252,6 +253,29 @@ describe('what happens in between', () => {
     expect(readSession(legs.id)).toMatchObject({ note: 'Written meanwhile', workSeconds: 70 });
   });
 
+  it('copies all the workouts of a day, so the second does not push out the first', async () => {
+    const row = exercise('kb-row', [[20, 8]], { id: 'emom-row' });
+    const emom = { ...legs, id: 'emom', startedAt: '2026-12-22T06:00:00Z', exercises: [row] };
+    store({ ...legs, startedAt: '2026-12-22T05:00:00Z' });
+    store(emom);
+    store({ ...legs, id: 'other-day', date: '2026-12-15', exercises: [] });
+    jest.mocked(garmin.copySetsToWatch).mockReset();
+    jest.mocked(garmin.copySetsToWatch).mockResolvedValue({
+      body: { activityId: 1, exerciseSets: [] },
+      phone: 3,
+      watch: 3,
+      paired: 3,
+      workSeconds: 90,
+      restSeconds: 200,
+      rests: 2,
+    });
+    await runMutation(useCopyToWatch, emom);
+    const [sent] = jest.mocked(garmin.copySetsToWatch).mock.lastCall ?? [];
+    expect(sent?.exercises.map((entry) => entry.exerciseId)).toEqual(['kb-swing', 'kb-row', 'kb-row']); // prettier-ignore
+    expect(readSession(legs.id)?.watchSyncedAt).not.toBeNull();
+    expect(readSession('other-day')?.watchSyncedAt).toBeNull();
+  });
+
   it('disconnecting the coach leaves Garmin’s last sync alone', async () => {
     getDb().insert(healthSyncs).values({ source: 'garmin', syncedAt: '2026-12-22' }).run();
     await runMutation(useSaveKey, { name: 'coach', key: '' });
@@ -281,6 +305,19 @@ describe('Health Connect records', () => {
     expect(found.nights[0]?.stages.map((stage) => stage.kind)).toEqual(['deep', 'awake', 'light']);
     expect(found.weights).toEqual([{ date: '2026-12-22', kg: 81, source: 'health-connect' }]);
   });
+});
+
+it('reads only the last months for Home, and still knows when it all began', async () => {
+  const swing = (id: string) => [exercise('kb-swing', [[16, 10]], { id })];
+  getDb().transaction((tx) => {
+    putSession(tx, session('2024-01-02', swing('old'), { id: 'old' }));
+    putSession(tx, session('2026-12-20', swing('new'), { id: 'new' }));
+  });
+  const recent = await new QueryClient().fetchQuery(recentHealthQuery('2026-12-22'));
+  expect(recent.sessions.map(({ id }) => id)).toEqual(['new']);
+  expect(recent.sessions[0]?.exercises[0]?.sets).toHaveLength(1);
+  expect(recent.startedOn).toBe('2024-01-02');
+  expect((await data()).sessions).toHaveLength(2);
 });
 
 it('shares one snapshot between screens', async () => {

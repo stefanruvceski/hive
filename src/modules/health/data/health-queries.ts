@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { and, desc, eq, inArray, lt } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lt, min } from 'drizzle-orm';
 
 import { useToday } from '@/hooks/use-today';
 import { getDb } from '@/lib/db/client';
@@ -15,6 +15,7 @@ import {
   healthNights,
   healthPlanDays,
   healthPrefs,
+  healthSessions,
   healthSyncs,
   healthWeights,
   healthWellness,
@@ -39,7 +40,28 @@ const byWeek = (rows: (typeof healthPlanDays.$inferSelect)[]) => {
   return weeks;
 };
 
-function readHealth(): HealthData {
+/** The first day anything is known about, whatever part of the history is read. */
+function firstDay(db: ReturnType<typeof getDb>): string | null {
+  const days = [
+    db
+      .select({ day: min(healthActivities.date) })
+      .from(healthActivities)
+      .get()?.day,
+    db
+      .select({ day: min(healthSessions.date) })
+      .from(healthSessions)
+      .get()?.day,
+    db
+      .select({ day: min(healthMarks.key) })
+      .from(healthMarks)
+      .where(eq(healthMarks.kind, 'done'))
+      .get()?.day,
+  ].filter((day) => typeof day === 'string');
+  return days.sort()[0] ?? null;
+}
+
+/** Everything, or only what is newer than `since`. */
+function readHealth(since = ''): HealthData {
   const db = getDb();
   const weekPlans = byWeek(db.select().from(healthPlanDays).all());
   const plan = weekPlans.get('default') ?? defaultPlan;
@@ -51,14 +73,15 @@ function readHealth(): HealthData {
     prefs: readPrefs(db.select().from(healthPrefs).all()),
     plan,
     weekPlans,
-    activities: db.select().from(healthActivities).all(),
-    sessions: readSessions(),
-    weights: db.select().from(healthWeights).all(),
-    wellness: db.select().from(healthWellness).all(),
-    nights: db.select().from(healthNights).all(),
-    intensity: db.select().from(healthIntensity).all(),
+    activities: db.select().from(healthActivities).where(gte(healthActivities.date, since)).all(),
+    sessions: readSessions(since),
+    weights: db.select().from(healthWeights).where(gte(healthWeights.date, since)).all(),
+    wellness: db.select().from(healthWellness).where(gte(healthWellness.date, since)).all(),
+    nights: db.select().from(healthNights).where(gte(healthNights.date, since)).all(),
+    intensity: db.select().from(healthIntensity).where(gte(healthIntensity.date, since)).all(),
     doneByHand: marked('done'),
     deloadWeeks: marked('deload'),
+    startedOn: firstDay(db),
   });
 }
 
@@ -77,6 +100,25 @@ export const healthDataQuery = () =>
   });
 
 export const useHealthData = () => useQuery(healthDataQuery());
+
+/** Enough for this week, recovery, reminders, last month's recap and the weight trend. */
+const RECENT_DAYS = 120;
+
+/**
+ * The last months only, for what runs outside Health: Home, the widgets, the reminders and a sync
+ * must not wait for years of history. Records and badges need `healthDataQuery`.
+ */
+export const recentHealthQuery = (today: string) => {
+  const since = addDays(today, -RECENT_DAYS);
+  return queryOptions({
+    queryKey: healthKeys.recent(since),
+    queryFn: async () => readHealth(since),
+    staleTime: Number.POSITIVE_INFINITY,
+    structuralSharing: false,
+  });
+};
+
+export const useRecentHealth = (today: string) => useQuery(recentHealthQuery(today));
 
 // ---------------------------------------------------------------- preferences
 

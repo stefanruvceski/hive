@@ -233,6 +233,12 @@ describe('outside the app', () => {
       rest: 'Rest until 18:42',
       canTick: true,
     });
+    // Warm-ups have no number, here and on the screen.
+    const warm = { kg: 8, reps: 8, done: true, warmup: true };
+    const [swing] = going.exercises;
+    if (!swing) throw new Error('missing');
+    const warmed = { ...going, exercises: [{ ...swing, sets: [warm, ...swing.sets] }] };
+    expect(liveContent(warmed, null).line).toBe('Set 1 of 3 · 16 kg × 8 reps');
     const finished = [0, 1, 2].reduce((value, set) => tickSet(value, row, set, true), going);
     expect(liveContent(finished, null)).toMatchObject({ progress: 1, canTick: false });
   });

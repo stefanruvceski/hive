@@ -1,6 +1,6 @@
 // One workout and the services behind it: its sets on the watch, its reps and its route.
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { eq } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
 import { readSecret } from '@/lib/secrets';
@@ -9,8 +9,9 @@ import { copySetsToWatch, sendWorkoutToWatch } from './garmin-client';
 import { fetchReps, fetchRoute, sendWeight } from './intervals-client';
 import { healthKeys, refreshHealth } from './keys';
 import { healthSessions } from './schema';
-import { readSession } from './session-store';
+import { readSession, readSessions } from './session-store';
 import type { MergedSets } from '../domain/garmin-sets';
+import { isLogged } from '../domain/health-data';
 import type { Session } from '../domain/types';
 
 export type WatchCopy = { status: 'copied'; merged: MergedSets } | { status: 'not-yet' };
@@ -20,7 +21,16 @@ export function useCopyToWatch() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (session: Session): Promise<WatchCopy> => {
-      const merged = await copySetsToWatch(session);
+      // The watch recorded the day once: whatever was logged that day goes in together, or the
+      // second workout would push out the sets of the first.
+      const sameDay = readSessions(session.date).filter(
+        (other) => other.date === session.date && (other.id === session.id || isLogged(other)),
+      );
+      const all = sameDay.map((other) => (other.id === session.id ? session : other));
+      const merged = await copySetsToWatch({
+        ...session,
+        exercises: all.flatMap((other) => other.exercises),
+      });
       if (!merged) return { status: 'not-yet' };
       // Only what the watch said: the workout may have been changed while Garmin was answering.
       getDb()
@@ -31,9 +41,14 @@ export function useCopyToWatch() {
           restSeconds: merged.restSeconds,
           rests: merged.rests,
         })
-        .where(eq(healthSessions.id, session.id))
+        .where(
+          inArray(
+            healthSessions.id,
+            all.map((other) => other.id),
+          ),
+        )
         .run();
-      queryClient.setQueryData(healthKeys.session(session.id), readSession(session.id));
+      for (const { id } of all) queryClient.setQueryData(healthKeys.session(id), readSession(id));
       return { status: 'copied', merged };
     },
     onSettled: () => refreshHealth(queryClient),

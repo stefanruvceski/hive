@@ -6,7 +6,7 @@ import { AppState } from 'react-native';
 import { useToday } from '@/hooks/use-today';
 import { logAppError } from '@/lib/error-log';
 
-import { syncsQuery, useHealthData } from './data/health-queries';
+import { syncsQuery, useRecentHealth } from './data/health-queries';
 import { hasNoticePermission, scheduleNotices, useNoticeTap } from './data/notice-notifications';
 import { useSyncHealth } from './data/sync';
 import type { HealthData } from './domain/health-data';
@@ -66,12 +66,11 @@ function NoticeTaps() {
 
 /** Whether Health is in use at all: an app nobody opened reminds of nothing and asks nobody. */
 const inUse = (data: HealthData) =>
-  data.sessions.length + data.activities.length + data.weights.length > 0 ||
-  data.weekPlans.size > 0;
+  data.startedOn !== null || data.weights.length > 0 || data.weekPlans.size > 0;
 
 function Background() {
   const today = useToday();
-  const { data } = useHealthData();
+  const { data } = useRecentHealth(today);
   const queryClient = useQueryClient();
   const sync = useSyncHealth();
 

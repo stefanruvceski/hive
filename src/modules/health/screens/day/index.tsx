@@ -18,7 +18,7 @@ import { useMark } from '../../data/health-queries';
 import { useReps } from '../../data/watch-queries';
 import { analyzeDay, type DayResult, verdictFor } from '../../domain/analysis';
 import { dayName, mondayOf } from '../../domain/days';
-import { type HealthData, isLogged } from '../../domain/health-data';
+import type { HealthData } from '../../domain/health-data';
 import { isStrength } from '../../domain/types';
 import type { Verdict } from '../../domain/verdicts';
 import { openDone, openPlan, openShare, openWorkout } from '../links';
@@ -65,18 +65,21 @@ function Day({ data, date, today }: { data: HealthData; date: string; today: str
           reps={activity.id === intense?.id ? reps : null}
         />
       ))}
-      {day.session && isLogged(day.session) ? (
-        <Card title="Sets" testID="health-day-sets">
-          <SetsSummary data={data} session={day.session} />
-          {day.session.note ? <ThemedText type="hint">{day.session.note}</ThemedText> : null}
+      {day.sessions.map((session, index) => (
+        <Card
+          key={session.id}
+          title={day.sessions.length > 1 ? session.title : 'Sets'}
+          testID={`health-day-sets-${index}`}>
+          <SetsSummary data={data} session={session} />
+          {session.note ? <ThemedText type="hint">{session.note}</ThemedText> : null}
           <TextButton
-            label={day.session.watchSyncedAt ? 'Workout details' : 'Copy sets to the watch'}
+            label={session.watchSyncedAt ? 'Workout details' : 'Copy sets to the watch'}
             align="start"
-            onPress={() => day.session && openDone(day.session.id)}
-            testID="health-day-done"
+            onPress={() => openDone(session.id)}
+            testID={`health-day-done-${index}`}
           />
         </Card>
-      ) : null}
+      ))}
       <SleepCard data={data} today={date} hideEmpty details />
     </>
   );

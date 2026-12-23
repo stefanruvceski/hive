@@ -1,5 +1,5 @@
 // Reading and writing strength workouts: a workout, its exercises and their sets as one value.
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
 
@@ -32,13 +32,36 @@ function assemble(
   }));
 }
 
-/** Every workout, oldest first. */
-export function readSessions(): Session[] {
+/** Every workout since a day (or ever), oldest first. */
+export function readSessions(since = ''): Session[] {
   const db = getDb();
+  const sessions = db
+    .select({ id: healthSessions.id })
+    .from(healthSessions)
+    .where(gte(healthSessions.date, since));
+  const exercises = db
+    .select({ id: healthSessionExercises.id })
+    .from(healthSessionExercises)
+    .where(inArray(healthSessionExercises.sessionId, sessions));
   return assemble(
-    db.select().from(healthSessions).orderBy(asc(healthSessions.date)).all(),
-    db.select().from(healthSessionExercises).orderBy(asc(healthSessionExercises.position)).all(),
-    db.select().from(healthSets).orderBy(asc(healthSets.position)).all(),
+    db
+      .select()
+      .from(healthSessions)
+      .where(gte(healthSessions.date, since))
+      .orderBy(asc(healthSessions.date), asc(healthSessions.startedAt))
+      .all(),
+    db
+      .select()
+      .from(healthSessionExercises)
+      .where(since ? inArray(healthSessionExercises.sessionId, sessions) : undefined)
+      .orderBy(asc(healthSessionExercises.position))
+      .all(),
+    db
+      .select()
+      .from(healthSets)
+      .where(since ? inArray(healthSets.exerciseRowId, exercises) : undefined)
+      .orderBy(asc(healthSets.position))
+      .all(),
   );
 }
 

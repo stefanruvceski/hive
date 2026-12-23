@@ -128,7 +128,8 @@ function Share({ data, date, today }: { data: HealthData; date: string; today: s
         />
         {route.data ? (
           <ThemedText type="footnote">
-            The map shows where you ran, your street included when you start at home.
+            The map shows where you ran, your street included when you start at home. Streets and
+            satellite pictures come from Esri, which is asked for that area.
           </ThemedText>
         ) : null}
       </Card>

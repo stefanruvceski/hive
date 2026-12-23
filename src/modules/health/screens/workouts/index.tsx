@@ -6,64 +6,12 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { pressFade, useRipple } from '@/components/ui/press-feedback';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
-import { countLabel } from '@/utils/plural';
 
 import { HealthPage } from '../../components/health-page';
-import { dateShort, dayShort, monthName, monthOf } from '../../domain/days';
+import { dateShort, dayShort } from '../../domain/days';
 import type { HealthData } from '../../domain/health-data';
-import { formatDistance, formatMinutes, formatNumber } from '../../domain/numbers';
-import { doneExercises, sessionVolume } from '../../domain/strength';
-import { isStrengthType } from '../../domain/types';
+import { allWorkouts, type ListedWorkout } from '../../domain/workout-list';
 import { openDay } from '../links';
-
-type Row = { id: string; date: string; title: string; about: string };
-
-/** Everything ever done, watch and phone together, newest first. */
-function allWorkouts(data: HealthData): { title: string; data: Row[] }[] {
-  const rows: Row[] = [
-    ...data.sessions.map((session) => {
-      const volume = sessionVolume(session);
-      return {
-        id: session.id,
-        date: session.date,
-        title: session.title,
-        about: [
-          countLabel(doneExercises(session).length, 'exercise'),
-          volume > 0 ? `${formatNumber(volume)} kg` : null,
-          session.saunaMinutes > 0 ? 'sauna' : null,
-        ]
-          .filter(Boolean)
-          .join(', '),
-      };
-    }),
-    // The watch's side of a workout logged here is the same workout.
-    ...data.activities
-      .filter((activity) => !isStrengthType(activity.type) || !data.sessionsOn.has(activity.date))
-      .map((activity) => ({
-        id: activity.id,
-        date: activity.date,
-        title: activity.name,
-        about: [
-          formatMinutes(activity.seconds),
-          activity.meters > 0 ? formatDistance(activity.meters) : null,
-          activity.averageHr ? `${Math.round(activity.averageHr)} bpm` : null,
-        ]
-          .filter(Boolean)
-          .join(', '),
-      })),
-  ].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
-  const months = new Map<string, Row[]>();
-  for (const row of rows) {
-    const month = monthOf(row.date);
-    const list = months.get(month);
-    if (list) list.push(row);
-    else months.set(month, [row]);
-  }
-  return [...months].map(([month, list]) => ({
-    title: `${monthName(month)} ${month.slice(0, 4)}`,
-    data: list,
-  }));
-}
 
 export function WorkoutsScreen() {
   return (
@@ -99,7 +47,7 @@ function WorkoutList({ data }: { data: HealthData }) {
   );
 }
 
-function WorkoutRow({ row }: { row: Row }) {
+function WorkoutRow({ row }: { row: ListedWorkout }) {
   const ripple = useRipple();
   return (
     <GlassSurface kind="glass" radius={Layout.radius.row} blur={false} style={styles.surface}>
