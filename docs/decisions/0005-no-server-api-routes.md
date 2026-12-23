@@ -15,7 +15,7 @@ ADR 0001 made Hive native-only but kept `web.output: 'server'` so Expo Router AP
 2. **Reintroducing API routes is a maintainer decision**: it restores `web.output: 'server'` and the two web dependencies, and the API-route rules in 07 §10, 13 §8 and 14 §7 apply again.
 3. **R8 on Android release builds**: `expo-build-properties` with `enableMinifyInReleaseBuilds` and `enableShrinkResourcesInReleaseBuilds`.
 4. **Blocked permissions** in preview and production: `SYSTEM_ALERT_WINDOW`, `WRITE_SETTINGS`, `READ_EXTERNAL_STORAGE`, `WRITE_EXTERNAL_STORAGE`. The development client keeps them for its tools. Files go through the system picker, so no storage permission is needed.
-5. **Predictive back** (`android.predictiveBackGestureEnabled: true`).
+5. **Predictive back** (`android.predictiveBackGestureEnabled: true`). Reversed on 2026-12-23: React Native 0.88 registers its Back callback only on Android 16 and up, so on Android 13–15 Back closed the app from every screen. It is `false` until React Native handles Back on those versions too.
 
 ## Consequences
 
