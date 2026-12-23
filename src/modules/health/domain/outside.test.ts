@@ -44,7 +44,8 @@ describe('the plan', () => {
     const work = (deload: boolean) =>
       startingSets(data, now, swing, deload).filter((set) => !set.warmup);
     expect(work(false)).toHaveLength(3);
-    expect(work(false)[0]).toMatchObject({ kg: 24, reps: 6, done: false });
+    // Six reps last time: the same bell, one more.
+    expect(work(false)[0]).toMatchObject({ kg: 24, reps: 7, done: false });
     expect(work(true)[0]?.kg).toBe(16);
     expect(startingExercises(data, '2026-12-22', 'strength-legs')).toEqual(['kb-swing']);
     expect(startingExercises(data, '2026-12-22', 'strength-upper')).toEqual(

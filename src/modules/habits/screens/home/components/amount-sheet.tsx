@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { StepButton } from '@/components/ui/step-button';
 import { Fonts, Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { normalizeDecimal, numberToField } from '@/utils/amount';
 
 import { TextButton } from './text-button';
-import { BottomSheet } from '../../../components/bottom-sheet';
-import { StepButton } from '../../../components/step-button';
 import { amountStep, formatAmount, quickAmounts } from '../../../domain/goal';
 
 type Props = {

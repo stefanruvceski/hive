@@ -8,7 +8,7 @@ import { logAppError } from '@/lib/error-log';
 import { readSecret } from '@/lib/secrets';
 
 import { fetchIntensity } from './garmin-personal';
-import { readPhoneHealthDays, writePhoneWorkouts } from './health-connect';
+import { readPhoneHealthDays, requestPhoneHealth, writePhoneWorkouts } from './health-connect';
 import { healthDataQuery } from './health-queries';
 import { fetchIntervals } from './intervals-client';
 import { healthKeys, healthMutations, refreshHealth } from './keys';
@@ -16,6 +16,7 @@ import {
   healthActivities,
   healthIntensity,
   healthNights,
+  healthPrefs,
   healthSessions,
   healthSyncs,
   healthWeights,
@@ -248,3 +249,25 @@ export function useSyncHealth() {
 }
 
 export const useIsSyncing = () => useIsMutating({ mutationKey: healthMutations.sync }) > 0;
+
+/** Turns Health Connect on (asking for its permissions) or off; true when it may be read. */
+export function useConnectPhoneHealth() {
+  const queryClient = useQueryClient();
+  const sync = useSyncHealth();
+  return useMutation({
+    mutationFn: async (on: boolean): Promise<boolean> => {
+      const allowed = on && (await requestPhoneHealth());
+      const row = { key: 'healthConnect', value: allowed };
+      getDb()
+        .insert(healthPrefs)
+        .values(row)
+        .onConflictDoUpdate({ target: healthPrefs.key, set: row })
+        .run();
+      await refreshHealth(queryClient);
+      return allowed;
+    },
+    onSuccess: (allowed) => {
+      if (allowed) sync.mutate();
+    },
+  });
+}

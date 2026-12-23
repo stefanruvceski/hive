@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, TextInput, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { BottomSheet } from '@/components/ui/bottom-sheet';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { Fonts, Layout, Spacing } from '@/constants/theme';
@@ -10,7 +11,6 @@ import { useToday } from '@/hooks/use-today';
 
 import { DayField } from './day-field';
 import { TextButton } from './text-button';
-import { BottomSheet } from '../../../components/bottom-sheet';
 import type { TimeOfDay } from '../../../data/schema';
 import { canSave, normalizeName, timeOfDayOptions } from '../../../domain/habits';
 

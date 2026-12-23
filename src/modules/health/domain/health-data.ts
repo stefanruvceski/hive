@@ -22,6 +22,8 @@ export type HealthParts = {
 };
 
 export type HealthData = HealthParts & {
+  /** The first day anything is known about; null for a new user. Before it nothing was missed. */
+  startedOn: string | null;
   /** Oldest first, like every list here. */
   activitiesOn: ReadonlyMap<string, readonly Activity[]>;
   sessionsOn: ReadonlyMap<string, readonly Session[]>;
@@ -51,8 +53,12 @@ export function healthData(parts: HealthParts): HealthData {
     (a, b) => byDate(a, b) || (a.time < b.time ? -1 : 1),
   );
   const sessions = [...parts.sessions].sort(byDate);
+  const known = [activities[0]?.date, sessions[0]?.date, ...parts.doneByHand].filter(
+    (day) => day !== undefined,
+  );
   return {
     ...parts,
+    startedOn: known.length === 0 ? null : known.reduce((a, b) => (a < b ? a : b)),
     activities,
     sessions,
     weights: [...parts.weights].sort(byDate),

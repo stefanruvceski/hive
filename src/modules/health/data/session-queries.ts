@@ -8,9 +8,12 @@ import { healthKeys, healthMutations, refreshHealth } from './keys';
 import { healthSessions } from './schema';
 import { openSessionOn, putSession, readSession } from './session-store';
 import { mondayOf } from '../domain/days';
-import type { HealthData } from '../domain/health-data';
+import { type HealthData, planFor } from '../domain/health-data';
+import type { ListedExercise } from '../domain/library-search';
 import { exerciseInfo, type ExerciseInfo, startingExercises, startingSets } from '../domain/plan';
-import type { DayKind, Session, SessionExercise } from '../domain/types';
+import { addExercise, roundsToSets } from '../domain/session-edit';
+import { type DayKind, isStrength, type Session, type SessionExercise } from '../domain/types';
+import type { ReadyWorkout } from '../exercises/ready';
 
 export const sessionQuery = (id: string) =>
   queryOptions({
@@ -36,6 +39,23 @@ export function newSessionExercise(
   };
 }
 
+const emptySession = (date: string, kind: DayKind, title: string): Session => ({
+  id: newId(),
+  date,
+  kind,
+  title,
+  startedAt: new Date().toISOString(),
+  finishedAt: null,
+  finished: false,
+  saunaMinutes: 0,
+  note: '',
+  exercises: [],
+  watchSyncedAt: null,
+  workSeconds: null,
+  restSeconds: null,
+  rests: null,
+});
+
 export type StartWorkout = {
   data: HealthData;
   date: string;
@@ -52,26 +72,15 @@ export function useStartWorkout() {
     mutationFn: async ({ data, date, kind, title, exercises }: StartWorkout) => {
       const open = openSessionOn(date);
       if (open) return open;
-      const id = newId();
+      const empty = emptySession(date, kind, title);
+      const { id } = empty;
       const ids = exercises ?? startingExercises(data, date, kind);
       const session: Session = {
-        id,
-        date,
-        kind,
-        title,
-        startedAt: new Date().toISOString(),
-        finishedAt: null,
-        finished: false,
-        saunaMinutes: 0,
-        note: '',
+        ...empty,
         exercises: ids.flatMap((exerciseId) => {
           const info = exerciseInfo(exerciseId);
-          return info ? [newSessionExercise(data, { id, date }, info)] : [];
+          return info ? [newSessionExercise(data, empty, info)] : [];
         }),
-        watchSyncedAt: null,
-        workSeconds: null,
-        restSeconds: null,
-        rests: null,
       };
       getDb().transaction((tx) => putSession(tx, session));
       queryClient.setQueryData(sessionQuery(id).queryKey, session);
@@ -138,4 +147,82 @@ export function useDeleteSession() {
 export function useRefreshHealth() {
   const queryClient = useQueryClient();
   return () => void refreshHealth(queryClient);
+}
+
+/** Adds an exercise to today's workout, and opens one when there is none. */
+export function useAddToToday() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: { id: 'health-sessions' },
+    mutationFn: async ({
+      data,
+      date,
+      exercise,
+    }: {
+      data: HealthData;
+      date: string;
+      exercise: Pick<ListedExercise, 'id' | 'name' | 'perSide' | 'timed' | 'weights'>;
+    }) => {
+      const openId = openSessionOn(date);
+      const plan = planFor(data, date);
+      const strength = plan && isStrength(plan.kind) ? plan : null;
+      const session: Session =
+        (openId ? readSession(openId) : null) ??
+        emptySession(date, strength?.kind ?? 'strength-upper', strength?.title ?? 'Strength');
+      const { id: exerciseId, name, perSide, timed, weights } = exercise;
+      const info = { exerciseId, name, perSide, timed, weights };
+      const next = addExercise(session, newSessionExercise(data, session, info));
+      getDb().transaction((tx) => putSession(tx, next));
+      queryClient.setQueryData(sessionQuery(next.id).queryKey, next);
+      return next.id;
+    },
+    onSettled: () => refreshHealth(queryClient),
+  });
+}
+
+export type ReadyResult = {
+  workout: ReadyWorkout;
+  /** The bell of each station, and how many times each was done. */
+  kg: readonly number[];
+  done: readonly number[];
+  startedAt: string;
+  date: string;
+  bells: readonly number[];
+};
+
+/** Keeps a workout against the clock like any other: a set for every round of each station. */
+export function useLogReady() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ workout, kg, done, startedAt, date, bells }: ReadyResult) => {
+      const session: Session = {
+        ...emptySession(date, workout.kind, workout.title),
+        startedAt,
+        finishedAt: new Date().toISOString(),
+        finished: true,
+        exercises: workout.stations.flatMap((station, index): SessionExercise[] => {
+          const info = exerciseInfo(station.exerciseId);
+          const rounds = done[index] ?? 0;
+          if (!info || rounds === 0) return [];
+          // By the clock the watch counts the time; an open station is logged as its seconds.
+          const byClock = station.reps === 0 && workout.style === 'intervals' ? workout.work : 0;
+          const weight = info.weights > 0 ? (kg[index] ?? 0) : 0;
+          return [
+            {
+              id: newId(),
+              ...info,
+              timed: byClock > 0 || info.timed,
+              done: true,
+              toFailure: null,
+              sets: roundsToSets(weight, byClock || station.reps, rounds, bells),
+            },
+          ];
+        }),
+      };
+      getDb().transaction((tx) => putSession(tx, session));
+      queryClient.setQueryData(sessionQuery(session.id).queryKey, session);
+      return session.id;
+    },
+    onSettled: () => refreshHealth(queryClient),
+  });
 }

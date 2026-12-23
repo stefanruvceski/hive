@@ -1,6 +1,16 @@
 // The week's plan and what a strength day starts with.
 import { type HealthData, isLogged } from './health-data';
-import { deloadKg, lastTime, repsAtTop, topKg, withWarmups, workingSets } from './strength';
+import {
+  deloadKg,
+  hintFor,
+  lastTime,
+  REPS_HIGH,
+  REPS_LOW,
+  repsAtTop,
+  topKg,
+  withWarmups,
+  workingSets,
+} from './strength';
 import type { DayKind, PlanDay, Session, SessionExercise, SetEntry } from './types';
 import { inCatalog } from '../exercises/catalog';
 
@@ -111,7 +121,20 @@ const startingKg = (info: ExerciseInfo, bells: readonly number[]): number => {
   return bells[Math.min(bells.length - 1, big ? 2 : 0)] ?? 0;
 };
 
-/** The sets an exercise starts with: last time's, on the bell of a lighter week when it is one. */
+/** What to aim for: the bell `hintFor` suggests, or last time's with one rep more. */
+function aimFor(last: SessionExercise, bells: readonly number[]): { kg: number; reps: number } {
+  const kg = topKg(last);
+  const reps = repsAtTop(last) || STARTING_REPS;
+  const hint = hintFor(last, bells);
+  if (!hint) return { kg, reps };
+  if (hint.kind === 'reps') return { kg, reps: Math.min(REPS_HIGH, reps + 1) };
+  return { kg: hint.kg, reps: hint.kind === 'heavier' ? REPS_LOW : REPS_LOW + 2 };
+}
+
+/**
+ * The sets an exercise starts with: as many as last time, with the weight and reps to aim for
+ * today, so a workout that goes to plan is only ticked off. A lighter week goes down instead.
+ */
 export function startingSets(
   data: Pick<HealthData, 'sessions' | 'prefs'>,
   session: Pick<Session, 'id' | 'date'>,
@@ -120,14 +143,15 @@ export function startingSets(
 ): SetEntry[] {
   const { bells, warmups } = data.prefs;
   const last = lastTime(data.sessions, session, info);
-  const usual = last ? topKg(last) : startingKg(info, bells);
-  const kg = deload ? deloadKg(usual, bells) : usual;
   const count = last ? Math.max(1, workingSets(last).length) : 2;
-  const reps = last
-    ? repsAtTop(last) || STARTING_REPS
-    : info.timed
-      ? STARTING_SECONDS
-      : STARTING_REPS;
+  const usual = last
+    ? { kg: topKg(last), reps: repsAtTop(last) || STARTING_REPS }
+    : { kg: startingKg(info, bells), reps: info.timed ? STARTING_SECONDS : STARTING_REPS };
+  const { kg, reps } = deload
+    ? { ...usual, kg: deloadKg(usual.kg, bells) }
+    : last
+      ? aimFor(last, bells)
+      : usual;
   const work = Array.from({ length: count }, () => ({ kg, reps, done: false, warmup: false }));
   return warmups && !info.timed ? withWarmups(work, bells) : work;
 }

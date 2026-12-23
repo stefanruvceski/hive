@@ -3,10 +3,10 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { pressFade } from '@/components/ui/press-feedback';
 import { SegmentedControl } from '@/components/ui/segmented-control';
+import { StepButton } from '@/components/ui/step-button';
 import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-import { StepButton } from '../../../components/step-button';
 import {
   isValidSchedule,
   type Schedule,

@@ -152,5 +152,14 @@
   },
   "engines": {
     "node": ">=22.12"
+  },
+  "expo": {
+    "autolinking": {
+      "ios": {
+        "exclude": [
+          "expo-widgets"
+        ]
+      }
+    }
   }
 }

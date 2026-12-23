@@ -56,7 +56,10 @@ export function newsFor(data: HealthData, today: string): NewsItem[] {
     const day = analyzeDay(data, activity.date, today);
     if (day.verdict && day.matched.includes(activity)) {
       const title = day.plan?.title ?? activity.name;
-      add('workout-done', activity.id, title, day.verdict.headline, activity.date);
+      const { headline, lines } = day.verdict;
+      // A strength day is simply done; what it came to is in the first line.
+      const text = headline === 'Done' ? (lines[0] ?? headline) : headline;
+      add('workout-done', activity.id, title, text, activity.date);
     }
     const best = personalBest(data, activity);
     if (best) add('personal-best', activity.id, 'Personal best', best, activity.date);

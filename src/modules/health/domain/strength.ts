@@ -42,14 +42,15 @@ export const sessionVolume = (session: Session): number =>
 export const sessionSets = (session: Session): number =>
   sum(doneExercises(session).map((exercise) => workingSets(exercise).length));
 
+/** `timed`: swings done for twenty seconds don't compare with twenty swings. */
+export type ExerciseKey = Pick<SessionExercise, 'exerciseId' | 'name' | 'timed'>;
+
 /** Old history may have a name only. */
-export const isSameExercise = (
-  a: Pick<SessionExercise, 'exerciseId' | 'name'>,
-  b: Pick<SessionExercise, 'exerciseId' | 'name'>,
-): boolean =>
-  a.exerciseId !== null && b.exerciseId !== null
+export const isSameExercise = (a: ExerciseKey, b: ExerciseKey): boolean =>
+  a.timed === b.timed &&
+  (a.exerciseId !== null && b.exerciseId !== null
     ? a.exerciseId === b.exerciseId
-    : a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
+    : a.name.trim().toLowerCase() === b.name.trim().toLowerCase());
 
 // ---------------------------------------------------------------- the next weight
 
@@ -123,7 +124,7 @@ export type ExercisePoint = { date: string; kg: number; reps: number; volume: nu
 /** One point for each logged workout with the exercise, oldest first. */
 export function exerciseHistory(
   sessions: readonly Session[],
-  exercise: Pick<SessionExercise, 'exerciseId' | 'name'>,
+  exercise: ExerciseKey,
 ): ExercisePoint[] {
   const points: ExercisePoint[] = [];
   for (const session of sessions) {
@@ -144,7 +145,7 @@ export function exerciseHistory(
 export function lastTime(
   sessions: readonly Session[],
   session: Pick<Session, 'id' | 'date'>,
-  exercise: Pick<SessionExercise, 'exerciseId' | 'name'>,
+  exercise: ExerciseKey,
 ): SessionExercise | null {
   for (let index = sessions.length - 1; index >= 0; index -= 1) {
     const other = sessions[index];
@@ -207,7 +208,7 @@ export function allRecords(sessions: readonly Session[]): { date: string; name: 
     if (!isLogged(session)) continue;
     for (const exercise of doneExercises(session)) {
       if (workingSets(exercise).length === 0) continue;
-      const key = exercise.exerciseId ?? exercise.name.trim().toLowerCase();
+      const key = `${exercise.exerciseId ?? exercise.name.trim().toLowerCase()}/${exercise.timed}`;
       const before = history.get(key) ?? [];
       if (recordOf(exercise, before)) records.push({ date: session.date, name: exercise.name });
       before.push({

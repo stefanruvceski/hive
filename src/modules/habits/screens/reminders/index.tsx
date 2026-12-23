@@ -8,13 +8,13 @@ import { GlassSurface } from '@/components/ui/glass-surface';
 import { LoadingState } from '@/components/ui/loading-state';
 import { pressFade } from '@/components/ui/press-feedback';
 import { ScreenHeader } from '@/components/ui/screen-header';
+import { StepButton } from '@/components/ui/step-button';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { goBack } from '@/utils/navigation';
 
 import { useReminderPermission } from './use-reminder-permission';
-import { StepButton } from '../../components/step-button';
 import { TimePicker } from '../../components/time-picker';
 import { requestReminderPermission } from '../../data/reminder-notifications';
 import { useReminderSettings, useSaveReminder } from '../../data/reminder-queries';

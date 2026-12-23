@@ -32,6 +32,40 @@ const blockedPermissions = [
   'android.permission.WRITE_EXTERNAL_STORAGE',
 ];
 
+const healthPermissions = [
+  'android.permission.health.READ_STEPS',
+  'android.permission.health.READ_SLEEP',
+  'android.permission.health.READ_WEIGHT',
+  'android.permission.health.READ_HEART_RATE_VARIABILITY',
+  'android.permission.health.READ_RESTING_HEART_RATE',
+  'android.permission.health.WRITE_EXERCISE',
+];
+
+/**
+ * Health's home-screen widgets, drawn in src/modules/health/widgets/. A widget someone has placed is
+ * found by its name: never rename one.
+ */
+const healthWidgets = (
+  [
+    ['HealthToday', 'Today', 'Today’s workout, one tap away', 2, 2],
+    ['HealthRings', 'Rings', 'How far today’s rings are', 3, 2],
+    ['HealthWeek', 'Week', 'This week’s workouts and targets', 4, 2],
+    ['HealthRecovery', 'Recovery', 'How ready you are to train', 2, 1],
+    ['HealthWeight', 'Weight', 'Your weight and where it is going', 2, 1],
+  ] as const
+).map(([widget, displayName, description, columns, rows]) => ({
+  name: widget,
+  displayName,
+  description,
+  android: {
+    targetCellWidth: columns,
+    targetCellHeight: rows,
+    minWidth: 60 * columns,
+    minHeight: 60 * rows,
+    resizeMode: 'both' as const,
+  },
+}));
+
 // Filled in by `eas init` (or copy from https://expo.dev/accounts/<owner>/projects/hive).
 // Not secret — it only identifies the EAS project for builds and updates.
 const EAS_PROJECT_ID = '95d9b519-c2b3-42f1-9ac0-2041d75c0e12';
@@ -81,6 +115,7 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
     // of hive.db (the in-app backup is the way to move data).
     allowBackup: false,
     blockedPermissions: variant === 'development' ? undefined : blockedPermissions,
+    permissions: healthPermissions,
   },
   plugins: [
     'expo-router',
@@ -102,6 +137,11 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
         recordAudioAndroid: false,
       },
     ],
+    // Keys and sign-ins of connected services (Health). No Face ID prompt: the app lock does that.
+    ['expo-secure-store', { faceIDPermission: false }],
+    // Health reads sleep, steps, HRV and weight from Health Connect, and writes strength workouts.
+    'react-native-health-connect',
+    ['./plugins/with-android-widgets.js', healthWidgets],
     [
       'expo-splash-screen',
       {
@@ -117,6 +157,8 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
       'expo-build-properties',
       {
         android: {
+          // Health Connect needs Android 8.
+          minSdkVersion: 26,
           enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
           // Worklets are looked up by name from native code; R8 must not rename or drop them.

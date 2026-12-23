@@ -14,6 +14,7 @@ import type { Show } from './stage';
 import { bestMoment } from './thumb';
 import { useExercise } from '../data/exercise-queries';
 import { thumbs } from '../exercises/thumbs';
+import type { Muscle } from '../exercises/types';
 
 export type FigureViewProps = {
   exerciseId: string;
@@ -24,6 +25,10 @@ export type FigureViewProps = {
   speed?: number;
   /** Turn to this angle (degrees around the figure); a new object turns again. */
   look?: { turn: number } | null;
+  /** Lights these instead of the exercise's own muscles (all of a workout's). */
+  muscles?: { main: readonly Muscle[]; helping: readonly Muscle[] } | null;
+  /** Turns slowly by itself, in degrees a second, until it is touched. */
+  spin?: number;
   label: string;
   style?: StyleProp<ViewStyle>;
   testID: string;
@@ -41,6 +46,7 @@ type Live = {
   turn: number;
   tilt: number;
   goal: number | null;
+  spin: number;
   dirty: boolean;
 };
 
@@ -54,6 +60,8 @@ export function FigureView({
   playing = true,
   speed = 1,
   look = null,
+  muscles = null,
+  spin = 0,
   label,
   style,
   testID,
@@ -72,12 +80,14 @@ export function FigureView({
     turn: 32,
     tilt: 8,
     goal: null,
+    spin: 0,
     dirty: true,
   });
 
   useEffect(() => {
     if (!exercise) return;
-    const { move, tracks, main, helping } = exercise;
+    const { move, tracks } = exercise;
+    const { main, helping } = muscles ?? exercise;
     const best = bestMoment(move, main);
     Object.assign(live.current, {
       show: { move, tracks, main, helping },
@@ -85,11 +95,15 @@ export function FigureView({
       goal: best.turn,
       dirty: true,
     });
-  }, [exercise, still]);
+  }, [exercise, muscles, still]);
 
   useEffect(() => {
     Object.assign(live.current, { kg, playing: playing && !still, speed, dirty: true });
   }, [kg, playing, speed, still]);
+
+  useEffect(() => {
+    live.current.spin = still ? 0 : spin;
+  }, [spin, still]);
 
   useEffect(() => {
     if (look) live.current.goal = look.turn;
@@ -112,6 +126,9 @@ export function FigureView({
         state.turn += away * (still ? 1 : Math.min(1, seconds * 7));
         state.dirty = true;
         if (Math.abs(away) < 0.3) state.goal = null;
+      } else if (state.spin !== 0) {
+        state.turn += seconds * state.spin;
+        state.dirty = true;
       }
       if (state.show && (state.playing || state.dirty || !drawn)) {
         state.dirty = false;
@@ -135,6 +152,7 @@ export function FigureView({
   const drag = (across: number, up: number) => {
     const state = live.current;
     state.goal = null;
+    state.spin = 0;
     state.turn -= across * DEGREES_PER_POINT;
     state.tilt = Math.min(50, Math.max(-6, state.tilt + up * 0.25));
     state.dirty = true;

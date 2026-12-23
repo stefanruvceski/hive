@@ -9,6 +9,7 @@ import { takeDailySnapshot } from '@/lib/db/snapshots';
 import { logAppError } from '@/lib/error-log';
 
 import { HabitsStartupSync } from './habits/startup-sync';
+import { HealthStartupSync } from './health/startup-sync';
 import { MoneyStartupSync } from './money/startup-sync';
 import { SplitStartupSync } from './split/startup-sync';
 import { republishForNewConsumer } from './startup-sync-backfill';
@@ -53,6 +54,7 @@ export function StartupSync() {
   return (
     <>
       <HabitsStartupSync />
+      <HealthStartupSync />
       <MoneyStartupSync />
       <WalletStartupSync />
       <SplitStartupSync />

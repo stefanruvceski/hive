@@ -84,6 +84,7 @@ describe('preferences', () => {
     const order = orderedSections({ order: [...layout.order], hidden: [] }, weekSections);
     expect(order).toHaveLength(Object.keys(weekSections).length);
     expect(order.indexOf('goals')).toBeLessThan(order.indexOf('today'));
+    expect(order[order.indexOf('today') + 1]).toBe('rings');
     expect(order[order.indexOf('goals') + 1]).toBe('coachWeek');
     expect(
       visibleSections({ order: [...layout.order], hidden: [...layout.hidden] }, weekSections),

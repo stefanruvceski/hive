@@ -118,8 +118,8 @@ export type NewsKind = keyof typeof newsKinds;
 
 export const weekSections = {
   news: 'News',
-  rings: 'Daily rings',
   today: "Today's workout",
+  rings: 'Daily rings',
   recovery: 'Recovery',
   coachDay: 'Daily coach',
   week: 'Week plan',

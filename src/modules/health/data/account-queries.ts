@@ -5,7 +5,7 @@ import { getDb } from '@/lib/db/client';
 import { readSecret, type SecretName, writeSecret } from '@/lib/secrets';
 
 import { fetchCoachModels } from './coach-client';
-import { garminAccount, signOutOfGarmin } from './garmin-client';
+import { garminAccount, sendGarminCode, signInToGarmin, signOutOfGarmin } from './garmin-client';
 import { checkPersonalKey } from './garmin-personal';
 import { forgetSyncs } from './health-queries';
 import { checkIntervalsKey } from './intervals-client';
@@ -89,9 +89,26 @@ export function useSignOutOfGarmin() {
   });
 }
 
-export function useRefreshAccounts() {
+/** Resolves with what comes next: done, or a code Garmin asks for. */
+export function useGarminSignIn() {
   const queryClient = useQueryClient();
-  return () => void queryClient.invalidateQueries({ queryKey: healthKeys.accounts() });
+  return useMutation({
+    mutationFn: ({ account, password }: { account: string; password: string }) =>
+      signInToGarmin(account, password),
+    // The password must not stay behind in the mutation cache.
+    gcTime: 0,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: healthKeys.accounts() }),
+  });
+}
+
+export function useGarminCode() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { account: string; code: string; formToken: string }) =>
+      sendGarminCode(input.account, input.code, input.formToken),
+    gcTime: 0,
+    onSettled: () => queryClient.invalidateQueries({ queryKey: healthKeys.accounts() }),
+  });
 }
 
 const coachModelsQuery = () =>

@@ -42,9 +42,13 @@ export type DayResult = {
   verdict: Verdict | null;
   /** Checked off by hand, with nothing recorded behind it. */
   byHand: boolean;
+  /** From before Health was in use: the plan did not count yet. */
+  before: boolean;
 };
 
-export const isTraining = (day: DayResult): boolean => day.plan !== null && !isRest(day.plan.kind);
+/** A day the plan asked something of. */
+export const isTraining = (day: DayResult): boolean =>
+  day.plan !== null && !isRest(day.plan.kind) && !day.before;
 
 // A day is asked about many times while a screen is put together (rings, targets, badges, year).
 const cache = new WeakMap<HealthData, Map<string, DayResult>>();
@@ -76,8 +80,9 @@ export function dayWith(
   const recorded =
     matched.length > 0 || (isStrength(kind) && session !== null && isLogged(session));
   const byHand = !recorded && plan !== null && data.doneByHand.has(date);
-  const status = statusOf(date, today, kind, recorded || byHand);
-  const base = { date, plan, matched, extra, session, status, byHand };
+  const before = date < (data.startedOn ?? today);
+  const status = before ? 'rest' : statusOf(date, today, kind, recorded || byHand);
+  const base = { date, plan, matched, extra, session, status, byHand, before };
   return { ...base, verdict: verdictOf(data, base, intervals) };
 }
 
@@ -93,7 +98,7 @@ function verdictOf(
   day: Omit<DayResult, 'verdict'>,
   intervals: readonly Interval[] | null,
 ): Verdict | null {
-  if (!day.plan || day.status === 'upcoming') return null;
+  if (!day.plan || day.before || day.status === 'upcoming') return null;
   const { kind } = day.plan;
   if (day.byHand) return byHandVerdict(kind);
   if (isRest(kind)) return restVerdict(day);
