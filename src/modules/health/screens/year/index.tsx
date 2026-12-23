@@ -45,7 +45,7 @@ export function YearScreen() {
                 label="Previous year"
                 disabled={year <= firstYear(data, today)}
                 onPress={() => setYear(year - 1)}
-                testID="health-year-back"
+                testID="health-year-earlier"
               />
               <ThemedText type="title" testID="health-year-number">
                 {year}
@@ -55,7 +55,7 @@ export function YearScreen() {
                 label="Next year"
                 disabled={year >= thisYear}
                 onPress={() => setYear(year + 1)}
-                testID="health-year-next"
+                testID="health-year-later"
               />
             </View>
             <Card title="You showed up" testID="health-year-consistency">

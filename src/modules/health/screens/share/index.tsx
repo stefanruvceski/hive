@@ -61,7 +61,7 @@ function Share({ data, date, today }: { data: HealthData; date: string; today: s
   const style = data.prefs.share;
   const content = shareContent(analyzeDay(data, date, today));
   const wantsRoute = style.map !== 'none';
-  const route = useRoute(content?.activityId ?? '', wantsRoute && content?.activityId !== null);
+  const route = useRoute(content?.activityId ?? '', wantsRoute && Boolean(content?.activityId));
   const change = (part: Partial<ShareStyle>) => set.mutate({ share: { ...style, ...part } });
 
   if (!content) {

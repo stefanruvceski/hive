@@ -1,14 +1,15 @@
 import { catalogExercises, inCatalog, muscleList } from './catalog';
 import { exercises, findExercise } from './library';
+import bakedMoves from './moves.json';
 import { thumbs } from './thumbs';
-import bakedTracks from './tracks.json';
 import { muscles } from './types';
 import body from '../../../../assets/figure/body.json';
 import { reviewMove } from '../figure/review';
 import { Rig } from '../figure/rig';
 import type { BodyData, Tracks } from '../figure/types';
 
-const tracks = bakedTracks as Record<string, Tracks | undefined>;
+type Baked = { steps: string[]; move: unknown; tracks: Tracks };
+const moves = bakedMoves as unknown as Record<string, Baked | undefined>;
 const rig = new Rig(body as unknown as BodyData);
 
 describe('exercise library', () => {
@@ -27,10 +28,13 @@ describe('exercise library', () => {
   it.each(exercises.map((exercise) => [exercise.id, exercise] as const))(
     '%s moves like a person and is complete',
     (id, { move, main, helping, steps }) => {
-      const baked = tracks[id];
+      const baked = moves[id];
       expect(baked).toBeDefined();
       if (!baked) return;
-      expect(reviewMove(rig, move, baked)).toEqual([]);
+      // `pnpm figure:bake` was run after the last change.
+      expect(baked.move).toEqual(JSON.parse(JSON.stringify(move)));
+      expect(baked.steps).toEqual(steps);
+      expect(reviewMove(rig, move, baked.tracks)).toEqual([]);
       expect(thumbs[id]).toBeDefined();
       expect(inCatalog(id)).toBeDefined();
       expect(steps.length).toBeGreaterThanOrEqual(3);

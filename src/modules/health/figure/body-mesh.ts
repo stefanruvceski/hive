@@ -60,71 +60,110 @@ function unpack(data: BodyData): Shape {
 
 /**
  * Splits every triangle in four along a curve through its normals: rounder outlines on the phone
- * without downloading a heavier body.
+ * without downloading a heavier body. It runs over 40,000 edges, so it makes no objects on the way.
  */
 export function rounded(shape: Shape): Shape {
   const count = shape.positions.length / 3;
-  const p = Array.from(shape.positions);
-  const n = Array.from(shape.normals);
-  const uv = Array.from(shape.uvs);
-  const bones = Array.from(shape.bones);
-  const weights = Array.from(shape.weights);
-  const faces: number[] = [];
+  // A triangle has three edges, and most are shared by two.
+  const most = count + shape.faces.length;
+  const grown = <T extends Float32Array | Uint8Array>(into: T, from: T): T => {
+    into.set(from);
+    return into;
+  };
+  const p = grown(new Float32Array(most * 3), shape.positions);
+  const n = grown(new Float32Array(most * 3), shape.normals);
+  const uv = grown(new Float32Array(most * 2), shape.uvs);
+  const bones = grown(new Uint8Array(most * 4), shape.bones);
+  const weights = grown(new Float32Array(most * 4), shape.weights);
+  const faces = new Uint32Array(shape.faces.length * 4);
   const middles = new Map<number, number>();
-  const get = (list: readonly number[], i: number) => list[i] ?? 0;
+  let vertices = count;
+
+  // The bones of both ends of an edge, heaviest first.
+  const both = Array.from({ length: 8 }, () => ({ bone: 0, weight: 0 }));
+  const blend = (index: number, a: number, b: number) => {
+    for (const share of both) share.weight = 0;
+    let used = 0;
+    for (let i = 0; i < 8; i++) {
+      const from = (i < 4 ? a : b) * 4 + (i % 4);
+      const weight = weights[from] ?? 0;
+      if (!weight) continue;
+      const bone = bones[from] ?? 0;
+      let at = 0;
+      while (at < used && both[at]?.bone !== bone) at++;
+      const share = both[at];
+      if (!share) continue;
+      share.bone = bone;
+      share.weight += weight;
+      if (at === used) used++;
+    }
+    both.sort((x, y) => y.weight - x.weight);
+    let total = 0;
+    for (let i = 0; i < 4; i++) total += both[i]?.weight ?? 0;
+    for (let i = 0; i < 4; i++) {
+      const weight = both[i]?.weight ?? 0;
+      bones[index * 4 + i] = weight ? (both[i]?.bone ?? 0) : 0;
+      weights[index * 4 + i] = weight / (total || 1);
+    }
+  };
 
   const middle = (a: number, b: number): number => {
     const key = a < b ? a * 65536 + b : b * 65536 + a;
     const known = middles.get(key);
     if (known !== undefined) return known;
-    const index = count + middles.size;
+    const index = vertices++;
     middles.set(key, index);
     let riseA = 0;
     let riseB = 0;
+    let length = 0;
     for (let i = 0; i < 3; i++) {
-      const d = get(p, b * 3 + i) - get(p, a * 3 + i);
-      riseA += d * get(n, a * 3 + i);
-      riseB -= d * get(n, b * 3 + i);
+      const d = (p[b * 3 + i] ?? 0) - (p[a * 3 + i] ?? 0);
+      const normalA = n[a * 3 + i] ?? 0;
+      const normalB = n[b * 3 + i] ?? 0;
+      riseA += d * normalA;
+      riseB -= d * normalB;
+      length += (normalA + normalB) ** 2;
     }
-    const normal = [0, 1, 2].map((i) => get(n, a * 3 + i) + get(n, b * 3 + i));
-    const length = Math.hypot(...normal) || 1;
+    length = Math.sqrt(length) || 1;
     for (let i = 0; i < 3; i++) {
-      const curve = (riseA * get(n, a * 3 + i) + riseB * get(n, b * 3 + i)) / 8;
-      p.push((get(p, a * 3 + i) + get(p, b * 3 + i)) / 2 - curve);
-      n.push(get(normal, i) / length);
+      const normalA = n[a * 3 + i] ?? 0;
+      const normalB = n[b * 3 + i] ?? 0;
+      const curve = (riseA * normalA + riseB * normalB) / 8;
+      p[index * 3 + i] = ((p[a * 3 + i] ?? 0) + (p[b * 3 + i] ?? 0)) / 2 - curve;
+      n[index * 3 + i] = (normalA + normalB) / length;
     }
-    uv.push((get(uv, a * 2) + get(uv, b * 2)) / 2);
-    uv.push((get(uv, a * 2 + 1) + get(uv, b * 2 + 1)) / 2);
-    const shares = new Map<number, number>();
-    for (const vertex of [a, b]) {
-      for (let i = vertex * 4; i < vertex * 4 + 4; i++) {
-        const weight = get(weights, i);
-        if (weight) shares.set(get(bones, i), (shares.get(get(bones, i)) ?? 0) + weight);
-      }
+    for (let i = 0; i < 2; i++) {
+      uv[index * 2 + i] = ((uv[a * 2 + i] ?? 0) + (uv[b * 2 + i] ?? 0)) / 2;
     }
-    const top = [...shares].sort((x, y) => y[1] - x[1]).slice(0, 4);
-    const total = top.reduce((sum, [, weight]) => sum + weight, 0) || 1;
-    for (let i = 0; i < 4; i++) {
-      bones.push(top[i]?.[0] ?? 0);
-      weights.push((top[i]?.[1] ?? 0) / total);
-    }
+    blend(index, a, b);
     return index;
   };
 
   for (let i = 0; i < shape.faces.length; i += 3) {
-    const [a, b, c] = [shape.faces[i] ?? 0, shape.faces[i + 1] ?? 0, shape.faces[i + 2] ?? 0];
-    const [ab, bc, ca] = [middle(a, b), middle(b, c), middle(c, a)];
-    faces.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+    const a = shape.faces[i] ?? 0;
+    const b = shape.faces[i + 1] ?? 0;
+    const c = shape.faces[i + 2] ?? 0;
+    const ab = middle(a, b);
+    const bc = middle(b, c);
+    const ca = middle(c, a);
+    faces.set([a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca], i * 4);
   }
-  const vertices = count + middles.size;
   return {
-    positions: new Float32Array(p),
-    normals: new Float32Array(n),
-    uvs: new Float32Array(uv),
-    bones: new Uint8Array(bones),
-    weights: new Float32Array(weights),
-    faces: vertices < 65536 ? new Uint16Array(faces) : new Uint32Array(faces),
+    positions: p.slice(0, vertices * 3),
+    normals: n.slice(0, vertices * 3),
+    uvs: uv.slice(0, vertices * 2),
+    bones: bones.slice(0, vertices * 4),
+    weights: weights.slice(0, vertices * 4),
+    faces: vertices < 65536 ? new Uint16Array(faces) : faces,
   };
+}
+
+// The same body every time: worked out for the first figure, then shared by all of them.
+let ready: { data: BodyData; shape: Shape } | null = null;
+
+function shapeOf(data: BodyData): Shape {
+  if (ready?.data !== data) ready = { data, shape: rounded(unpack(data)) };
+  return ready.shape;
 }
 
 function eye(data: BodyData): Mesh {
@@ -144,10 +183,12 @@ function eye(data: BodyData): Mesh {
 }
 
 export type BodyTextures = {
-  /** Skin and clothes; alpha = muscle fibres. */
+  /** Skin and clothes. */
   color: Texture;
-  /** Relief: slope x and y, depth, distance to the muscle's edge. */
+  /** Relief: slope x and y, depth. */
   relief: Texture;
+  /** Muscle fibres, and the distance to the muscle's edge. */
+  lines: Texture;
   /** Which muscle each point belongs to, one number per texel. */
   muscles: Texture;
 };
@@ -163,6 +204,7 @@ export class BodyMesh {
   private readonly shine = {
     uGlow: { value: new Float32Array(MAX_MUSCLES * 2) },
     uMuscles: { value: null as Texture | null },
+    uLines: { value: null as Texture | null },
     uEffort: { value: 1 },
     uMain: { value: new Color(FigureColors.main) },
     uHelping: { value: new Color(FigureColors.helping) },
@@ -173,7 +215,7 @@ export class BodyMesh {
     private readonly data: BodyData,
     textures: BodyTextures,
   ) {
-    const shape = rounded(unpack(data));
+    const shape = shapeOf(data);
     const geometry = new BufferGeometry();
     geometry.setAttribute('position', new BufferAttribute(shape.positions, 3));
     geometry.setAttribute('normal', new BufferAttribute(shape.normals, 3));
@@ -183,6 +225,7 @@ export class BodyMesh {
     geometry.setIndex(new BufferAttribute(shape.faces, 1));
 
     this.shine.uMuscles.value = textures.muscles;
+    this.shine.uLines.value = textures.lines;
     this.root = new SkinnedMesh(geometry, this.material(textures));
     this.root.castShadow = true;
     this.root.receiveShadow = true;
@@ -221,7 +264,7 @@ export class BodyMesh {
         .replace(
           '#include <common>',
           `#include <common>
-          uniform sampler2D uMuscles;
+          uniform sampler2D uMuscles, uLines;
           uniform vec2 uGlow[${MAX_MUSCLES}];
           uniform vec3 uMain, uHelping, uRim;
           uniform float uEffort;
@@ -245,8 +288,9 @@ export class BodyMesh {
           '#include <map_fragment>',
           `vec4 skin = texture2D(map, vMapUv);
           vec4 relief = texture2D(normalMap, vMapUv);
-          vec2 glow = smoothGlow(vMapUv) * relief.a;
-          fibre = skin.a;
+          vec2 lines = texture2D(uLines, vMapUv).rg;
+          vec2 glow = smoothGlow(vMapUv) * lines.g;
+          fibre = lines.r;
           mainGlow = smoothstep(0.25, 0.75, glow.x);
           helpGlow = smoothstep(0.25, 0.75, glow.y) * (1.0 - mainGlow);
           float depth = (0.62 + 0.62 * relief.b) * mix(1.0, 0.62 + 0.62 * fibre, 0.75);

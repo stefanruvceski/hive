@@ -9,9 +9,11 @@ import { type Show, Stage, type View } from './stage';
 import type { BodyData } from './types';
 
 const sources = {
-  color: require('../../../../assets/figure/albedo.png') as number,
-  relief: require('../../../../assets/figure/detail.png') as number,
-  muscles: require('../../../../assets/figure/id.png') as number,
+  color: require('../../../../assets/figure/skin.jpg') as number,
+  relief: require('../../../../assets/figure/relief.jpg') as number,
+  lines: require('../../../../assets/figure/muscle-lines.jpg') as number,
+  // Numbers, not a picture: it must stay lossless.
+  muscles: require('../../../../assets/figure/muscles.png') as number,
 };
 
 /** three asks for a canvas; everything it touches on it is here. */
@@ -73,16 +75,17 @@ export class FigureScene {
 
   static async open(gl: ExpoWebGLRenderingContext): Promise<FigureScene> {
     quiet(gl);
-    const [body, color, relief, muscles] = await Promise.all([
-      import('../../../../assets/figure/body.json'),
+    const [color, relief, lines, muscles] = await Promise.all([
       texture(gl, sources.color, 'color'),
       texture(gl, sources.relief, 'relief'),
+      texture(gl, sources.lines, 'lines'),
       texture(gl, sources.muscles, 'muscles'),
     ]);
     const renderer = new WebGLRenderer({ canvas: canvasFor(gl), context: gl, alpha: true });
     renderer.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight, false);
-    const data = body.default as unknown as BodyData;
-    return new FigureScene(gl, new Stage(renderer, data, { color, relief, muscles }));
+    // Half a megabyte: read when the first figure is drawn.
+    const data = require('../../../../assets/figure/body.json') as BodyData;
+    return new FigureScene(gl, new Stage(renderer, data, { color, relief, lines, muscles }));
   }
 
   draw(show: Show, time: number, kg: number, view: View) {

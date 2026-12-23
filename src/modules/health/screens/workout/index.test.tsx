@@ -1,0 +1,156 @@
+import { screen, userEvent, waitFor } from '@testing-library/react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { Alert } from 'react-native';
+
+import { openTestDatabase } from '@/lib/db/testing';
+
+import { WorkoutScreen } from './index';
+import { sendWorkoutToWatch } from '../../data/garmin-client';
+import { hideLiveWorkout, showLiveWorkout } from '../../data/live-workout';
+import { readSession } from '../../data/session-store';
+import { exercise, session } from '../../domain/test-data';
+import { renderHealth, storeSession } from '../testing';
+
+jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
+  useLocalSearchParams: jest.fn(() => ({})),
+  useNavigation: () => ({ dispatch: jest.fn() }),
+  usePreventRemove: jest.fn(),
+  useIsFocused: () => true,
+}));
+jest.mock('expo-keep-awake', () => ({
+  activateKeepAwakeAsync: jest.fn(async () => undefined),
+  deactivateKeepAwake: jest.fn(async () => undefined),
+}));
+jest.mock('@/lib/secrets', () => ({
+  readSecret: jest.fn(async () => null),
+  writeSecret: jest.fn(async () => undefined),
+}));
+jest.mock('../../data/garmin-client');
+jest.mock('../../data/live-workout', () => ({
+  showLiveWorkout: jest.fn(),
+  hideLiveWorkout: jest.fn(),
+  onLiveTick: () => () => undefined,
+}));
+jest.mock('../../figure/figure-view', () => ({ FigureView: () => null }));
+jest.mock('@/hooks/use-today', () => ({ useToday: () => '2026-12-22' }));
+
+const row = (id: string, name: string, kgs: number[]) => ({
+  ...exercise(id, []),
+  name,
+  done: false,
+  sets: kgs.map((kg) => ({ kg, reps: 8, done: false, warmup: false })),
+});
+const going = session(
+  '2026-12-22',
+  [row('kb-swing', 'Two-hand swing', [16, 16]), row('kb-row', 'One-arm row', [20])],
+  { id: 'w1', finished: false, startedAt: new Date().toISOString() },
+);
+const before = session('2026-12-15', [
+  exercise('kb-swing', [[16, 10], [16, 10]], { name: 'Two-hand swing' }), // prettier-ignore
+]);
+
+const user = userEvent.setup();
+const kg = (set: number) => screen.getByTestId(`health-set-${set}-kg`);
+
+beforeEach(async () => {
+  jest.clearAllMocks();
+  await openTestDatabase();
+  storeSession(before);
+  storeSession(going);
+  jest.mocked(useLocalSearchParams).mockReturnValue({ id: 'w1' });
+});
+
+describe('WorkoutScreen', () => {
+  it('ticks sets off, rests between them, and goes on to the next exercise', async () => {
+    await renderHealth(<WorkoutScreen />);
+    expect(await screen.findByText('Exercise 1 of 2')).toBeOnTheScreen();
+    expect(screen.getByTestId('health-hint')).toHaveTextContent(
+      'Last time 16 kg × 10. Take 20 kg today.',
+    );
+    expect(showLiveWorkout).toHaveBeenCalled();
+
+    await user.press(screen.getByTestId('health-set-0-done'));
+    expect(screen.getByTestId('health-set-0-done')).toBeChecked();
+    expect(screen.getByTestId('health-rest-left')).toHaveTextContent('1:30');
+    await user.press(screen.getByTestId('health-rest-skip'));
+    expect(screen.queryByTestId('health-rest')).toBeNull();
+
+    await user.press(screen.getByTestId('health-set-1-done'));
+    // The exercise is done: how the last set felt decides the next bell.
+    await user.press(screen.getByTestId('health-failure-yes'));
+    await user.press(screen.getByTestId('health-workout-next'));
+    expect(screen.getByTestId('health-exercise-name')).toHaveTextContent('One-arm row');
+    await waitFor(() =>
+      expect(readSession('w1')?.exercises[0]).toMatchObject({ done: true, toFailure: false }),
+    );
+  });
+
+  it('changes weight and reps with the bells the user has', async () => {
+    await renderHealth(<WorkoutScreen />);
+    await screen.findByTestId('health-sets');
+    await user.press(screen.getByTestId('health-set-0-kg-more'));
+    expect(kg(0)).toHaveTextContent('20 kg');
+    expect(kg(1)).toHaveTextContent('20 kg');
+    await user.press(screen.getByTestId('health-set-0-reps-less'));
+    expect(screen.getByTestId('health-set-0-reps')).toHaveTextContent('7 reps');
+    await user.press(screen.getByTestId('health-set-add'));
+    expect(kg(2)).toHaveTextContent('20 kg');
+    await user.press(screen.getByTestId('health-set-drop'));
+    expect(screen.queryByTestId('health-set-2')).toBeNull();
+    await waitFor(() => expect(readSession('w1')?.exercises[0]?.sets[0]).toMatchObject({ kg: 20, reps: 7 })); // prettier-ignore
+  });
+
+  it('finishes with the sauna, keeps only what was ticked, and shows the result', async () => {
+    await renderHealth(<WorkoutScreen />);
+    await user.press(await screen.findByTestId('health-set-0-done'));
+    await user.press(screen.getByTestId('health-workout-finish'));
+    expect(screen.getByTestId('health-finish-left')).toHaveTextContent(
+      '2 sets not ticked will be left out.',
+    );
+    // Tuesday's plan has a sauna.
+    expect(screen.getByTestId('health-finish-sauna-value')).toHaveTextContent('20 min');
+    await user.press(screen.getByTestId('health-finish-sauna-less'));
+    await user.press(screen.getByTestId('health-finish-save'));
+    await waitFor(() =>
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: '/health/done/[id]',
+        params: { id: 'w1' },
+      }),
+    );
+    const stored = readSession('w1');
+    expect(stored).toMatchObject({ finished: true, saunaMinutes: 15 });
+    expect(stored?.exercises.flatMap((entry) => entry.sets)).toHaveLength(1);
+  });
+
+  it('removes an exercise and brings it back, and sends the plan to the watch', async () => {
+    jest.mocked(sendWorkoutToWatch).mockResolvedValue(undefined);
+    await renderHealth(<WorkoutScreen />);
+    await screen.findByTestId('health-sets');
+    await user.press(screen.getByTestId('health-workout-menu'));
+    await user.press(await screen.findByTestId('health-workout-remove'));
+    expect(await screen.findByText('Exercise 1 of 1')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('health-workout-menu'));
+    await user.press(await screen.findByTestId('health-workout-send'));
+    await waitFor(() => expect(sendWorkoutToWatch).toHaveBeenCalled());
+  });
+
+  it('asks before deleting', async () => {
+    const alert = jest.spyOn(Alert, 'alert');
+    await renderHealth(<WorkoutScreen />);
+    await screen.findByTestId('health-sets');
+    await user.press(screen.getByTestId('health-workout-menu'));
+    await user.press(await screen.findByTestId('health-workout-delete'));
+    expect(readSession('w1')).not.toBeNull();
+    alert.mock.lastCall?.[2]?.[1]?.onPress?.();
+    await waitFor(() => expect(readSession('w1')).toBeNull());
+  });
+
+  it('says so when the workout is gone', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ id: 'nope' });
+    await renderHealth(<WorkoutScreen />);
+    expect(await screen.findByTestId('health-workout-gone')).toBeOnTheScreen();
+    expect(hideLiveWorkout).not.toHaveBeenCalled();
+  });
+});

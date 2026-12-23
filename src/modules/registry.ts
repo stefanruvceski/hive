@@ -76,7 +76,6 @@ export const hiveModules: readonly HiveModule[] = [
         href: { pathname: '/health', params: { tab: 'train' } },
       },
     ],
-    lockable: true,
   },
   {
     id: 'habits',

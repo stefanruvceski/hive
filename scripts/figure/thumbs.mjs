@@ -41,12 +41,12 @@ const bundle = await build({
 const files = {
   '/': ['text/html', '<body></body>'],
   '/app.js': ['text/javascript', bundle.outputFiles[0].text],
-  '/tracks.json': [
+  '/moves.json': [
     'application/json',
-    readFileSync(join(root, 'src/modules/health/exercises/tracks.json')),
+    readFileSync(join(root, 'src/modules/health/exercises/moves.json')),
   ],
 };
-for (const name of ['body.json', 'albedo.png', 'detail.png', 'id.png']) {
+for (const name of ['body.json', 'skin.jpg', 'relief.jpg', 'muscle-lines.jpg', 'muscles.png']) {
   files[`/${name}`] = ['application/octet-stream', readFileSync(join(root, 'assets/figure', name))];
 }
 const server = createServer((request, response) => {
@@ -64,8 +64,8 @@ const pictures = await page.evaluate(async (only) => {
   const app = await import('/app.js');
   const size = 220;
   const load = (name) => new app.TextureLoader().loadAsync(name);
-  const [color, relief, muscles] = await Promise.all(
-    ['albedo.png', 'detail.png', 'id.png'].map(load),
+  const [color, relief, lines, muscles] = await Promise.all(
+    ['skin.jpg', 'relief.jpg', 'muscle-lines.jpg', 'muscles.png'].map(load),
   );
   color.colorSpace = app.SRGBColorSpace;
   Object.assign(muscles, {
@@ -74,21 +74,21 @@ const pictures = await page.evaluate(async (only) => {
     generateMipmaps: false,
   });
   const data = await (await fetch('body.json')).json();
-  const tracks = await (await fetch('tracks.json')).json();
+  const moves = await (await fetch('moves.json')).json();
   const renderer = new app.WebGLRenderer({
     antialias: true,
     alpha: true,
     preserveDrawingBuffer: true,
   });
   renderer.setSize(size * 2, size * 2, false);
-  const stage = new app.Stage(renderer, data, { color, relief, muscles });
+  const stage = new app.Stage(renderer, data, { color, relief, lines, muscles });
   const small = document.createElement('canvas');
   small.width = small.height = size;
   const paint = small.getContext('2d');
   const made = {};
   for (const { id, move, main, helping } of app.exercises) {
     if (only.length && !only.includes(id)) continue;
-    stage.show({ move, tracks: tracks[id], main, helping });
+    stage.show({ move, tracks: moves[id].tracks, main, helping });
     const { time, turn } = app.bestMoment(move, main);
     stage.render(time, 16, { turn, tilt: 8, zoom: 1.12 }, size * 2, size * 2);
     paint.clearRect(0, 0, size, size);

@@ -1,23 +1,25 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
 
 import { healthKeys } from './keys';
-import type { Exercise } from '../exercises/types';
-import type { Tracks } from '../figure/types';
+import { type CatalogExercise, inCatalog } from '../exercises/catalog';
+import type { Move, Tracks } from '../figure/types';
 
-export type LoadedExercise = Exercise & { tracks: Tracks };
+type Moves = Record<string, { steps: string[]; move: Move; tracks: Tracks } | undefined>;
 
-/** Steps and movement of one exercise. The library is big, so it loads when the first one opens. */
+export type LoadedExercise = CatalogExercise & NonNullable<Moves[string]>;
+
+/**
+ * Steps and movement of one exercise. The file is big, so it is read when the first exercise opens
+ * and not at the start: a `require` inside a function runs only then.
+ */
 export const exerciseQuery = (id: string) =>
   queryOptions({
     queryKey: healthKeys.exercise(id),
     queryFn: async (): Promise<LoadedExercise | null> => {
-      const [{ findExercise }, tracks] = await Promise.all([
-        import('../exercises/library'),
-        import('../exercises/tracks.json'),
-      ]);
-      const exercise = findExercise(id);
-      const baked = (tracks.default as Record<string, Tracks | undefined>)[id];
-      return exercise && baked ? { ...exercise, tracks: baked } : null;
+      const moves = require('../exercises/moves.json') as Moves;
+      const known = inCatalog(id);
+      const moving = moves[id];
+      return known && moving ? { ...known, ...moving } : null;
     },
     staleTime: Number.POSITIVE_INFINITY,
   });

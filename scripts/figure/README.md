@@ -5,7 +5,7 @@ the tools that made the files in `assets/figure/` and `assets/exercises/`.
 
 | Step               | Command                                | Result                                                              |
 | ------------------ | -------------------------------------- | ------------------------------------------------------------------- |
-| Elbows and balance | `pnpm figure:bake`                     | `src/modules/health/exercises/tracks.json`, `catalog.json`          |
+| Elbows and balance | `pnpm figure:bake`                     | `src/modules/health/exercises/moves.json`, `catalog.json`           |
 | List pictures      | `pnpm figure:thumbs`                   | `assets/exercises/*.webp`, `src/modules/health/exercises/thumbs.ts` |
 | The body (rarely)  | the Python files in `body/`, see below | `assets/figure/*`                                                   |
 
@@ -31,5 +31,5 @@ git clone --depth 1 https://github.com/makehumancommunity/makehuman /tmp/makehum
 cd scripts/figure/body && mkdir -p out
 export MAKEHUMAN_DATA=/tmp/makehuman/makehuman/data
 python build_body.py raw.npz && python geo.py && python bake.py 1024 && python paint.py 1024 && python pack.py
-cp out/{albedo,detail,id}.png out/body.json ../../../assets/figure/
+cp out/{skin,relief,muscle-lines}.jpg out/muscles.png out/body.json ../../../assets/figure/
 ```

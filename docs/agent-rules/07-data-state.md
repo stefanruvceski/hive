@@ -11,7 +11,7 @@
 - [ ] Remote HTTP uses `api<T>()` with an explicit response type; errors are `ApiError`. `fetch` outside [src/lib/api.ts](../../src/lib/api.ts) and `src/app/api/**` (lint); `api<any>` (lint).
 - [ ] Global query defaults live only in [src/lib/query-client.ts](../../src/lib/query-client.ts) (`networkMode: 'always'`, local-first); override per query, never globally for one screen.
 - [ ] Client state: React state → context → Zustand (only in `src/store/`, only under §6 conditions). Redux/MobX/Jotai/Recoil are banned.
-- [ ] Tokens on-device go in `expo-secure-store` only (not installed yet); secrets never in `EXPO_PUBLIC_*` and never in SQLite ([13](13-security.md)).
+- [ ] Tokens on-device go in `expo-secure-store` only, through [src/lib/secrets.ts](../../src/lib/secrets.ts); secrets never in `EXPO_PUBLIC_*` and never in SQLite ([13](13-security.md)).
 - [ ] Client code never imports `src/app/api/` files (lint for screens/components/hooks/lib; manual check inside `src/app/`).
 
 ---
@@ -144,11 +144,11 @@ Only when all hold: the state is client-only, used by 3+ unrelated screens/compo
 - **Connection:** `getDb()` opens `hive.db` with WAL, `synchronous = NORMAL` and a 5 s busy timeout. Foreign keys (and every `ON DELETE CASCADE`) are switched on only after the migrations: they run in one transaction, where `PRAGMA foreign_keys = OFF` is ignored, so a migration rebuilding a parent table would otherwise cascade-delete its children. Backup restore copies with foreign keys off (`withoutForeignKeys`).
 - **Tests:** expo-sqlite has no JS implementation in Jest — mock the data hooks and test pure logic directly ([09 §5](09-testing.md)).
 
-| Data                                    | Storage                                   | Status                                              |
-| --------------------------------------- | ----------------------------------------- | --------------------------------------------------- |
-| User data, structured/queryable records | `expo-sqlite` + `drizzle-orm` (`hive.db`) | Installed — **primary**                             |
-| Tokens, refresh tokens, anything secret | `expo-secure-store` (Keychain/Keystore)   | Not installed: `npx expo install expo-secure-store` |
-| Small non-sensitive preferences         | a core table in `src/lib/db/schema.ts`    | Prefer SQLite over adding AsyncStorage              |
+| Data                                    | Storage                                   | Status                                  |
+| --------------------------------------- | ----------------------------------------- | --------------------------------------- |
+| User data, structured/queryable records | `expo-sqlite` + `drizzle-orm` (`hive.db`) | Installed — **primary**                 |
+| Tokens, refresh tokens, anything secret | `expo-secure-store` (Keychain/Keystore)   | Installed, through `src/lib/secrets.ts` |
+| Small non-sensitive preferences         | a core table in `src/lib/db/schema.ts`    | Prefer SQLite over adding AsyncStorage  |
 
 - A new storage library is a native dependency → [08 §4](08-native-config.md) and a store release.
 - What counts as sensitive and where tokens live (memory vs SecureStore): [13 §2](13-security.md).

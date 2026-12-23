@@ -9,3 +9,5 @@ pnpm-lock.yaml
 *.svg
 src/lib/db/migrations
 docs/design/canvas
+src/modules/health/exercises/catalog.json
+src/modules/health/exercises/moves.json

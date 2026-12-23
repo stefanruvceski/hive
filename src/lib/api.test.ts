@@ -6,6 +6,7 @@ import {
   isApiConfigured,
   publicJson,
   publicText,
+  remote,
 } from './api';
 
 // No API URL, as in an EAS Update bundle (#18).
@@ -145,5 +146,41 @@ describe('public fetch, an unreadable answer address', () => {
       name: 'ApiError',
       status: 0,
     });
+  });
+});
+
+describe('remote', () => {
+  const answer = (part: { status?: number; url?: string; body?: string } = {}) =>
+    jest.spyOn(globalThis, 'fetch').mockResolvedValue({
+      status: part.status ?? 200,
+      url: part.url ?? 'https://api.example.com/x',
+      text: async () => part.body ?? 'ok',
+    } as Response);
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('sends forms, keeps cookies out, and leaves the status to the caller', async () => {
+    const fetchSpy = answer({ status: 401 });
+    expect(
+      await remote('https://api.example.com/x?q=1', { method: 'POST', body: { a: 'b c', d: '&' } }),
+    ).toEqual({ status: 401, text: 'ok' });
+    const [, init] = fetchSpy.mock.lastCall ?? [];
+    expect(init).toMatchObject({ method: 'POST', body: 'a=b%20c&d=%26', credentials: 'omit' });
+  });
+
+  it('never follows a credential to another host or to http', async () => {
+    answer({ url: 'https://evil.example/x' });
+    await expect(remote('https://api.example.com/x?key=1')).rejects.toThrow(
+      'GET https://api.example.com/x was redirected away',
+    );
+    await expect(
+      remote('https://api.example.com/x', { redirectHosts: ['evil.example'] }),
+    ).resolves.toMatchObject({ status: 200 });
+    await expect(remote('http://api.example.com')).rejects.toBeInstanceOf(BlockedUrlError);
+  });
+
+  it('refuses an answer that is too large', async () => {
+    answer({ body: 'x'.repeat(20) });
+    await expect(remote('https://api.example.com/x', { maxBytes: 10 })).rejects.toThrow('too much');
   });
 });

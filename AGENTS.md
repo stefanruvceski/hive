@@ -54,6 +54,7 @@ pnpm deps:check               # expo install --check — must be clean before a 
 pnpm new:module <id>          # scaffold a module: schema, queries, home screen + tests, route, Maestro
                               # flow; registers it on Home and runs db:generate
 pnpm new:screen <id>/<name>   # module screen + test + route /<id>/<name> (`<name>` alone: shell screen)
+pnpm figure:bake              # after changing an exercise in Health (scripts/figure/README.md)
 pnpm db:generate              # drizzle-kit: schema changes → new migration in src/lib/db/migrations/
 ```
 
@@ -137,7 +138,7 @@ Typed routes are enabled; never build hrefs from untyped strings.
   migrations before rendering.
 - Reads/writes go through TanStack Query hooks (`useThing`, `useCreateThing`) in the module's
   `data/queries.ts` (`networkMode: 'always'`). Components never call `getDb()` or `fetch`.
-- Remote (future integrations only): `api<T>()` from `src/lib/api.ts`, opting into `networkMode: 'online'`.
+- Remote: `remote()` (`src/lib/api.ts`) for services the user connected, keys in `src/lib/secrets.ts` ([ADR 0006](docs/decisions/0006-health-figure-and-services.md)).
 - Runtime config: `src/lib/env.ts`. Only `EXPO_PUBLIC_*` variables reach the client bundle; they
   are inlined at build time. Never put secrets in them.
 - Client state: React state / context first. If a global store becomes necessary, add Zustand and

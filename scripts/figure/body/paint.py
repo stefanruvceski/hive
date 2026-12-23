@@ -93,7 +93,7 @@ good=cov&sx&sy&(Tx<.01)&(Ty<.01)&(Tx>1e-6)&(Ty>1e-6);gx=np.where(good,-Hx/np.max
 l=np.sqrt(gx**2+gy**2+1);nx,ny=gx/l,gy/l;print('steepest',np.percentile(np.hypot(nx,ny)[cov],[50,95,99.5]).round(3))
 fillp=lambda I:I[idx[0],idx[1]]
 edge=ss(.0002,.0020,dd)
-det=np.stack([np.clip(nx*.5+.5,0,1),np.clip(ny*.5+.5,0,1),img(cv),img(edge)],2);alb=np.concatenate([np.clip(img(col),0,1),img(fib)[...,None]],2)
-sv=lambda a,f:Image.fromarray((fillp(a)[::-1]*255+.5).astype('u1')).save('out/'+f)
-sv(det,'detail.png');sv(alb,'albedo.png');gr=[];[gr.append(r[1]) for r in R if r[1] not in gr];g=np.array([gr.index(r[1])+1 for r in R]+[0]);sv(img(g[rid].astype(np.float32))/255,'id.png');sv(img(sh),'cloth.png')
-import json;json.dump(gr,open('groups.json','w'));print(gr);Image.fromarray((fillp(alb[...,:3])[::-1]*255).astype('u1')).save('out/tex.png')
+det=np.stack([np.clip(nx*.5+.5,0,1),np.clip(ny*.5+.5,0,1),img(cv)],2);alb=np.clip(img(col),0,1);lines=np.stack([img(fib),img(edge),img(fib)*0],2)
+sv=lambda a,f:Image.fromarray((fillp(a)[::-1]*255+.5).astype('u1')).save('out/'+f,**({'quality':80 if 'lines' in f else 92,'subsampling':0,'optimize':True} if f.endswith('.jpg') else {}))
+sv(det,'relief.jpg');sv(alb,'skin.jpg');sv(lines,'muscle-lines.jpg');gr=[];[gr.append(r[1]) for r in R if r[1] not in gr];g=np.array([gr.index(r[1])+1 for r in R]+[0]);sv(img(g[rid].astype(np.float32))/255,'muscles.png');sv(img(sh),'cloth.png')
+import json;json.dump(gr,open('groups.json','w'));print(gr)

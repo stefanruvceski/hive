@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 
 const root = resolve(import.meta.dirname, '../..');
-const out = join(root, 'src/modules/health/exercises/tracks.json');
+const out = join(root, 'src/modules/health/exercises/moves.json');
 const bundle = await build({
   stdin: {
     contents: `export { exercises } from './exercises/library';
@@ -35,13 +35,12 @@ const round = (list, digits) => list.map((value) => Number(value.toFixed(digits)
 const baked = {};
 let problems = 0;
 let done = 0;
-for (const { id, move } of exercises) {
+for (const { id, move, steps } of exercises) {
   const key = createHash('sha1').update(JSON.stringify(move)).digest('hex').slice(0, 10);
-  let entry = old[id];
-  if (force || entry?.key !== key || only.includes(id)) {
+  let entry = old[id]?.tracks;
+  if (force || old[id]?.key !== key || only.includes(id)) {
     const tracks = rig.prepare(move);
     entry = {
-      key,
       swivelL: round(tracks.swivelL, 1),
       swivelR: round(tracks.swivelR, 1),
       shiftX: round(tracks.shiftX, 4),
@@ -49,7 +48,8 @@ for (const { id, move } of exercises) {
     };
     done += 1;
   }
-  baked[id] = entry;
+  // Everything the app needs to show it: the authoring code stays out of the bundle.
+  baked[id] = { key, steps, move, tracks: entry };
   const found = reviewMove(rig, move, entry);
   problems += found.length;
   for (const { joint, value, over, time } of found) {

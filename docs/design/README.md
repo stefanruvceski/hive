@@ -44,6 +44,11 @@ Placeholders in the screens are not product copy: `[AMOUNT]`, `[DESCRIPTION]`, `
 - Scrolling: the header stays put; content slides under it and under the Dock with a soft fade.
 - Search (`/search`, across all apps) opens from a second header button on Home, left of Settings. It has no
   canvas yet: it uses the module frame, a glass field and one glass group per app.
+- **Health** (approved 2026-12-22 on its own sample page, https://claude.ai/artifact/6SRoBXFZGocewSmzx8QGF3,
+  private): four tabs in a glass bar at the bottom (Week, Train, Trends, Body) under a large title; content on
+  glass cards with radius 26; a 3D figure on today's card, in the workout and on every exercise, main muscles
+  red and helping ones orange; a workout shows one exercise at a time with big − / + boxes and a round check.
+  Sizes are in `Layout.health`, chart colors in `SleepColors` (`src/constants/theme.ts`).
 - Accent teal `#2DD4BF`; light theme uses `#0F766E` for teal text.
 
 ## Rules for agents
