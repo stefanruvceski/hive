@@ -7,6 +7,15 @@
   "hooks": {
     "PreToolUse": [
       {
+        "matcher": "Bash|mcp__.*merge.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard-merge.mjs\""
+          }
+        ]
+      },
+      {
         "matcher": "Edit|MultiEdit|Write",
         "hooks": [
           {

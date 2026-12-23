@@ -1,6 +1,6 @@
 ---
 name: implement-feature
-description: The Hive process for taking a feature issue from spec to a reviewed handoff — plan, user checkpoints, test-first implementation, verification on the simulator, paste-ready commit/PR text. Use whenever implementing a GitHub feature issue or any user-visible change.
+description: The Hive process for taking a feature issue from spec to a reviewed handoff — plan, user checkpoints, test-first implementation, verification on the simulator, and a PR the user merges. Use whenever implementing a GitHub feature issue or any user-visible change.
 ---
 
 # Implement a feature
@@ -50,16 +50,20 @@ report it (docs/agent-rules/09 §1).
 
 ## 5. Handoff → checkpoint C
 
-Agents never change git state here. Hand over, in one message:
+Commit, push and open the PR yourself; never merge it (AGENTS.md § Git):
 
-- Branch name: `feat/<issue>-<slug>` (or `fix/…`).
+- Branch name: `feat/<issue>-<slug>` (or `fix/…`). Stage only this feature's files, by path.
 - Commit message (Conventional Commits, with the issue number): `feat: … (#42)`.
-- PR title and body filling every section of `.github/pull_request_template.md`, with
-  `Closes #<issue>` and the evidence (commands run + screenshots).
+- Draft PR with every section of `.github/pull_request_template.md` filled, `Closes #<issue>` and
+  the evidence (commands run + screenshots). Fix failing CI before handing over.
+
+Then send the user, in one message:
+
+- The PR link, CI state, and whether it is OTA-safe or requires a store release.
 - Anything left undone or unverified, stated plainly.
 - If the change alters a screen's look: pull the current design canvas into `docs/design/canvas/`
   (see `docs/design/README.md`) so the PR carries the design it was built from.
 - No AI attribution anywhere (no `Co-authored-by:` trailer, no "Generated with …" line).
 
-**Checkpoint C:** the user reviews and runs git. If they accept a review finding, record it in
+**Checkpoint C:** the user reviews and merges. If they accept a review finding, record it in
 `docs/agent-rules/review-lessons.md`.
