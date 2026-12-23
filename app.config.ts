@@ -33,11 +33,13 @@ const blockedPermissions = [
 ];
 
 /**
- * Packages whose classes native code looks up by name. R8 renames what nothing in Java calls, and
- * these libraries don't say so themselves: without a rule only release builds break. expo-gl calls
- * `GLContext.flush` from C++ for every frame, so Health's 3D figure froze the whole app.
+ * Packages whose classes are looked up at run time: by name from C++, or by their constructor
+ * through reflection. R8 renames or strips what nothing in Java calls, and these libraries don't say
+ * so themselves: without a rule only release builds break. Expo's own rule keeps the constructors of
+ * `ExpoView`s only, and expo-gl's `GLView` is a plain `TextureView`, so Health closed the app at the
+ * first 3D figure; expo-gl also calls `GLContext.flush` from C++ for every frame.
  */
-const calledByName = ['com.swmansion.worklets', 'expo.modules.gl'];
+const keptPackages = ['com.swmansion.worklets', 'expo.modules.gl'];
 
 const healthPermissions = [
   'android.permission.health.READ_STEPS',
@@ -168,7 +170,7 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
           minSdkVersion: 26,
           enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
-          extraProguardRules: calledByName
+          extraProguardRules: keptPackages
             .map((name) => `-keep class ${name}.** { *; }`)
             .join('\n'),
           // https only outside development (the dev client loads Metro over http on the LAN).

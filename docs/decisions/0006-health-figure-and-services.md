@@ -26,5 +26,5 @@ Health is the port of the training app in hive-poc. The old app showed two downl
 - Home, the widgets, the reminders and a sync read only the last 120 days of that snapshot (`recentHealthQuery`), so years of history never slow the start of the app.
 - The watch records a day's strength training once, so copying sends everything logged that day together.
 - A shared picture with streets or satellite asks Esri for map tiles of the route's area; "Route only" and "No map" ask nobody.
-- `expo-gl` calls Java from C++ by name and ships no R8 rule for it, so `app.config.ts` keeps its classes. A new library with native code is tried in a preview build before it ships, never only in a development build.
+- R8 strips the constructor of `expo-gl`'s `GLView` (Expo keeps only those of `ExpoView`s) and renames the Java it calls from C++, and the library ships no rule against either, so `app.config.ts` keeps its classes. A new library with native code is tried in a preview build before it ships, never only in a development build.
 - Changing an exercise means running `pnpm figure:bake` and `pnpm figure:thumbs`; the library test says so when it was forgotten.
