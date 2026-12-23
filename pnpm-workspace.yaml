@@ -33,7 +33,7 @@ overrides:
   'semver@^6': ^6.3.2 # GHSA-rfgr-cjwv-66j6 via Babel and Expo config tooling
   'semver@^7': ^7.8.6 # GHSA-rfgr-cjwv-66j6 via Expo CLI, ESLint and Jest
 
-# `pnpm audit` exceptions: only advisories in build/dev tooling that never reaches the app bundle,
+# `pnpm audit` exceptions: only advisories in code that never reaches the app bundle,
 # with no fix compatible with the current Expo SDK. Same list, with reasons and an expiry, in
 # osv-scanner.toml — keep both in sync and drop entries as soon as an upgrade fixes them.
 auditConfig:
@@ -41,3 +41,5 @@ auditConfig:
     - GHSA-mrhx-c7xc-m3w5 # zod 3 via @expo/cli; fixed only in zod 4, Expo SDK 58 requires 3
     - GHSA-rwwr-mcmf-whxp # plist 3 via @expo/config-plugins > xcode; parses only our own project files at build time, fix is plist 5 (ESM-only)
     - GHSA-wp8c-jm64-5g84 # parse5 7 via jest-expo > jsdom; tests only, fix is parse5 8 (ESM-only), not accepted by jsdom 26
+    - GHSA-42h4-gpjh-8xhf # domutils 3 via react-native-svg > css-select; only react-native-svg/css uses it, which Hive never imports; fixed only in domutils 4 (ESM-only)
+    - GHSA-67qx-9g9r-35qr # domutils 3 via react-native-svg > css-select; only react-native-svg/css uses it, which Hive never imports; fixed only in domutils 4 (ESM-only)

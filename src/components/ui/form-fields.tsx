@@ -43,6 +43,7 @@ type FieldProps = Pick<
   | 'autoCorrect'
   | 'onBlur'
   | 'multiline'
+  | 'secureTextEntry'
 > & {
   /** Shown above the input, so it is still there once something is typed. */
   label: string;
@@ -143,6 +144,7 @@ export function Chips<T extends string>({
   idPrefix,
   label,
   disabled = false,
+  maxRows,
 }: {
   options: readonly ChipOption<T>[];
   value: T | null;
@@ -152,6 +154,8 @@ export function Chips<T extends string>({
   label?: string;
   /** Turns every chip off; an option can also be off by itself. */
   disabled?: boolean;
+  /** Rows before the chips scroll sideways (two unless said otherwise). */
+  maxRows?: number;
 }) {
   const pills = options.map((option) => ({
     key: option.value,
@@ -170,7 +174,7 @@ export function Chips<T extends string>({
   return (
     // Not `accessible`: that would merge the chips into one element on iOS.
     <View style={styles.chips} role="radiogroup" aria-label={label}>
-      <PillRows pills={pills} />
+      <PillRows pills={pills} maxRows={maxRows} />
     </View>
   );
 }

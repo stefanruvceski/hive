@@ -8,6 +8,8 @@ import type { HomeSummaryResult } from '@/utils/home-summary';
 
 import { useHabitsHomeSummary } from './habits/data/home-summary';
 import { habitsSearchRows } from './habits/data/search-rows';
+import { useHealthHomeSummary } from './health/data/home-summary';
+import { healthSearchRows } from './health/data/search-rows';
 import { type DefaultHomeGroupId } from './home-groups';
 import { useMoneyHomeSummary } from './money/data/home-summary';
 import { moneySearchRows } from './money/data/search-rows';
@@ -50,6 +52,31 @@ export type HiveModule = {
  * stored in `home_apps`.
  */
 export const hiveModules: readonly HiveModule[] = [
+  {
+    id: 'health',
+    title: 'Health',
+    description: 'Training, recovery, sleep and weight.',
+    icon: { ios: 'heart', android: 'favorite', web: 'favorite' },
+    tint: 'health',
+    group: 'body-mind',
+    href: '/health',
+    useHomeSummary: useHealthHomeSummary,
+    searchRows: healthSearchRows,
+    quickActions: [
+      {
+        id: 'health-start',
+        label: 'Start workout',
+        icon: { ios: 'dumbbell', android: 'fitness_center', web: 'fitness_center' },
+        href: '/health/start',
+      },
+      {
+        id: 'health-library',
+        label: 'Exercises',
+        icon: { ios: 'list.bullet', android: 'list', web: 'list' },
+        href: { pathname: '/health', params: { tab: 'train' } },
+      },
+    ],
+  },
   {
     id: 'habits',
     title: 'Habits',

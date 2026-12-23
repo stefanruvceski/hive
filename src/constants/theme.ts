@@ -404,6 +404,25 @@ export const Layout = {
   },
   /** Primary (accent-filled) button; `compact` is the 44 pt Done in Customize's header. */
   button: { height: 50, paddingHorizontal: 26, compact: { height: 44, paddingHorizontal: 22 } },
+  /**
+   * Health: the 3D figure on its screens, exercise pictures, rings, charts, the days of a week, a
+   * set's row in a workout and the tab bar.
+   */
+  health: {
+    figure: { hero: 380, workout: 270, card: 250 },
+    thumb: { size: 72, radius: 14, small: 44 },
+    ring: { size: 76, stroke: 9 },
+    chart: { height: 132, spark: 48, line: 2, dot: 4, barGap: 2, barRadius: 4, label: 11 },
+    night: { lane: 14, gap: 4 },
+    day: { size: 34, border: 2 },
+    set: { check: 48, value: 44, number: 22 },
+    tabs: { height: 56, glyph: 22 },
+    bar: 6,
+    dot: 8,
+    badge: { width: 104, emoji: 30 },
+    /** A ready workout's card: the edge of the next one shows. */
+    ready: 232,
+  },
   /** Round glass button (Settings, Close, Back). */
   control: { size: 44, glyph: 21 },
   icon: {
@@ -425,3 +444,49 @@ export const Blur = {
 } as const;
 
 export const MaxContentWidth = 800;
+
+/** Bands on the bells, as on competition kettlebells. */
+const bellColors: Record<number, string> = {
+  8: '#F472B6',
+  12: '#60A5FA',
+  16: '#FACC15',
+  20: '#A78BFA',
+  24: '#4ADE80',
+  28: '#FB923C',
+  32: '#F87171',
+};
+
+/**
+ * The 3D figure in Health: working muscles, iron, light. One set for both schemes on purpose, like a
+ * photograph; the scene behind it is transparent.
+ */
+export const FigureColors = {
+  main: '#E8203F',
+  helping: '#F2913D',
+  rim: '#BFE3FF',
+  /** Rings of the eye: until this many degrees from its middle. */
+  eye: [
+    [10, '#0D0A09'],
+    [23, '#6A4A33'],
+    [25.5, '#33241B'],
+  ] as const,
+  eyeWhite: '#978D85',
+  iron: '#262B36',
+  steel: '#9AA3B2',
+  pad: '#2B3447',
+  mat: '#33506B',
+  sun: '#FFF4E6',
+  sky: '#A5DCFF',
+  air: '#EEF1FF',
+  ground: '#5A5560',
+  bell: (kg: number) => bellColors[kg] ?? '#CBD5E1',
+};
+
+/**
+ * Health's charts: the four sleep stages, checked for color blindness against the card in each
+ * scheme (and drawn in their own lanes, so color is never the only sign).
+ */
+export const SleepColors = {
+  dark: { awake: '#E8743B', light: '#2F9BD6', deep: '#4F5FE0', rem: '#D06ACB' },
+  light: { awake: '#D9480F', light: '#0284C7', deep: '#4338CA', rem: '#C2339B' },
+} as const;

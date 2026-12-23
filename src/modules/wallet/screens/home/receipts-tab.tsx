@@ -10,6 +10,7 @@ import { Chips, Field, Group } from '@/components/ui/form-fields';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { LoadingState } from '@/components/ui/loading-state';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { SearchField } from '@/components/ui/search-field';
 import { TextButton } from '@/components/ui/text-button';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useBusinesses } from '@/hooks/use-businesses';
@@ -43,7 +44,6 @@ import {
 import { syncMessage } from '../../domain/receipt-sync';
 import { shopOf } from '../../domain/shop-brands';
 import { CardScanner } from '../components/card-scanner';
-import { SearchField } from '../components/search-field';
 import { rowLines, useStackedRow } from '../components/use-stacked-row';
 
 type Row =

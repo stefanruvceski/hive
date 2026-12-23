@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Group } from '@/components/ui/form-fields';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { shareText } from '@/components/ui/share-text';
 import { TextButton } from '@/components/ui/text-button';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Layout, Spacing } from '@/constants/theme';
@@ -12,7 +13,6 @@ import { formatExact } from '@/utils/amount';
 import { type Group as SplitGroupRow, useSetSimplify } from '../../../data/queries';
 import { debts, type GroupLedger, transfersSaved } from '../../../domain/balances';
 import { balanceText } from '../../../domain/overview';
-import { shareText } from '../../components/share-text';
 
 /** Who owes whom, with Settle up on each debt, sharing it as text and the simplify switch. */
 export function Debts({

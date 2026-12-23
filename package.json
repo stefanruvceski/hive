@@ -3,10 +3,11 @@
   "version": "1.0.0",
   "main": "expo-router/entry",
   "dependencies": {
-    "@expo/ui": "~58.2.0",
+    "@expo/ui": "~58.2.1",
     "@tanstack/react-query": "^5.105.0",
     "drizzle-orm": "^0.45.4",
-    "expo": "~58.1.4",
+    "expo": "~58.1.5",
+    "expo-asset": "~58.0.21",
     "expo-blur": "~58.0.7",
     "expo-brightness": "~58.0.3",
     "expo-build-properties": "~58.0.12",
@@ -16,33 +17,38 @@
     "expo-dev-client": "~58.0.23",
     "expo-file-system": "~58.0.18",
     "expo-font": "~58.0.12",
+    "expo-gl": "~58.0.4",
     "expo-glass-effect": "~58.0.6",
     "expo-haptics": "~58.0.8",
     "expo-image": "~58.0.19",
     "expo-keep-awake": "~58.0.4",
-    "expo-linking": "~58.0.17",
+    "expo-linking": "~58.0.18",
     "expo-local-authentication": "~58.0.3",
     "expo-notifications": "~58.1.12",
-    "expo-router": "~58.1.1",
-    "expo-sharing": "~58.0.24",
-    "expo-splash-screen": "~58.0.15",
-    "expo-sqlite": "~58.0.19",
+    "expo-router": "~58.1.2",
+    "expo-secure-store": "~58.0.4",
+    "expo-sharing": "~58.0.25",
+    "expo-splash-screen": "~58.0.16",
+    "expo-sqlite": "~58.0.20",
     "expo-status-bar": "~58.0.6",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
-    "expo-updates": "~58.0.24",
+    "expo-updates": "~58.0.25",
     "expo-web-browser": "~58.1.0",
+    "expo-widgets": "~58.0.35",
     "fflate": "^0.8.4",
     "jsbarcode": "^3.12.3",
     "qrcode": "^1.5.4",
     "react": "19.3.0",
     "react-native": "0.88.2",
     "react-native-gesture-handler": "~3.3.0",
+    "react-native-health-connect": "^5.2.0",
     "react-native-reanimated": "4.7.1",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-screens": "~4.31.0",
     "react-native-svg": "15.16.0",
-    "react-native-worklets": "0.13.3"
+    "react-native-worklets": "0.13.3",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@tanstack/eslint-plugin-query": "^5.105.0",
@@ -51,6 +57,7 @@
     "@types/jsbarcode": "^3.11.4",
     "@types/qrcode": "^1.5.6",
     "@types/react": "~19.3.0",
+    "@types/three": "~0.187.0",
     "babel-plugin-inline-import": "^3.0.0",
     "drizzle-kit": "^0.31.11",
     "eslint": "^9.39.5",
@@ -89,6 +96,8 @@
     "doctor:ci": "node scripts/doctor-ci.mjs",
     "deps:check": "expo install --check",
     "db:generate": "drizzle-kit generate",
+    "figure:bake": "node scripts/figure/bake.mjs",
+    "figure:thumbs": "node scripts/figure/thumbs.mjs",
     "build:dev:ios": "eas build --profile development-simulator --platform ios --local",
     "build:dev:android": "eas build --profile development --platform android --local",
     "build:preview": "eas build --profile preview --platform all",
@@ -110,7 +119,8 @@
       "/.claude/worktrees/"
     ],
     "moduleNameMapper": {
-      "\\.css$": "<rootDir>/__mocks__/style-mock.js"
+      "\\.css$": "<rootDir>/__mocks__/style-mock.js",
+      "^three$": "<rootDir>/node_modules/three/build/three.module.js"
     },
     "collectCoverageFrom": [
       "src/**/*.{ts,tsx}",
@@ -124,7 +134,12 @@
         "functions": 79,
         "lines": 84
       }
-    }
+    },
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(three|.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation))",
+      "/node_modules/react-native-reanimated/plugin/",
+      "/node_modules/@react-native/babel-preset/"
+    ]
   },
   "lint-staged": {
     "*.{ts,tsx}": [
@@ -137,5 +152,14 @@
   },
   "engines": {
     "node": ">=22.12"
+  },
+  "expo": {
+    "autolinking": {
+      "ios": {
+        "exclude": [
+          "expo-widgets"
+        ]
+      }
+    }
   }
 }

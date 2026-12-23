@@ -1,0 +1,86 @@
+# Health: open it → today's plan → the library and one exercise in 3D → a workout logged from start
+# to finish → it shows in the list → a weight on the Body tab. Nothing here needs a watch, a key or
+# the network. Opened from its tile on the Body & mind card.
+# Run locally: pnpm test:e2e   (needs a dev build installed on the simulator/emulator)
+appId: com.ruvceski.hive.dev
+tags:
+  - health
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: 'home-open-health'
+- assertVisible:
+    id: 'health-title'
+- assertVisible:
+    id: 'health-welcome'
+# The library: search looks at every exercise, whatever is filtered.
+- tapOn:
+    id: 'health-tab-train'
+- scrollUntilVisible:
+    element:
+      id: 'health-search'
+- tapOn:
+    id: 'health-search'
+- inputText: 'turkish'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'health-exercise-kb-turkish-get-up'
+- tapOn:
+    id: 'health-exercise-kb-turkish-get-up'
+- assertVisible:
+    id: 'health-figure'
+- tapOn:
+    id: 'health-figure-view-side'
+- tapOn:
+    id: 'health-figure-play'
+# It goes into today's workout, whatever the plan says.
+- scrollUntilVisible:
+    element:
+      id: 'health-exercise-add'
+- tapOn:
+    id: 'health-exercise-add'
+- assertVisible:
+    id: 'health-workout-title'
+- scrollUntilVisible:
+    element:
+      id: 'health-set-0-done'
+- tapOn:
+    id: 'health-set-0-done'
+- assertVisible:
+    id: 'health-rest'
+- tapOn:
+    id: 'health-rest-skip'
+- scrollUntilVisible:
+    element:
+      id: 'health-workout-finish'
+- tapOn:
+    id: 'health-workout-finish'
+- tapOn:
+    id: 'health-finish-save'
+- assertVisible:
+    id: 'health-done-title'
+- scrollUntilVisible:
+    element:
+      id: 'health-watch-connect'
+- tapOn:
+    id: 'health-done-back'
+- tapOn:
+    id: 'health-exercise-back'
+# The Body tab.
+- tapOn:
+    id: 'health-tab-body'
+- scrollUntilVisible:
+    element:
+      id: 'health-weight-add'
+- tapOn:
+    id: 'health-weight-add'
+- tapOn:
+    id: 'health-weight-kg'
+- inputText: '82.4'
+- hideKeyboard
+- tapOn:
+    id: 'health-weight-save'
+- assertVisible:
+    id: 'health-weight-chart'

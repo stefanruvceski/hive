@@ -148,6 +148,18 @@ glows (alpha 0.45–0.75); light uses pale ones (alpha 0.16–0.32). Exact gradi
 | `cyan`    | `#22D3EE` | `#0E7490` |
 | `fuchsia` | `#E879F9` | `#A21CAF` |
 
+**Health's sleep stages** (`SleepColors`), checked for color blindness on the card of each theme, and each
+drawn in its own lane so color is never the only sign:
+
+| Stage | Dark      | Light     |
+| ----- | --------- | --------- |
+| Awake | `#E8743B` | `#D9480F` |
+| REM   | `#D06ACB` | `#C2339B` |
+| Light | `#2F9BD6` | `#0284C7` |
+| Deep  | `#4F5FE0` | `#4338CA` |
+
+The 3D figure has one set of colors for both themes (`FigureColors`), like a photograph.
+
 Icon tiles are tinted, not filled: dark = navy gradient `#1D2A47 → #111A2E`, light = white gradient
 `#FFFFFF → #F1F5F9`; the glyph and a 1 px border (tint at ~27 % alpha) carry the app color. No app may
 use the accent teal as its tint (it would read as "selected").

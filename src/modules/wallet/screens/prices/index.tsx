@@ -9,6 +9,7 @@ import { FormError } from '@/components/ui/form-error';
 import { Field, Group } from '@/components/ui/form-fields';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { LoadingState } from '@/components/ui/loading-state';
+import { SearchField } from '@/components/ui/search-field';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { TextButton } from '@/components/ui/text-button';
 import { Layout, Spacing } from '@/constants/theme';
@@ -26,7 +27,6 @@ import { groupOf } from '../../domain/aliases';
 import { searchProducts } from '../../domain/price-book';
 import { slug } from '../../domain/price-chart';
 import { formatAmount } from '../../domain/receipt-stats';
-import { SearchField } from '../components/search-field';
 import { rowLines, useStackedRow } from '../components/use-stacked-row';
 import { WalletList, WalletScreen } from '../components/wallet-screen';
 
