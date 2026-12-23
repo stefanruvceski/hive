@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { and, desc, eq, gte, inArray, lt, min } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lt, min } from 'drizzle-orm';
 
 import { useToday } from '@/hooks/use-today';
 import { getDb } from '@/lib/db/client';
@@ -19,6 +19,7 @@ import {
   healthSyncs,
   healthWeights,
   healthWellness,
+  healthWorkoutExercises,
 } from './schema';
 import { readSessions } from './session-store';
 import { addDays, toIsoDate } from '../domain/days';
@@ -27,7 +28,7 @@ import { newsFor, type NewsItem } from '../domain/news';
 import { readKg } from '../domain/numbers';
 import { defaultPlan, isSamePlan } from '../domain/plan';
 import { type Prefs, readPrefs } from '../domain/prefs';
-import type { PlanDay } from '../domain/types';
+import type { PlanDay, PlannedExercise, PlannedWorkout } from '../domain/types';
 
 const byWeek = (rows: (typeof healthPlanDays.$inferSelect)[]) => {
   const weeks = new Map<string, PlanDay[]>();
@@ -39,6 +40,18 @@ const byWeek = (rows: (typeof healthPlanDays.$inferSelect)[]) => {
   for (const days of weeks.values()) days.sort((a, b) => a.weekday - b.weekday);
   return weeks;
 };
+
+/** The rows, in the order of their positions, as one workout for each day and kind. */
+function toWorkouts(rows: (typeof healthWorkoutExercises.$inferSelect)[]): PlannedWorkout[] {
+  const workouts = new Map<string, PlannedWorkout & { exercises: PlannedExercise[] }>();
+  for (const { startsOn, kind, savedAt, position: _position, ...exercise } of rows) {
+    const key = `${startsOn}/${kind}`;
+    const workout = workouts.get(key);
+    if (workout) workout.exercises.push(exercise);
+    else workouts.set(key, { startsOn, kind, savedAt, exercises: [exercise] });
+  }
+  return [...workouts.values()];
+}
 
 /** The first day anything is known about, whatever part of the history is read. */
 function firstDay(db: ReturnType<typeof getDb>): string | null {
@@ -73,6 +86,9 @@ function readHealth(since = ''): HealthData {
     prefs: readPrefs(db.select().from(healthPrefs).all()),
     plan,
     weekPlans,
+    workouts: toWorkouts(
+      db.select().from(healthWorkoutExercises).orderBy(asc(healthWorkoutExercises.position)).all(),
+    ),
     activities: db.select().from(healthActivities).where(gte(healthActivities.date, since)).all(),
     sessions: readSessions(since),
     weights: db.select().from(healthWeights).where(gte(healthWeights.date, since)).all(),
@@ -159,6 +175,46 @@ export function useSavePlan() {
             .values(days.map((day) => ({ ...day, week })))
             .run();
         }
+      });
+    },
+    onSettled: () => refreshHealth(queryClient),
+  });
+}
+
+/**
+ * Gives strength days new exercises from a day on. Kinds left out keep theirs. `replaced` puts back
+ * what was there before (Undo).
+ */
+export function useSaveWorkouts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      startsOn,
+      workouts,
+      replaced = [],
+    }: {
+      startsOn: string;
+      workouts: readonly Pick<PlannedWorkout, 'kind' | 'exercises'>[];
+      replaced?: readonly PlannedWorkout[];
+    }) => {
+      const savedAt = new Date().toISOString();
+      const rows = [
+        ...workouts.map((workout) => ({ ...workout, startsOn, savedAt })),
+        ...replaced,
+      ].flatMap(({ exercises, ...workout }) =>
+        exercises.map((exercise, position) => ({ ...workout, ...exercise, position })),
+      );
+      const kinds = [...workouts, ...replaced].map((workout) => workout.kind);
+      getDb().transaction((tx) => {
+        tx.delete(healthWorkoutExercises)
+          .where(
+            and(
+              eq(healthWorkoutExercises.startsOn, startsOn),
+              inArray(healthWorkoutExercises.kind, kinds),
+            ),
+          )
+          .run();
+        if (rows.length > 0) tx.insert(healthWorkoutExercises).values(rows).run();
       });
     },
     onSettled: () => refreshHealth(queryClient),

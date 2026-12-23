@@ -3,11 +3,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 
 import { getDb } from '@/lib/db/client';
 
-import { askCoach } from './coach-client';
+import { askClaude, askCoach } from './coach-client';
 import { healthKeys } from './keys';
 import { healthCoachNotes } from './schema';
 import { cleanAnswer, type CoachKind, dayPrompt, weekPrompt } from '../domain/coach';
 import type { HealthData } from '../domain/health-data';
+import { newWorkoutsInstructions } from '../domain/new-workouts';
 
 export type CoachQuestion = { data: HealthData; kind: CoachKind; date: string; today: string };
 
@@ -34,6 +35,13 @@ export function useAskCoach() {
     onSettled: () => queryClient.invalidateQueries({ queryKey: healthKeys.coach() }),
   });
 }
+
+/** New exercises for the strength days, exactly as Claude wrote them; the screen reads them. */
+export const useAskNewWorkouts = () =>
+  useMutation({
+    mutationFn: ({ prompt, model }: { prompt: string; model: string }) =>
+      askClaude(newWorkoutsInstructions, prompt, model),
+  });
 
 /** Keeps an answer copied from the Claude app. */
 export function useKeepCoachAnswer() {

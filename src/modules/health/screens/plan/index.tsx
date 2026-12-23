@@ -20,7 +20,8 @@ import { addDays, mondayOf, weekRange } from '../../domain/days';
 import { type HealthData, planOfWeek } from '../../domain/health-data';
 import { shiftPlan, strengthRules, swapDays } from '../../domain/plan';
 import { deloadReason } from '../../domain/recovery';
-import type { PlanDay } from '../../domain/types';
+import { isStrength, type PlanDay } from '../../domain/types';
+import { openNewWorkouts } from '../links';
 
 type Which = 'this' | 'next' | 'default';
 
@@ -147,6 +148,19 @@ function WeekPlan({ data, monday }: { data: HealthData; monday: string | null })
               testID="health-plan-lighter"
             />
           </View>
+        </Card>
+      ) : null}
+      {monday !== null && plan.some((day) => isStrength(day.kind)) ? (
+        <Card
+          title="Bored of the same exercises?"
+          about="Say what you would like to change, and Claude puts together new strength workouts."
+          testID="health-plan-new-workouts">
+          <TextButton
+            label="Change the workouts"
+            align="start"
+            onPress={() => openNewWorkouts(monday)}
+            testID="health-plan-new-workouts-open"
+          />
         </Card>
       ) : null}
       <Card title="How strength days work" testID="health-plan-rules">

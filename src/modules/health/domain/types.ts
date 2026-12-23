@@ -24,6 +24,25 @@ export type PlanDay = {
   note: string;
 };
 
+/** One exercise of a strength day, as the plan gives it. */
+export type PlannedExercise = {
+  exerciseId: string;
+  sets: number;
+  /** Seconds for a timed exercise. */
+  reps: number;
+  /** Null = the app picks it from what was lifted before. */
+  kg: number | null;
+};
+
+/** New exercises for one kind of strength day, from a day on. */
+export type PlannedWorkout = {
+  startsOn: string;
+  kind: DayKind;
+  /** ISO moment. */
+  savedAt: string;
+  exercises: readonly PlannedExercise[];
+};
+
 /** What the watch only sometimes sends. */
 export type ActivityDetails = {
   /** Seconds in each heart rate zone, and the upper bound of each zone. */

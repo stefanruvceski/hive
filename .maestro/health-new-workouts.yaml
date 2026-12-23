@@ -1,0 +1,70 @@
+# New workouts (Health): bored of the same exercises → write what to change → paste Claude's answer →
+# see what changes → use it → the plan says it is changed, and the old exercises can come back.
+# The answer is pasted by hand here, so nothing needs a key or the network.
+# Run locally: pnpm test:e2e   (needs a dev build installed on the simulator/emulator)
+appId: com.ruvceski.hive.dev
+tags:
+  - health
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: 'home-open-health'
+- scrollUntilVisible:
+    element:
+      id: 'health-plan-edit'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'health-plan-edit'
+- scrollUntilVisible:
+    element:
+      id: 'health-plan-new-workouts-open'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'health-plan-new-workouts-open'
+- tapOn:
+    id: 'health-new-workouts-wish'
+- inputText: 'Bored of swings'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'health-new-workouts-answer'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'health-new-workouts-answer'
+# Something that is not an answer is refused in words.
+- inputText: 'Sure '
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'health-new-workouts-unread'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'health-new-workouts-answer'
+- inputText: '{"why":"Less swinging","workouts":[{"kind":"strength-legs","exercises":[{"id":"kb-cossack-squat","sets":4,"reps":6,"kg":16},{"id":"kb-hip-thrust","sets":3,"reps":12,"kg":null}]}]}'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'health-new-workouts-use'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'health-new-workouts-use'
+# Back on the plan; the way back to the old exercises is on the same screen.
+- assertNotVisible:
+    id: 'health-new-workouts-screen'
+# Undo lies over the bottom of the screen for a few seconds.
+- extendedWaitUntil:
+    notVisible: 'Undo'
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: 'health-plan-new-workouts-open'
+- waitForAnimationToEnd
+- tapOn:
+    id: 'health-plan-new-workouts-open'
+- assertVisible:
+    id: 'health-new-workouts-pending'
+- tapOn:
+    id: 'health-new-workouts-restore'
+- assertNotVisible:
+    id: 'health-new-workouts-pending'

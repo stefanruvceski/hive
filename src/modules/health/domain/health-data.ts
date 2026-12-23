@@ -1,7 +1,16 @@
 // Everything the rules look at, in one read-only snapshot with the lookups they need.
 import { mondayOf, weekdayOf } from './days';
 import type { Prefs } from './prefs';
-import type { Activity, IntensityDay, Night, PlanDay, Session, Weight, Wellness } from './types';
+import type {
+  Activity,
+  IntensityDay,
+  Night,
+  PlanDay,
+  PlannedWorkout,
+  Session,
+  Weight,
+  Wellness,
+} from './types';
 
 export type HealthParts = {
   prefs: Prefs;
@@ -9,6 +18,8 @@ export type HealthParts = {
   plan: readonly PlanDay[];
   /** By Monday. */
   weekPlans: ReadonlyMap<string, readonly PlanDay[]>;
+  /** Exercises given to strength days; none = as last time. */
+  workouts: readonly PlannedWorkout[];
   activities: readonly Activity[];
   sessions: readonly Session[];
   weights: readonly Weight[];

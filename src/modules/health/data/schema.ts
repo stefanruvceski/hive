@@ -30,6 +30,29 @@ export const healthPlanDays = sqliteTable(
   (table) => [primaryKey({ columns: [table.week, table.weekday] })],
 );
 
+/**
+ * New exercises for a kind of strength day (Claude's), from a day on. They hold until a workout of
+ * that kind is logged after them; without rows a workout starts with last time's exercises.
+ */
+export const healthWorkoutExercises = sqliteTable(
+  'health_workout_exercises',
+  {
+    startsOn: text('starts_on').notNull(),
+    kind: text('kind', { enum: dayKinds }).notNull(),
+    position: integer('position').notNull(),
+    /** An exercise of the library or of `health_custom_exercises`. */
+    exerciseId: text('exercise_id').notNull(),
+    sets: integer('sets').notNull(),
+    /** Seconds for a timed exercise. */
+    reps: integer('reps').notNull(),
+    /** Null = the app picks it from what was lifted before. */
+    kg: real('kg'),
+    /** The moment they were saved: a workout started before it does not replace them. */
+    savedAt: text('saved_at').notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.startsOn, table.kind, table.position] })],
+);
+
 export const markKinds = ['done', 'deload', 'news'] as const;
 
 /** Small facts: a day checked off by hand, a lighter week (its Monday), news already dismissed. */

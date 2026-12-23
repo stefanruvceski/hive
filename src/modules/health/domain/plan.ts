@@ -11,7 +11,15 @@ import {
   withWarmups,
   workingSets,
 } from './strength';
-import type { DayKind, PlanDay, Session, SessionExercise, SetEntry } from './types';
+import type {
+  DayKind,
+  PlanDay,
+  PlannedExercise,
+  PlannedWorkout,
+  Session,
+  SessionExercise,
+  SetEntry,
+} from './types';
 import { inCatalog } from '../exercises/catalog';
 
 const day = (
@@ -133,34 +141,60 @@ function aimFor(last: SessionExercise, bells: readonly number[]): { kg: number; 
 
 /**
  * The sets an exercise starts with: as many as last time, with the weight and reps to aim for
- * today, so a workout that goes to plan is only ticked off. A lighter week goes down instead.
+ * today, so a workout that goes to plan is only ticked off. What the plan gives the exercise comes
+ * before that. A lighter week goes down instead.
  */
 export function startingSets(
   data: Pick<HealthData, 'sessions' | 'prefs'>,
   session: Pick<Session, 'id' | 'date'>,
   info: ExerciseInfo,
   deload: boolean,
+  planned?: PlannedExercise,
 ): SetEntry[] {
   const { bells, warmups } = data.prefs;
   const last = lastTime(data.sessions, session, info);
-  const count = last ? Math.max(1, workingSets(last).length) : 2;
+  const count = planned?.sets ?? (last ? Math.max(1, workingSets(last).length) : 2);
   const usual = last
     ? { kg: topKg(last), reps: repsAtTop(last) || STARTING_REPS }
     : { kg: startingKg(info, bells), reps: info.timed ? STARTING_SECONDS : STARTING_REPS };
-  const { kg, reps } = deload
-    ? { ...usual, kg: deloadKg(usual.kg, bells) }
-    : last
-      ? aimFor(last, bells)
-      : usual;
+  const aim = last && !deload ? aimFor(last, bells) : usual;
+  const wanted = planned ? { kg: planned.kg ?? aim.kg, reps: planned.reps } : aim;
+  const { kg, reps } = deload ? { ...wanted, kg: deloadKg(wanted.kg, bells) } : wanted;
   const work = Array.from({ length: count }, () => ({ kg, reps, done: false, warmup: false }));
   return warmups && !info.timed ? withWarmups(work, bells) : work;
 }
 
-/** The exercises of the last workout of this kind, or the program's when there is none. */
-export function startingExercises(data: HealthData, date: string, kind: DayKind): string[] {
-  const last = data.sessions.findLast(
+const lastOfKind = (data: HealthData, date: string, kind: DayKind): Session | undefined =>
+  data.sessions.findLast(
     (session) => session.kind === kind && session.date < date && isLogged(session),
   );
-  const ids = last?.exercises.flatMap((exercise) => exercise.exerciseId ?? []) ?? [];
+
+/**
+ * The new exercises a day should start with. Once a workout of that kind is logged after them, what
+ * was done last time is the better start: it has them, with the user's own changes and weights.
+ */
+export function plannedWorkout(
+  data: HealthData,
+  date: string,
+  kind: DayKind,
+): PlannedWorkout | null {
+  const latest = data.workouts
+    .filter((workout) => workout.kind === kind && workout.startsOn <= date)
+    .reduce<PlannedWorkout | null>(
+      (best, workout) => (best && best.startsOn > workout.startsOn ? best : workout),
+      null,
+    );
+  const last = lastOfKind(data, date, kind);
+  if (!latest || !last) return latest;
+  const isReplaced = last.date >= latest.startsOn && (last.startedAt ?? last.date) > latest.savedAt;
+  return isReplaced ? null : latest;
+}
+
+/** The new exercises, or the last workout's of this kind, or the program's when there is none. */
+export function startingExercises(data: HealthData, date: string, kind: DayKind): string[] {
+  const planned = plannedWorkout(data, date, kind);
+  if (planned) return planned.exercises.map((exercise) => exercise.exerciseId);
+  const ids =
+    lastOfKind(data, date, kind)?.exercises.flatMap((exercise) => exercise.exerciseId ?? []) ?? [];
   return ids.length > 0 ? ids : [...(programs[kind] ?? programs['strength-legs'] ?? [])];
 }

@@ -13,6 +13,8 @@ export const openTimer = (id: string) =>
   router.push({ pathname: '/health/timer/[id]', params: { id } });
 export const openPlan = (week: string) =>
   router.push({ pathname: '/health/plan', params: { week } });
+export const openNewWorkouts = (week: string) =>
+  router.push({ pathname: '/health/new-workouts', params: { week } });
 export const openCoach = (kind: 'week' | 'day', date: string) =>
   router.push({ pathname: '/health/coach', params: { kind, date } });
 export const openShare = (date: string) =>

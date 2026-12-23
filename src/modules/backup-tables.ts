@@ -31,6 +31,7 @@ import {
   healthSets,
   healthWeights,
   healthWellness,
+  healthWorkoutExercises,
 } from './health/data/schema';
 import {
   moneyBudgets,
@@ -73,6 +74,7 @@ export const backupTables = [
   habitsReminders,
   healthPrefs,
   healthPlanDays,
+  healthWorkoutExercises,
   healthMarks,
   healthActivities,
   healthSessions,
