@@ -21,6 +21,10 @@ tags:
       - hideKeyboard
       - tapOn:
           id: 'split-first-start'
+      # The new group slides in over Split; Split's own list must not be tapped meanwhile.
+      - assertVisible:
+          id: 'split-group-screen'
+      - waitForAnimationToEnd
 - runFlow:
     when:
       visible:
