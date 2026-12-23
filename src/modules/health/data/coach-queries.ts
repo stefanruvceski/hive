@@ -27,7 +27,6 @@ function keepNote(kind: CoachKind, date: string, text: string) {
 export function useAskCoach() {
   const queryClient = useQueryClient();
   return useMutation({
-    networkMode: 'always',
     mutationFn: async (question: CoachQuestion) => {
       const { data, kind, date } = question;
       keepNote(kind, date, await askCoach(kind, coachPrompt(question), data.prefs.coachModel));

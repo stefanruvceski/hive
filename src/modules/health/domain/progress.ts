@@ -1,6 +1,6 @@
 // The longer view: weight trend, this week against the last, challenges, badges and the year.
 import { analyzeDay, analyzeWeek, type DayResult, isTraining } from './analysis';
-import { addDays, daysOfMonth, mondayOf, monthName, monthOf } from './days';
+import { addDays, daysBetween, daysOfMonth, mondayOf, monthName, monthOf } from './days';
 import { between, type HealthData, isLogged } from './health-data';
 import {
   average,
@@ -29,21 +29,23 @@ import {
 
 export type TrendPoint = { date: string; kg: number };
 
-/** The average of the last seven days, at every weigh-in. */
-export const weightTrend = (weights: readonly Weight[], days = 7): TrendPoint[] =>
-  weights.map(({ date }) => ({
-    date,
-    kg: average(between(weights, addDays(date, 1 - days), date).map((weight) => weight.kg)) ?? 0,
-  }));
-
-const daysFrom = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
+/** The average of the last seven days, at every weigh-in. One pass, for years of weigh-ins. */
+export function weightTrend(weights: readonly Weight[], days = 7): TrendPoint[] {
+  let first = 0;
+  return weights.map(({ date }, index) => {
+    const from = addDays(date, 1 - days);
+    while ((weights[first]?.date ?? date) < from) first += 1;
+    const last = weights.slice(first, index + 1).map((weight) => weight.kg);
+    return { date, kg: average(last) ?? 0 };
+  });
+}
 
 /** Kilograms a week, a line fitted through the last four weeks; null with too few weigh-ins. */
 export function weightPerWeek(trend: readonly TrendPoint[], today: string): number | null {
   const recent = between(trend, addDays(today, -27), today);
   const start = recent[0]?.date;
   if (recent.length < 4 || start === undefined) return null;
-  const xs = recent.map((point) => daysFrom(start, point.date));
+  const xs = recent.map((point) => daysBetween(start, point.date));
   const middleX = average(xs) ?? 0;
   const middleY = average(recent.map((point) => point.kg)) ?? 0;
   const spread = sum(xs.map((x) => (x - middleX) ** 2));
@@ -228,11 +230,16 @@ const isPerfect = (data: HealthData, monday: string, today: string) => {
 };
 
 /** Sundays on which a run of `length` perfect weeks was completed for the first time. */
-function streaks(data: HealthData, today: string, lengths: readonly number[], weeks = 52) {
+function streaks(data: HealthData, today: string, lengths: readonly number[]) {
   const earned = new Map<number, string>();
+  const thisMonday = mondayOf(today);
   let run = 0;
-  for (let back = weeks; back >= 1; back -= 1) {
-    const monday = addDays(mondayOf(today), -7 * back);
+  // From the first week on: a badge once earned is never lost.
+  for (
+    let monday = mondayOf(data.startedOn ?? today);
+    monday < thisMonday;
+    monday = addDays(monday, 7)
+  ) {
     run = isPerfect(data, monday, today) ? run + 1 : 0;
     if (lengths.includes(run) && !earned.has(run)) earned.set(run, addDays(monday, 6));
   }

@@ -71,6 +71,7 @@ export function FigureView({
   const still = useReducedMotion();
   const [ready, setReady] = useState(false);
   const [scene, setScene] = useState<FigureScene | null>(null);
+  const mounted = useRef(true);
   const live = useRef<Live>({
     show: null,
     kg,
@@ -108,6 +109,13 @@ export function FigureView({
   useEffect(() => {
     if (look) live.current.goal = look.turn;
   }, [look]);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   useEffect(() => () => scene?.close(), [scene]);
 
@@ -147,7 +155,14 @@ export function FigureView({
   }, [scene, focused, still]);
 
   const open = (gl: ExpoWebGLRenderingContext) => {
-    FigureScene.open(gl).then(setScene, (error: unknown) => logAppError('figure', error));
+    FigureScene.open(gl).then(
+      (opened) => {
+        // The screen may be gone by the time the textures are read.
+        if (mounted.current) setScene(opened);
+        else opened.close();
+      },
+      (error: unknown) => logAppError('figure', error),
+    );
   };
   const drag = (across: number, up: number) => {
     const state = live.current;

@@ -7,9 +7,11 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Chips } from '@/components/ui/form-fields';
 import { GlassButton } from '@/components/ui/glass-button';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { QueryGate } from '@/components/ui/query-gate';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { showSnackbar } from '@/components/ui/snackbar';
 import { FigureColors, Layout, Spacing } from '@/constants/theme';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { firstParam } from '@/utils/route-params';
 
@@ -39,7 +41,8 @@ const views = [
 /** One exercise: the 3D figure doing it, how to do it, and how it has gone so far. */
 export function ExerciseScreen() {
   const id = firstParam(useLocalSearchParams().id) ?? '';
-  const own = useCustomExercises().data;
+  const customs = useCustomExercises();
+  const own = customs.data;
   const listed = listExercises(own ?? []).find((entry) => entry.id === id);
   return (
     <HealthPage
@@ -63,9 +66,11 @@ export function ExerciseScreen() {
             exercise={listed}
             note={own?.find((e) => e.id === id)?.note}
           />
-        ) : own ? (
-          <EmptyState title="This exercise is gone" testID="health-exercise-gone" />
-        ) : null
+        ) : (
+          <QueryGate queries={[customs]} id="health-exercise-own">
+            <EmptyState title="This exercise is gone" testID="health-exercise-gone" />
+          </QueryGate>
+        )
       }
     </HealthPage>
   );
@@ -84,6 +89,7 @@ function Details({
   const shown = exercise.looksLike;
   const details = useExercise(shown ?? '').data;
   const add = useAddToToday();
+  const guard = useSubmitGuard();
   const entry = { exerciseId: exercise.id, name: exercise.name, timed: exercise.timed };
   const last = lastTime(data.sessions, { id: '', date: today }, entry);
   const hint = hintFor(last, data.prefs.bells);
@@ -187,12 +193,15 @@ function Details({
         label="Add to today’s workout"
         disabled={add.isPending}
         onPress={() =>
-          add.mutate(
-            { data, date: today, exercise },
-            {
-              onSuccess: openWorkout,
-              onError: () => showSnackbar({ message: 'Could not be added.', tone: 'error' }),
-            },
+          guard((release) =>
+            add.mutate(
+              { data, date: today, exercise },
+              {
+                onSuccess: openWorkout,
+                onError: () => showSnackbar({ message: 'Could not be added.', tone: 'error' }),
+                onSettled: release,
+              },
+            ),
           )
         }
         testID="health-exercise-add"

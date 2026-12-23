@@ -23,11 +23,10 @@ import { readSessions } from './session-store';
 import { addDays, toIsoDate } from '../domain/days';
 import { healthData, type HealthData } from '../domain/health-data';
 import { newsFor, type NewsItem } from '../domain/news';
+import { readKg } from '../domain/numbers';
 import { defaultPlan, isSamePlan } from '../domain/plan';
 import { type Prefs, readPrefs } from '../domain/prefs';
 import type { PlanDay } from '../domain/types';
-
-export { healthKeys };
 
 const byWeek = (rows: (typeof healthPlanDays.$inferSelect)[]) => {
   const weeks = new Map<string, PlanDay[]>();
@@ -141,8 +140,15 @@ export function useMark() {
     mutationFn: async ({ kind, key, on }: Mark) => {
       const db = getDb();
       const row = { kind, key, date: toIsoDate(new Date()) };
-      if (on) db.insert(healthMarks).values(row).onConflictDoNothing().run();
-      else {
+      if (on) {
+        db.insert(healthMarks).values(row).onConflictDoNothing().run();
+        // News is about the last days; what was dismissed long ago can't come back.
+        if (kind === 'news') {
+          db.delete(healthMarks)
+            .where(and(eq(healthMarks.kind, 'news'), lt(healthMarks.date, addDays(row.date, -60))))
+            .run();
+        }
+      } else {
         db.delete(healthMarks)
           .where(and(eq(healthMarks.kind, kind), eq(healthMarks.key, key)))
           .run();
@@ -151,34 +157,21 @@ export function useMark() {
     onSettled: () =>
       Promise.all([
         refreshHealth(queryClient),
-        queryClient.invalidateQueries({ queryKey: newsKey }),
+        queryClient.invalidateQueries({ queryKey: healthKeys.news() }),
       ]),
   });
 }
 
-const newsKey = [...healthKeys.all, 'news'] as const;
-
 const seenNewsQuery = () =>
   queryOptions({
-    queryKey: newsKey,
-    queryFn: async () => {
-      const db = getDb();
-      // News is about the last days; what was dismissed before can't come back.
-      db.delete(healthMarks)
-        .where(
-          and(
-            eq(healthMarks.kind, 'news'),
-            lt(healthMarks.date, addDays(toIsoDate(new Date()), -60)),
-          ),
-        )
-        .run();
-      return db
+    queryKey: healthKeys.news(),
+    queryFn: async () =>
+      getDb()
         .select({ key: healthMarks.key })
         .from(healthMarks)
         .where(eq(healthMarks.kind, 'news'))
         .all()
-        .map((mark) => mark.key);
-    },
+        .map((mark) => mark.key),
   });
 
 /** What is new and not dismissed yet. */
@@ -200,7 +193,7 @@ export function useSetWeight() {
         db.delete(healthWeights).where(eq(healthWeights.date, date)).run();
         return;
       }
-      if (kg < 20 || kg > 400) throw new Error('That is not a weight.');
+      if (readKg(String(kg)) === null) throw new Error('That is not a weight.');
       const row = { date, kg, source: 'manual' as const };
       db.insert(healthWeights)
         .values(row)

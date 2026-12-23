@@ -92,6 +92,14 @@ export const removeExercise = (session: Session, id: string): Session => ({
   exercises: session.exercises.filter((exercise) => exercise.id !== id),
 });
 
+/** Puts a removed exercise back where it was, whatever has changed since. */
+export function restoreExercise(session: Session, exercise: SessionExercise, at: number): Session {
+  if (session.exercises.some((entry) => entry.id === exercise.id)) return session;
+  const exercises = [...session.exercises];
+  exercises.splice(at, 0, exercise);
+  return { ...session, exercises };
+}
+
 /** One place up or down in the workout. */
 export function moveExercise(session: Session, id: string, by: -1 | 1): Session {
   const from = session.exercises.findIndex((exercise) => exercise.id === id);

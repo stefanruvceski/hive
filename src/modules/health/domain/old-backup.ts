@@ -4,6 +4,7 @@ import { newId } from '@/utils/ids';
 import { isIsoDate } from '@/utils/iso-date';
 
 import { parseActivities } from './intervals-parse';
+import { type Json, number, object, objects } from './json';
 import { exerciseFromOld } from './old-names';
 import { type ExerciseInfo, exerciseInfo } from './plan';
 import {
@@ -30,8 +31,6 @@ import type {
   Wellness,
 } from './types';
 
-type Json = Record<string, unknown>;
-
 export type OldBackup = {
   prefs: Partial<Prefs>;
   /** By Monday, and `default`. */
@@ -54,12 +53,7 @@ export class NotAnOldBackupError extends Error {
   }
 }
 
-const object = (value: unknown): Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Json) : {};
-const list = (value: unknown): Json[] => (Array.isArray(value) ? value.map(object) : []);
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
-const number = (value: unknown): number | null =>
-  typeof value === 'number' && Number.isFinite(value) ? value : null;
 const dates = (value: unknown): string[] =>
   (Array.isArray(value) ? value : []).filter(
     (day): day is string => typeof day === 'string' && isIsoDate(day),
@@ -90,7 +84,7 @@ const sources: Record<string, Weight['source']> = {
 };
 
 function planDays(value: unknown): PlanDay[] {
-  const days = list(value).flatMap((row): PlanDay[] => {
+  const days = objects(value).flatMap((row): PlanDay[] => {
     const weekday = number(row['dow']);
     const kind = kinds[text(row['kind'])];
     if (!kind || weekday === null || weekday < 1 || weekday > 7) return [];
@@ -130,7 +124,7 @@ function exerciseOf(row: Json, finished: boolean): SessionExercise | null {
   };
   // An absent field had its default left out of the file.
   const done = row['done'] !== false;
-  const saved = list(row['setList']).map((set): SetEntry => ({
+  const saved = objects(row['setList']).map((set): SetEntry => ({
     kg: number(set['kg']) ?? 0,
     reps: Math.round(number(set['reps']) ?? 0),
     done: set['done'] === true || finished,
@@ -171,7 +165,7 @@ function sessionOf(row: Json): Session | null {
     finished: true,
     saunaMinutes: row['sauna'] === true ? Math.round(number(row['saunaMinutes']) ?? 0) : 0,
     note: text(row['note']),
-    exercises: list(row['exercises'])
+    exercises: objects(row['exercises'])
       .map((exercise) => exerciseOf(exercise, finished))
       .filter((exercise) => exercise !== null),
     watchSyncedAt: text(row['garminSyncedAt']) || null,
@@ -186,7 +180,7 @@ function nightOf(row: Json): Night | null {
   const start = number(row['start']);
   const end = number(row['end']);
   if (!isIsoDate(date) || start === null || end === null || end <= start) return null;
-  const stages = list(row['stages']).flatMap((stage) => {
+  const stages = objects(row['stages']).flatMap((stage) => {
     const kind = stageKinds[text(stage['kind'])];
     const from = number(stage['start']);
     const to = number(stage['end']);
@@ -210,7 +204,7 @@ function prefsOf(settings: Json): Partial<Prefs> {
   const targets = object(settings['targets']);
   const target = (key: string, fallback: number) => number(targets[key]) ?? fallback;
   const amounts = <K extends string>(value: unknown, known: object) =>
-    list(value).flatMap((row) => {
+    objects(value).flatMap((row) => {
       const kind = kebab(text(row['kind']));
       return kind in known ? [{ kind: kind as K, amount: number(row['amount']) ?? 1 }] : [];
     });
@@ -260,18 +254,18 @@ export function readOldBackup(file: string): OldBackup {
   const backup: OldBackup = {
     prefs: prefsOf(settings),
     plans,
-    activities: parseActivities(data['activities']).activities,
-    sessions: list(data['strength'])
+    activities: parseActivities(data['activities'])?.activities ?? [],
+    sessions: objects(data['strength'])
       .map(sessionOf)
       .filter((session) => session !== null),
-    weights: list(data['weights']).flatMap((row): Weight[] => {
+    weights: objects(data['weights']).flatMap((row): Weight[] => {
       const date = text(row['date']);
       const kg = number(row['kg']);
       return isIsoDate(date) && kg !== null && kg > 0
         ? [{ date, kg, source: sources[text(row['source'])] ?? 'manual' }]
         : [];
     }),
-    wellness: list(data['wellness']).flatMap((row): Wellness[] => {
+    wellness: objects(data['wellness']).flatMap((row): Wellness[] => {
       const date = text(row['id']);
       if (!isIsoDate(date)) return [];
       return [
@@ -289,10 +283,10 @@ export function readOldBackup(file: string): OldBackup {
         },
       ];
     }),
-    nights: list(data['sleep'])
+    nights: objects(data['sleep'])
       .map(nightOf)
       .filter((night) => night !== null),
-    intensity: list(data['intensity']).flatMap((row): IntensityDay[] => {
+    intensity: objects(data['intensity']).flatMap((row): IntensityDay[] => {
       const date = text(row['date']);
       if (!isIsoDate(date)) return [];
       return [

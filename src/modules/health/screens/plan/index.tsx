@@ -12,7 +12,7 @@ import { useToday } from '@/hooks/use-today';
 import { isIsoDate } from '@/utils/iso-date';
 import { firstParam } from '@/utils/route-params';
 
-import { PlanDayCard } from './plan-day-card';
+import { PlanDayCard } from './components/plan-day-card';
 import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
 import { hasOwnPlan, useMark, useSavePlan } from '../../data/health-queries';

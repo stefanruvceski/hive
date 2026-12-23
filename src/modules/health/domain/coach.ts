@@ -1,5 +1,5 @@
 // What the AI coach is asked, and how its answer is kept. Pure; data/coach-client.ts sends it.
-import { analyzeDay, analyzeWeek, type DayResult } from './analysis';
+import { analyzeDay, analyzeWeek, type DayResult, verdictFor } from './analysis';
 import { addDays, dayShort, mondayOf, weekOf, weekRange } from './days';
 import { type HealthData, isLogged, planFor, planOfWeek } from './health-data';
 import {
@@ -14,14 +14,7 @@ import {
 import { weightPerWeek, weightTrend } from './progress';
 import { averageOf, recoveryOn } from './recovery';
 import { nightStats, shareOf, sleepDebt } from './sleep';
-import {
-  doneExercises,
-  exerciseHistory,
-  recordOf,
-  sessionVolume,
-  topKg,
-  workingSets,
-} from './strength';
+import { doneExercises, sessionRecords, sessionVolume, topKg, workingSets } from './strength';
 import { goalsOf, ringsOn } from './targets';
 import { type Activity, isRun, isSwim, pacePer100, pacePerKm, type Session } from './types';
 
@@ -67,9 +60,11 @@ function activityLine(activity: Activity): string {
 }
 
 function sessionLine(data: HealthData, session: Session): string {
-  const earlier = data.sessions.filter((other) => other.date < session.date);
+  const records = new Set(
+    sessionRecords(data.sessions, session).map(({ exercise }) => exercise.id),
+  );
   const exercises = doneExercises(session).map((exercise) => {
-    const record = recordOf(exercise, exerciseHistory(earlier, exercise)) ? ' (record)' : '';
+    const record = records.has(exercise.id) ? ' (record)' : '';
     const reps = workingSets(exercise)
       .map((set) => set.reps)
       .join('/');
@@ -88,11 +83,12 @@ const statusWords: Record<DayResult['status'], string> = {
 };
 
 function dayLine(data: HealthData, day: DayResult): string {
+  const verdict = verdictFor(data, day);
   return joined(
     [
       `${dayShort(day.date)} ${day.date}: ${day.plan?.title ?? 'no plan'}, ${statusWords[day.status]}`,
       day.byHand && 'checked off by hand, no watch data',
-      day.verdict && `verdict: ${day.verdict.headline}`,
+      verdict && `verdict: ${verdict.headline}`,
       ...[...day.matched, ...day.extra].map((activity) => `watch: ${activityLine(activity)}`),
       day.session && isLogged(day.session) && sessionLine(data, day.session),
     ],

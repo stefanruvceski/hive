@@ -1,6 +1,6 @@
 // Everything around a workout: its result and the watch, one exercise, the clock, a day, sharing.
 import { act, screen, userEvent, waitFor } from '@testing-library/react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 
 import { getDb } from '@/lib/db/client';
 import { openTestDatabase } from '@/lib/db/testing';
@@ -25,7 +25,13 @@ import { activity, exercise, session } from '../domain/test-data';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
+  router: {
+    push: jest.fn(),
+    back: jest.fn(),
+    replace: jest.fn(),
+    dismissTo: jest.fn(),
+    canGoBack: () => true,
+  },
   useLocalSearchParams: jest.fn(() => ({})),
   useNavigation: () => ({ dispatch: jest.fn() }),
   usePreventRemove: jest.fn(),
@@ -112,6 +118,13 @@ describe('DoneScreen', () => {
     expect(readSession('w1')?.watchSyncedAt).toBeNull();
   });
 
+  it('offers to try again when the sign-in can’t be read', async () => {
+    jest.mocked(garminAccount).mockRejectedValueOnce(new Error('keychain'));
+    await renderHealth(<DoneScreen />);
+    await user.press(await screen.findByTestId('health-watch-error-retry'));
+    expect(await screen.findByTestId('health-watch-copy')).toBeOnTheScreen();
+  });
+
   it('asks to sign in first', async () => {
     jest.mocked(garminAccount).mockResolvedValue(null);
     await renderHealth(<DoneScreen />);
@@ -165,7 +178,12 @@ describe('OwnExerciseScreen', () => {
     await screen.unmount();
     await renderHealth(<OwnExerciseScreen />);
     await user.press(await screen.findByTestId('health-own-remove'));
-    await waitFor(() => expect(router.back).toHaveBeenCalledTimes(3));
+    await waitFor(() =>
+      expect(router.dismissTo).toHaveBeenCalledWith({
+        pathname: '/health',
+        params: { tab: 'train' },
+      }),
+    );
   });
 });
 
@@ -178,6 +196,29 @@ describe('AddExerciseScreen', () => {
     await user.press(await screen.findByTestId('health-exercise-kb-halo'));
     await waitFor(() => expect(readSession('w1')?.exercises).toHaveLength(2));
     expect(router.back).toHaveBeenCalled();
+  });
+});
+
+describe('two quick taps', () => {
+  it('add one exercise', async () => {
+    storeSession({ ...legs, finished: false });
+    params({ session: 'w1' });
+    await renderHealth(<AddExerciseScreen />);
+    await user.type(await screen.findByTestId('health-search'), 'halo');
+    const halo = await screen.findByTestId('health-exercise-kb-halo');
+    await act(async () => {
+      for (let tap = 0; tap < 2; tap += 1) (halo.props as { onClick: (e: object) => void }).onClick({ stopPropagation: () => undefined }); // prettier-ignore
+    });
+    await waitFor(() => expect(readSession('w1')?.exercises).toHaveLength(2));
+    expect(router.back).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('AddExerciseScreen without its workout', () => {
+  it('says so instead of doing nothing', async () => {
+    params({ session: 'nope' });
+    await renderHealth(<AddExerciseScreen />);
+    expect(await screen.findByTestId('health-add-gone')).toBeOnTheScreen();
   });
 });
 
@@ -208,6 +249,8 @@ describe('TimerScreen', () => {
       await user.press(screen.getByTestId('health-clock-lap'));
     }
     expect(screen.getByTestId('health-clock-exercise')).toHaveTextContent('One-arm row');
+    // Back would lose the rounds: it asks first.
+    expect(jest.mocked(usePreventRemove).mock.lastCall?.[0]).toBe(true);
     await user.press(screen.getByTestId('health-clock-end'));
     await waitFor(() => expect(readSessions()).toHaveLength(1));
     const [logged] = readSessions();

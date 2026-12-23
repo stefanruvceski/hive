@@ -7,7 +7,7 @@ import { TextButton } from '@/components/ui/text-button';
 import { Layout, Spacing } from '@/constants/theme';
 import { firstParam } from '@/utils/route-params';
 
-import { WatchCard } from './watch-card';
+import { WatchCard } from './components/watch-card';
 import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
 import { SetsSummary } from '../../components/sets-summary';

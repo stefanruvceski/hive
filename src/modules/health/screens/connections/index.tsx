@@ -6,19 +6,21 @@ import { ThemedText } from '@/components/themed-text';
 import { FormError } from '@/components/ui/form-error';
 import { Chips, Field } from '@/components/ui/form-fields';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { QueryGate } from '@/components/ui/query-gate';
 import { showSnackbar } from '@/components/ui/snackbar';
 import { TextButton } from '@/components/ui/text-button';
 import { Spacing } from '@/constants/theme';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 
-import { GarminCard } from './garmin-card';
-import { PhoneHealthCard } from './phone-health-card';
+import { GarminCard } from './components/garmin-card';
+import { PhoneHealthCard } from './components/phone-health-card';
 import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
 import { type KeyName, useAccounts, useCoachModels, useSaveKey } from '../../data/account-queries';
 import { useSetPrefs, useSyncs } from '../../data/health-queries';
 import { serviceMessage } from '../../data/service-error';
 import { useSyncHealth } from '../../data/sync';
-import { dateShort } from '../../domain/days';
+import { clockOf, dateShort, toIsoDate } from '../../domain/days';
 import type { HealthData } from '../../domain/health-data';
 
 /** Everything outside the phone: what it brings, whether it is connected, and how to connect it. */
@@ -33,14 +35,20 @@ export function ConnectionsScreen() {
 const at = (moment: string | undefined) => {
   if (!moment) return null;
   const date = new Date(moment);
-  const day = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-  return `Last read ${dateShort(day)} at ${date.toTimeString().slice(0, 5)}.`;
+  return `Last read ${dateShort(toIsoDate(date))} at ${clockOf(date)}.`;
 };
 
 function Connections({ data }: { data: HealthData }) {
-  const accounts = useAccounts().data;
+  const query = useAccounts();
   const syncs = useSyncs().data ?? {};
-  if (!accounts) return null;
+  const accounts = query.data;
+  if (!accounts) {
+    return (
+      <QueryGate queries={[query]} id="health-accounts">
+        {null}
+      </QueryGate>
+    );
+  }
   return (
     <>
       <GarminCard account={accounts.garmin} />
@@ -91,21 +99,25 @@ type KeyCardProps = {
 
 function KeyCard({ name, title, about, connected, status, page, athlete }: KeyCardProps) {
   const save = useSaveKey();
+  const guard = useSubmitGuard();
   const sync = useSyncHealth();
   const [editing, setEditing] = useState(false);
   const [key, setKey] = useState('');
   const [id, setId] = useState(athlete ?? '');
   const connect = () =>
-    save.mutate(
-      { name, key, athlete: id },
-      {
-        onSuccess: () => {
-          setKey('');
-          setEditing(false);
-          showSnackbar({ message: `${title} is connected.` });
-          if (name !== 'coach') sync.mutate();
+    guard((release) =>
+      save.mutate(
+        { name, key, athlete: id },
+        {
+          onSuccess: () => {
+            setKey('');
+            setEditing(false);
+            showSnackbar({ message: `${title} is connected.` });
+            if (name !== 'coach') sync.mutate();
+          },
+          onSettled: release,
         },
-      },
+      ),
     );
   return (
     <Card
@@ -169,7 +181,18 @@ function KeyCard({ name, title, about, connected, status, page, athlete }: KeyCa
               align="start"
               destructive
               disabled={save.isPending}
-              onPress={() => save.mutate({ name, key: '' })}
+              onPress={() =>
+                save.mutate(
+                  { name, key: '' },
+                  {
+                    onError: () =>
+                      showSnackbar({
+                        message: `Could not disconnect ${title}. Try again.`,
+                        tone: 'error',
+                      }),
+                  },
+                )
+              }
               testID={`health-key-${name}-remove`}
             />
           ) : null}

@@ -10,11 +10,12 @@ import { ModuleScreen } from '@/components/ui/module-screen';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { showSnackbar } from '@/components/ui/snackbar';
 import { Spacing } from '@/constants/theme';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { goBack } from '@/utils/navigation';
 import { firstParam } from '@/utils/route-params';
 
-import { Clock } from './clock';
+import { Clock } from './components/clock';
 import { Card } from '../../components/card';
 import { ExerciseThumb } from '../../components/exercise-thumb';
 import { HealthPage } from '../../components/health-page';
@@ -54,6 +55,7 @@ const amountOf = (reps: number, perSide: boolean | undefined) =>
 function Ready({ workout, data }: { workout: ReadyWorkout; data: HealthData }) {
   const today = useToday();
   const log = useLogReady();
+  const guard = useSubmitGuard();
   const { bells } = data.prefs;
   const [kg, setKg] = useState<readonly number[]>(() =>
     workout.stations.map((station) => bellFor(station.load, bells)),
@@ -74,17 +76,22 @@ function Ready({ workout, data }: { workout: ReadyWorkout; data: HealthData }) {
         workout={workout}
         kg={kg}
         saving={log.isPending}
-        onDone={(done, startedAt) =>
-          log.mutate(
-            { workout, kg, done, startedAt, date: today, bells },
-            {
-              onSuccess: (id) => {
-                goBack();
-                openDone(id);
+        onDone={(done, startedAt, leave) =>
+          guard((release) =>
+            log.mutate(
+              { workout, kg, done, startedAt, date: today, bells },
+              {
+                onSuccess: (id) =>
+                  leave(() => {
+                    goBack();
+                    openDone(id);
+                  }),
+                onError: () => {
+                  release();
+                  showSnackbar({ message: 'The workout could not be saved.', tone: 'error' });
+                },
               },
-              onError: () =>
-                showSnackbar({ message: 'The workout could not be saved.', tone: 'error' }),
-            },
+            ),
           )
         }
       />

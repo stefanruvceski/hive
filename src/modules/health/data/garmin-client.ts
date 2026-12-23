@@ -9,13 +9,9 @@ import { readSecret, writeSecret } from '@/lib/secrets';
 
 import { ServiceError } from './service-error';
 import type { NameTrust } from '../domain/garmin-exercises';
-import {
-  type MergedSets,
-  mergeSets,
-  strengthActivityId,
-  type WatchSets,
-} from '../domain/garmin-sets';
+import { type MergedSets, mergeSets, strengthActivityId } from '../domain/garmin-sets';
 import { garminWorkout } from '../domain/garmin-workout';
+import { number, object, text } from '../domain/json';
 import { oauthHeader, type OAuthKeys } from '../domain/oauth1';
 import type { Session } from '../domain/types';
 
@@ -39,10 +35,29 @@ type Saved = {
 /** Lasts about an hour, so it is only kept in memory. */
 let access: { token: string; until: number } | null = null;
 
+/** The stored sign-in; one that can't be read counts as none, so signing in again repairs it. */
+async function savedSignIn(): Promise<Saved | null> {
+  let entry;
+  try {
+    entry = object(JSON.parse((await readSecret('health.garmin')) ?? 'null'));
+  } catch (error) {
+    if (error instanceof SyntaxError) return null;
+    throw error;
+  }
+  const account = text(entry['account']);
+  const token = text(entry['token']);
+  const tokenSecret = text(entry['tokenSecret']);
+  const consumerKey = text(entry['consumerKey']);
+  const consumerSecret = text(entry['consumerSecret']);
+  if (!account || !token || !tokenSecret || !consumerKey || !consumerSecret) return null;
+  const mfaToken = text(entry['mfaToken']);
+  return { account, token, tokenSecret, mfaToken, consumerKey, consumerSecret };
+}
+
 async function saved(): Promise<Saved> {
-  const text = await readSecret('health.garmin');
-  if (!text) throw new ServiceError('Sign in to Garmin in Health settings first.', true);
-  return JSON.parse(text) as Saved;
+  const entry = await savedSignIn();
+  if (!entry) throw new ServiceError('Sign in to Garmin in Health settings first.', true);
+  return entry;
 }
 
 // ---------------------------------------------------------------- signing in
@@ -61,7 +76,7 @@ const signinQuery = formBody({
 let referer: string | null = null;
 
 async function browse(url: string, form?: Record<string, string>): Promise<string> {
-  const { status, text } = await remote(url, {
+  const { status, text: html } = await remote(url, {
     method: form ? 'POST' : 'GET',
     ...(form ? { body: form } : {}),
     cookies: true,
@@ -74,7 +89,7 @@ async function browse(url: string, form?: Record<string, string>): Promise<strin
     throw new ServiceError(`Garmin’s sign-in failed (${status}). Try again later.`);
   }
   referer = url;
-  return text;
+  return html;
 }
 
 const titleOf = (html: string) => /<title>(.+?)<\/title>/.exec(html)?.[1] ?? '';
@@ -126,8 +141,13 @@ export async function sendGarminCode(account: string, code: string, token: strin
 async function finishSignIn(html: string, account: string): Promise<void> {
   const ticket = /embed\?ticket=([^"]+)"/.exec(html)?.[1];
   if (!ticket) throw new ServiceError('Garmin changed its sign-in page. Hive needs an update.');
-  const consumer = await publicJson<{ consumer_key: string; consumer_secret: string }>(CONSUMER);
-  const keys = { consumerKey: consumer.consumer_key, consumerSecret: consumer.consumer_secret };
+  const consumer = object(await publicJson<unknown>(CONSUMER));
+  const consumerKey = text(consumer['consumer_key']);
+  const consumerSecret = text(consumer['consumer_secret']);
+  if (!consumerKey || !consumerSecret) {
+    throw new ServiceError('Garmin’s sign-in can’t be prepared right now. Try again later.');
+  }
+  const keys = { consumerKey, consumerSecret };
   const query = formBody({ ticket, 'login-url': page, 'accepts-mfa-tokens': 'true' });
   const answer = await signed('GET', `${API}/oauth-service/oauth/preauthorized?${query}`, keys);
   const fields = new Map(
@@ -155,12 +175,12 @@ async function finishSignIn(html: string, account: string): Promise<void> {
 export async function signOutOfGarmin(): Promise<void> {
   access = null;
   await writeSecret('health.garmin', null);
+  // The sign-in page keeps cookies of its own; offline, the next sign-in clears them.
+  await browse(`${SSO}/logout`).catch(() => '');
 }
 
-export async function garminAccount(): Promise<string | null> {
-  const text = await readSecret('health.garmin');
-  return text ? (JSON.parse(text) as Saved).account : null;
-}
+export const garminAccount = async (): Promise<string | null> =>
+  (await savedSignIn())?.account ?? null;
 
 // ---------------------------------------------------------------- tokens
 
@@ -181,7 +201,7 @@ async function signed(
     stamp,
     sha1,
   );
-  const { status, text } = await remote(url, {
+  const { status, text: answer } = await remote(url, {
     method,
     ...(method === 'POST' ? { body: form ?? {} } : {}),
     headers: { Authorization: authorization, 'User-Agent': APP_AGENT },
@@ -191,23 +211,21 @@ async function signed(
   }
   if (status < 200 || status > 299)
     throw new ServiceError(`Garmin refused the sign-in (${status}).`);
-  return text;
+  return answer;
 }
 
 async function newAccess(entry: Saved): Promise<string> {
-  const text = await signed(
+  const body = await signed(
     'POST',
     `${API}/oauth-service/oauth/exchange/user/2.0`,
     entry,
     entry.mfaToken ? { mfa_token: entry.mfaToken } : {},
   );
-  const answer = JSON.parse(text) as { access_token?: string; expires_in?: number };
-  if (!answer.access_token) throw new ServiceError('Garmin didn’t finish the sign-in. Try again.');
-  access = {
-    token: answer.access_token,
-    until: Date.now() + ((answer.expires_in ?? 3600) - 120) * 1000,
-  };
-  return answer.access_token;
+  const answer = object(JSON.parse(body));
+  const token = text(answer['access_token']);
+  if (!token) throw new ServiceError('Garmin didn’t finish the sign-in. Try again.');
+  access = { token, until: Date.now() + ((number(answer['expires_in']) ?? 3600) - 120) * 1000 };
+  return token;
 }
 
 async function call(
@@ -270,9 +288,9 @@ export async function copySetsToWatch(session: Session): Promise<MergedSets | nu
   const id = strengthActivityId(list);
   if (id === null) return null;
   const path = `/activity-service/activity/${id}/exerciseSets`;
-  const watch = read(await call('GET', path), 'the watch’s sets') as WatchSets | null;
+  const watch = read(await call('GET', path), 'the watch’s sets');
   const { value } = await withNames(async (trust) => {
-    const merged = mergeSets(watch ?? {}, id, session, trust);
+    const merged = mergeSets(watch, id, session, trust);
     return { ...(await call('PUT', path, merged.body)), value: merged };
   });
   return value;
@@ -284,8 +302,8 @@ export async function sendWorkoutToWatch(session: Session, restSeconds: number):
     ...(await call('POST', '/workout-service/workout', garminWorkout(session, restSeconds, trust))),
     value: null,
   }));
-  const id = Number((JSON.parse(created.text) as { workoutId?: unknown }).workoutId);
-  if (!Number.isFinite(id)) throw new ServiceError('Garmin didn’t confirm the workout.');
+  const id = number(object(JSON.parse(created.text))['workoutId']);
+  if (id === null) throw new ServiceError('Garmin didn’t confirm the workout.');
   const answer = await call('POST', `/workout-service/schedule/${id}`, { date: session.date });
   read(answer, 'the workout a day');
 }

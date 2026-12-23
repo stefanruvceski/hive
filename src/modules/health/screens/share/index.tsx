@@ -13,7 +13,7 @@ import { useToday } from '@/hooks/use-today';
 import { isIsoDate } from '@/utils/iso-date';
 import { firstParam } from '@/utils/route-params';
 
-import { ShareCard } from './share-card';
+import { ShareCard } from './components/share-card';
 import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
 import { SwitchRow } from '../../components/switch-row';

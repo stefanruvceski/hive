@@ -2,13 +2,9 @@
 // Connect shows the real exercises, reps and weights. The watch keeps what only it knows: when each
 // set started, how long it took, and the rests in between.
 import { garminExercise, isBodyweight, type NameTrust } from './garmin-exercises';
+import { type Json, number, object, objects } from './json';
 import { sum } from './numbers';
 import type { Session, SessionExercise, SetEntry } from './types';
-
-type Json = Record<string, unknown>;
-
-/** Garmin's answer for `/activity/{id}/exerciseSets`. */
-export type WatchSets = Json & { exerciseSets?: Json[] | null };
 
 export type MergedSets = {
   /** What is sent back to Garmin. */
@@ -45,19 +41,21 @@ function fields({ exercise, set }: PhoneSet, trust: NameTrust): Json {
 
 const isActive = (set: Json) => set['setType'] === 'ACTIVE';
 const seconds = (sets: readonly Json[]) =>
-  Math.round(sum(sets.map((s) => Number(s['duration']) || 0)));
+  Math.round(sum(sets.map((s) => number(s['duration']) ?? 0)));
 
 /**
  * The watch's sets are paired with the phone's in order. Watch sets left over (a false start) are
  * dropped; phone sets left over are added at the end, without timing.
  */
 export function mergeSets(
-  watch: WatchSets,
+  /** Garmin's answer for `/activity/{id}/exerciseSets`. */
+  answer: unknown,
   activityId: number,
   session: Session,
   trust: NameTrust = 'published',
 ): MergedSets {
-  const recorded = watch.exerciseSets ?? [];
+  const watch = object(answer);
+  const recorded = objects(watch['exerciseSets']);
   const phone = phoneSets(session);
   const active = recorded.filter(isActive);
   const rests = recorded.filter((set) => set['setType'] === 'REST');
@@ -86,12 +84,8 @@ export function mergeSets(
 
 /** The day's newest strength activity in Garmin's list. */
 export function strengthActivityId(list: unknown): number | null {
-  if (!Array.isArray(list)) return null;
-  const strength = (list as Json[])
-    .filter((activity) => {
-      const type = activity['activityType'] as Json | null | undefined;
-      return String(type?.['typeKey'] ?? '').includes('strength');
-    })
+  const strength = objects(list)
+    .filter((row) => String(object(row['activityType'])['typeKey'] ?? '').includes('strength'))
     .sort((a, b) =>
       String(b['startTimeLocal'] ?? '') < String(a['startTimeLocal'] ?? '') ? -1 : 1,
     );

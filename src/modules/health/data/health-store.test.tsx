@@ -5,6 +5,8 @@ import { openTestDatabase } from '@/lib/db/testing';
 import { readQuery, runMutation } from '@/lib/db/testing/hooks';
 import { readSecret } from '@/lib/secrets';
 
+import { useSaveKey } from './account-queries';
+import * as garmin from './garmin-client';
 import * as phone from './health-connect';
 import {
   healthDataQuery,
@@ -17,25 +19,36 @@ import {
   useSavePlan,
   useSetPrefs,
   useSetWeight,
+  useSyncs,
 } from './health-queries';
 import * as intervals from './intervals-client';
 import { storeOldBackup } from './old-import';
+import { healthSyncs } from './schema';
 import {
   useDeleteSession,
   useFinishSession,
+  useRestoreExercise,
   useSaveSession,
   useStartWorkout,
 } from './session-queries';
 import { putSession, readSession } from './session-store';
 import { useSyncHealth } from './sync';
+import { useCopyToWatch } from './watch-queries';
 import { toIsoDate } from '../domain/days';
 import { readOldBackup } from '../domain/old-backup';
 import { readPhoneHealth } from '../domain/phone-health';
 import { defaultPlan } from '../domain/plan';
+import { removeExercise, tickSet } from '../domain/session-edit';
 import { activity, exercise, session, wellness } from '../domain/test-data';
+import type { Session } from '../domain/types';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
-jest.mock('@/lib/secrets', () => ({ readSecret: jest.fn(async () => null) }));
+jest.mock('@/lib/secrets', () => ({
+  readSecret: jest.fn(async () => null),
+  writeSecret: jest.fn(async () => undefined),
+}));
+jest.mock('./garmin-client');
+jest.mock('./garmin-personal');
 jest.mock('./intervals-client');
 jest.mock('./health-connect');
 
@@ -187,6 +200,64 @@ describe('the old app’s backup', () => {
     expect(now.sessions).toHaveLength(1);
     expect(now.prefs.warmups).toBe(false);
     expect(now.doneByHand.has('2026-06-03')).toBe(true);
+  });
+});
+
+describe('what happens in between', () => {
+  const legs = session('2026-12-22', [exercise('kb-swing', [[16, 10]]), exercise('kb-row', [[16, 8]])]); // prettier-ignore
+  const store = (value: Session) => getDb().transaction((tx) => putSession(tx, value));
+
+  it('importing again keeps workouts that were changed here', async () => {
+    const old = readOldBackup(
+      JSON.stringify({
+        strength: [{ id: '1', date: '2026-06-02', kind: 'STRENGTH_LEGS', exercises: [{ name: 'Kettlebell swing', weightKg: 24 }] }], // prettier-ignore
+      }),
+    );
+    storeOldBackup(old);
+    const [imported] = (await data()).sessions;
+    if (!imported) throw new Error('missing');
+    store({ ...imported, note: 'Felt strong' });
+    storeOldBackup(old);
+    expect((await data()).sessions[0]?.note).toBe('Felt strong');
+  });
+
+  it('undoing a removed exercise keeps the sets ticked since', async () => {
+    store(removeExercise(legs, 'row-kb-swing'));
+    const left = readSession(legs.id);
+    if (!left) throw new Error('missing');
+    store(tickSet(left, 'row-kb-row', 0, false));
+    const [swing] = legs.exercises;
+    if (!swing) throw new Error('missing');
+    await runMutation(useRestoreExercise, { sessionId: legs.id, exercise: swing, at: 0 });
+    const now = readSession(legs.id);
+    expect(now?.exercises.map((entry) => entry.exerciseId)).toEqual(['kb-swing', 'kb-row']);
+    expect(now?.exercises[1]?.sets[0]?.done).toBe(false);
+  });
+
+  it('copying to the watch keeps what was changed while Garmin answered', async () => {
+    store(legs);
+    jest.mocked(garmin.copySetsToWatch).mockImplementation(async () => {
+      store({ ...legs, note: 'Written meanwhile' });
+      return {
+        body: { activityId: 1, exerciseSets: [] },
+        phone: 2,
+        watch: 2,
+        paired: 2,
+        workSeconds: 70,
+        restSeconds: 180,
+        rests: 1,
+      };
+    });
+    await runMutation(useCopyToWatch, legs);
+    expect(readSession(legs.id)).toMatchObject({ note: 'Written meanwhile', workSeconds: 70 });
+  });
+
+  it('disconnecting the coach leaves Garmin’s last sync alone', async () => {
+    getDb().insert(healthSyncs).values({ source: 'garmin', syncedAt: '2026-12-22' }).run();
+    await runMutation(useSaveKey, { name: 'coach', key: '' });
+    expect(await readQuery(useSyncs)).toEqual({ garmin: '2026-12-22' });
+    await runMutation(useSaveKey, { name: 'garminPersonal', key: '' });
+    expect(await readQuery(useSyncs)).toEqual({});
   });
 });
 

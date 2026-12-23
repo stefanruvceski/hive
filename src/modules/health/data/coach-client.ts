@@ -5,6 +5,7 @@ import { readSecret } from '@/lib/secrets';
 
 import { ServiceError } from './service-error';
 import { cleanAnswer, coachInstructions, type CoachKind } from '../domain/coach';
+import { object, objects, text } from '../domain/json';
 
 const BASE = 'https://api.anthropic.com/v1';
 /** Thinking counts too; the answer itself is short. */
@@ -32,13 +33,15 @@ function check(status: number): void {
 export type CoachModel = { id: string; name: string };
 
 /** The models the key can use, newest first. Asking also shows whether the key works. */
-export async function fetchCoachModels(key?: string): Promise<CoachModel[]> {
+export async function fetchCoachModels(key?: string, signal?: AbortSignal): Promise<CoachModel[]> {
   const secret = key?.trim() || (await readSecret('health.coach'));
   if (!secret) return [];
-  const { status, text } = await remote(`${BASE}/models?limit=100`, { headers: headers(secret) });
-  check(status);
-  const { data } = JSON.parse(text) as { data?: { id: string; display_name?: string }[] };
-  return (data ?? []).map((model) => ({ id: model.id, name: model.display_name ?? model.id }));
+  const answer = await remote(`${BASE}/models?limit=100`, { headers: headers(secret), signal });
+  check(answer.status);
+  return objects(object(JSON.parse(answer.text))['data']).flatMap((model) => {
+    const id = text(model['id']);
+    return id ? [{ id, name: text(model['display_name']) ?? id }] : [];
+  });
 }
 
 /** No model is written into the app: the newest Opus the key can use, unless the user chose one. */
@@ -53,7 +56,7 @@ export async function askCoach(kind: CoachKind, prompt: string, chosen: string):
   if (!key) throw new ServiceError('Add a key for the coach in Health settings first.', true);
   const model = pickModel(await fetchCoachModels(key), chosen);
   if (!model) throw new ServiceError('This key can’t use any model.');
-  const { status, text } = await remote(`${BASE}/messages`, {
+  const response = await remote(`${BASE}/messages`, {
     method: 'POST',
     timeoutMs: 180_000,
     headers: headers(key),
@@ -64,19 +67,15 @@ export async function askCoach(kind: CoachKind, prompt: string, chosen: string):
       messages: [{ role: 'user', content: prompt }],
     }),
   });
-  check(status);
-  const answer = JSON.parse(text) as {
-    stop_reason?: string;
-    content?: { type: string; text?: string }[];
-  };
-  if (answer.stop_reason === 'refusal') {
+  check(response.status);
+  const answer = object(JSON.parse(response.text));
+  if (answer['stop_reason'] === 'refusal') {
     throw new ServiceError('The coach declined this one. Try again tomorrow.');
   }
-  const said = (answer.content ?? [])
-    .filter((block) => block.type === 'text')
-    .map((block) => block.text ?? '')
+  const said = objects(answer['content'])
+    .flatMap((block) => (block['type'] === 'text' ? (text(block['text']) ?? []) : []))
     .join('\n');
-  const clean = answer.stop_reason === 'max_tokens' ? null : cleanAnswer(said);
+  const clean = answer['stop_reason'] === 'max_tokens' ? null : cleanAnswer(said);
   if (!clean) throw new ServiceError('The coach’s answer didn’t arrive whole. Try again.');
   return clean;
 }

@@ -1,6 +1,6 @@
 // What the five home-screen widgets and the workout notification say. Pure: plain texts and
 // numbers, because a widget is drawn outside the app and can compute nothing.
-import { analyzeDay, analyzeWeek, type DayStatus } from './analysis';
+import { analyzeDay, analyzeWeek, type DayStatus, verdictFor } from './analysis';
 import { dateShort, dayShort, mondayOf } from './days';
 import { type HealthData, planFor } from './health-data';
 import { formatDuration, formatHours, formatKg, formatShort, formatSigned } from './numbers';
@@ -51,7 +51,7 @@ export function widgetContent(data: HealthData, today: string): WidgetContent {
       over,
       title: plan?.title ?? 'Rest',
       line: done
-        ? (day.verdict?.headline ?? 'Done')
+        ? (verdictFor(data, day)?.headline ?? 'Done')
         : plan && !isRest(plan.kind)
           ? `At ${plan.time}${plan.sauna ? ', then sauna' : ''}`
           : 'Rest and recover',
@@ -118,7 +118,13 @@ export function liveContent(session: Session, restUntil: string | null): LiveCon
   const exercise = position ? session.exercises[position.exercise] : undefined;
   const set = position ? exercise?.sets[position.set] : undefined;
   if (!position || !exercise || !set) {
-    return { title: session.title, line: 'All sets done. Finish it in Hive.', rest: '', progress, canTick: false }; // prettier-ignore
+    return {
+      title: session.title,
+      line: 'All sets done. Finish it in Hive.',
+      rest: '',
+      progress,
+      canTick: false,
+    };
   }
   const amount = exercise.timed ? formatDuration(set.reps) : `${set.reps} reps`;
   const weight = set.kg > 0 ? `${formatShort(set.kg)} kg × ` : '';

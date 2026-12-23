@@ -12,6 +12,7 @@ import {
   healthNights,
   healthPlanDays,
   healthPrefs,
+  healthSessions,
   healthWeights,
   healthWellness,
 } from './schema';
@@ -46,7 +47,14 @@ export function storeOldBackup(old: OldBackup): ImportCounts {
           .run();
       }
     }
-    for (const session of old.sessions) putSession(tx, session);
+    const known = new Set(
+      tx
+        .select({ id: healthSessions.id })
+        .from(healthSessions)
+        .all()
+        .map((row) => row.id),
+    );
+    for (const session of old.sessions) if (!known.has(session.id)) putSession(tx, session);
     for (const row of old.activities) {
       tx.insert(healthActivities).values(row).onConflictDoNothing().run();
     }

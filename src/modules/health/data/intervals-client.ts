@@ -11,6 +11,7 @@ import {
   parseWellness,
   syncFrom,
 } from '../domain/intervals-parse';
+import { object, text } from '../domain/json';
 
 const BASE = 'https://intervals.icu/api/v1';
 
@@ -21,7 +22,7 @@ const athletePath = (athlete: string) => {
 };
 
 async function ask(path: string, key: string, request: RemoteRequest = {}): Promise<unknown> {
-  const { status, text } = await remote(`${BASE}${path}`, {
+  const { status, text: body } = await remote(`${BASE}${path}`, {
     ...request,
     headers: {
       Accept: 'application/json',
@@ -35,7 +36,7 @@ async function ask(path: string, key: string, request: RemoteRequest = {}): Prom
   if (status === 404) throw new ServiceError('intervals.icu has nothing there.');
   if (status === 429) throw new ServiceError('intervals.icu needs a minute. Try again soon.');
   if (status < 200 || status > 299) throw new ServiceError(`intervals.icu failed (${status}).`);
-  return text === '' ? null : (JSON.parse(text) as unknown);
+  return body === '' ? null : (JSON.parse(body) as unknown);
 }
 
 async function savedKey(): Promise<string> {
@@ -46,8 +47,8 @@ async function savedKey(): Promise<string> {
 
 /** Checks a key before it is saved; resolves with the athlete's name. */
 export async function checkIntervalsKey(key: string, athlete: string): Promise<string> {
-  const answer = (await ask(athletePath(athlete), key.trim())) as { name?: unknown } | null;
-  return typeof answer?.name === 'string' ? answer.name : 'Connected';
+  const answer = object(await ask(athletePath(athlete), key.trim()));
+  return text(answer['name']) ?? 'Connected';
 }
 
 /** Workouts, recovery and weight of the last months. */
@@ -59,16 +60,22 @@ export async function fetchIntervals(athlete: string, today: string) {
     ask(`${base}/activities?oldest=${from.activities}&newest=${addDays(today, 1)}`, key),
     ask(`${base}/wellness?oldest=${from.wellness}&newest=${today}`, key),
   ]);
-  return { ...parseActivities(activities), ...parseWellness(wellness), since: from.activities };
+  const workouts = parseActivities(activities);
+  if (!workouts) throw new ServiceError('intervals.icu sent an answer Hive can’t use.');
+  return { ...workouts, ...parseWellness(wellness), since: from.activities };
 }
 
 const activityPath = (id: string) => `/activity/${encodeURIComponent(id)}`;
 
-export const fetchReps = async (activityId: string) =>
-  parseIntervals(await ask(`${activityPath(activityId)}/intervals`, await savedKey()));
+export const fetchReps = async (activityId: string, signal?: AbortSignal) =>
+  parseIntervals(await ask(`${activityPath(activityId)}/intervals`, await savedKey(), { signal }));
 
-export const fetchRoute = async (activityId: string) =>
-  parseRoute(await ask(`${activityPath(activityId)}/streams.json?types=latlng`, await savedKey()));
+export const fetchRoute = async (activityId: string, signal?: AbortSignal) =>
+  parseRoute(
+    await ask(`${activityPath(activityId)}/streams.json?types=latlng`, await savedKey(), {
+      signal,
+    }),
+  );
 
 export async function sendWeight(athlete: string, date: string, kg: number): Promise<void> {
   await ask(`${athletePath(athlete)}/wellness/${date}`, await savedKey(), {

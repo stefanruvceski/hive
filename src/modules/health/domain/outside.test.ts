@@ -176,17 +176,20 @@ describe('intervals.icu', () => {
   };
 
   it('keeps a workout even when one of its fields is odd', () => {
-    const { activities, fromStrava } = parseActivities([
+    const found = parseActivities([
       run,
       { id: 's', source: 'STRAVA', start_date_local: '2026-12-25T06:00:00', type: 'Run' },
       { id: 'no-type', start_date_local: '2026-12-25' },
       'junk',
     ]);
-    expect(fromStrava).toBe(1);
+    const activities = found?.activities ?? [];
+    expect(found?.fromStrava).toBe(1);
     expect(activities).toHaveLength(1);
     expect(activities[0]).toMatchObject({ date: '2026-12-25', time: '06:04', seconds: 1700 });
     expect(activities[0]?.details).toEqual({ zoneSeconds: [10, 20] });
-    expect(parseActivities({ error: 1 }).activities).toEqual([]);
+    // Not "no workouts": a sync would take the stored ones away.
+    expect(parseActivities({ error: 1 })).toBeNull();
+    expect(parseActivities([])?.activities).toEqual([]);
   });
 
   it('reads recovery and weight apart', () => {

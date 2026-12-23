@@ -9,8 +9,12 @@ export const healthKeys = {
   exercise: (id: string) => [...healthKeys.all, 'exercise', id] as const,
   custom: () => [...healthKeys.all, 'custom-exercises'] as const,
   coach: () => [...healthKeys.all, 'coach'] as const,
+  /** News already dismissed. */
+  news: () => [...healthKeys.all, 'news'] as const,
   syncs: () => [...healthKeys.all, 'syncs'] as const,
   accounts: () => [...healthKeys.all, 'accounts'] as const,
+  /** What the coach's key can use; goes with the accounts. */
+  coachModels: () => [...healthKeys.accounts(), 'models'] as const,
   /** Fetched when a workout is opened, kept for the session only. */
   reps: (activityId: string) => [...healthKeys.all, 'reps', activityId] as const,
   route: (activityId: string) => [...healthKeys.all, 'route', activityId] as const,

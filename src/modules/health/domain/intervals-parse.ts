@@ -1,16 +1,9 @@
 // intervals.icu's answers as our types. Every field is optional there, so each one is read alone: an
 // odd value costs that value, never the whole sync.
 import { addDays } from './days';
+import { isObject, type Json, number, objects, text } from './json';
 import type { Activity, ActivityDetails, Interval, Weight, Wellness } from './types';
 
-type Json = Record<string, unknown>;
-
-const isObject = (value: unknown): value is Json =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-const number = (value: unknown): number | null =>
-  typeof value === 'number' && Number.isFinite(value) ? value : null;
-const text = (value: unknown): string | null =>
-  typeof value === 'string' && value.trim() !== '' ? value : null;
 const numbers = (value: unknown): number[] | undefined =>
   Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === 'number')
     ? value
@@ -85,8 +78,15 @@ export function parseActivity(row: unknown): Activity | null {
   };
 }
 
-export function parseActivities(rows: unknown): { activities: Activity[]; fromStrava: number } {
-  const list = Array.isArray(rows) ? rows.filter(isObject) : [];
+/**
+ * Null when the answer is no list at all: a sync takes away workouts that are missing from the
+ * list, so "no answer" must never look like "no workouts".
+ */
+export function parseActivities(
+  rows: unknown,
+): { activities: Activity[]; fromStrava: number } | null {
+  if (!Array.isArray(rows)) return null;
+  const list = objects(rows);
   return {
     activities: list.map(parseActivity).filter((activity) => activity !== null),
     fromStrava: list.filter(
@@ -98,8 +98,7 @@ export function parseActivities(rows: unknown): { activities: Activity[]; fromSt
 export function parseWellness(rows: unknown): { wellness: Wellness[]; weights: Weight[] } {
   const wellness: Wellness[] = [];
   const weights: Weight[] = [];
-  for (const row of Array.isArray(rows) ? rows : []) {
-    if (!isObject(row)) continue;
+  for (const row of objects(rows)) {
     const date = text(row['id']);
     if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
     const kg = number(row['weight']);
@@ -124,7 +123,7 @@ export function parseWellness(rows: unknown): { wellness: Wellness[]; weights: W
 
 export function parseIntervals(answer: unknown): Interval[] {
   const rows = isObject(answer) ? answer['icu_intervals'] : null;
-  return (Array.isArray(rows) ? rows : []).filter(isObject).map((row) => ({
+  return objects(rows).map((row) => ({
     type: text(row['type']) ?? '',
     meters: number(row['distance']) ?? 0,
     seconds: number(row['moving_time']) ?? number(row['elapsed_time']) ?? 0,
@@ -137,9 +136,7 @@ export type RoutePoint = { lat: number; lng: number };
 
 /** The GPS track, at most `most` points; null for a workout without one. */
 export function parseRoute(answer: unknown, most = 800): RoutePoint[] | null {
-  const stream = (Array.isArray(answer) ? answer : [])
-    .filter(isObject)
-    .find((entry) => entry['type'] === 'latlng');
+  const stream = objects(answer).find((entry) => entry['type'] === 'latlng');
   const lat = stream?.['data'];
   const lng = stream?.['data2'];
   if (!Array.isArray(lat) || !Array.isArray(lng)) return null;

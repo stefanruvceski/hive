@@ -108,6 +108,15 @@ describe('challenges, badges and the year', () => {
     expect(list.find((entry) => entry.id === 'plan')?.current).toBe(4);
   });
 
+  it('keeps a badge for good', () => {
+    // Four perfect weeks, two years ago.
+    const first = '2024-12-02';
+    const days = Array.from({ length: 28 }, (_, index) => addDays(first, index));
+    const old = testData({ doneByHand: new Set(days) });
+    const streak = badges(old, today).find((badge) => badge.id === 'streak-4');
+    expect(streak?.earnedOn).toBe('2024-12-29');
+  });
+
   it('hands out badges on the day they were earned', () => {
     const earned = badges(data, today).filter((badge) => badge.earnedOn);
     expect(earned.map((badge) => [badge.id, badge.earnedOn])).toEqual([

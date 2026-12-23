@@ -219,7 +219,6 @@ export function useSyncHealth() {
   return useMutation({
     mutationKey: healthMutations.sync,
     scope: { id: 'health-sync' },
-    networkMode: 'always',
     mutationFn: async (): Promise<SyncReport> => {
       const today = toIsoDate(new Date());
       const data = await queryClient.ensureQueryData(healthDataQuery());

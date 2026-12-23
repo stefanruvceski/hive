@@ -14,6 +14,12 @@ export const formatShort = (value: number): string =>
 
 export const formatKg = (kg: number): string => `${formatShort(kg)} kg`;
 
+/** Reads "82,4" and "82.4"; null for anything that is not a person's weight. */
+export function readKg(text: string): number | null {
+  const kg = Number(text.trim().replace(',', '.'));
+  return kg >= 20 && kg <= 400 ? kg : null;
+}
+
 /** "+1,2 kg", "−3 bpm", "0 kg" */
 export function formatSigned(value: number, unit = '', decimals?: number): string {
   const size = Math.abs(value);

@@ -15,14 +15,19 @@ import { useSetPrefs } from '../../data/health-queries';
 import { pickOldBackup } from '../../data/old-backup-file';
 import { useImportOldBackup } from '../../data/old-import';
 import type { HealthData } from '../../domain/health-data';
-import { formatDuration, formatShort } from '../../domain/numbers';
+import { formatDuration, formatShort, readKg } from '../../domain/numbers';
 import { NotAnOldBackupError } from '../../domain/old-backup';
 import { type Targets } from '../../domain/prefs';
 
 const gymBells = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 44, 48];
 
 const pages: readonly { title: string; about: string; href: Href; id: string }[] = [
-  { title: 'Watch and services', about: 'Garmin, intervals.icu', href: '/health/connections', id: 'connections' }, // prettier-ignore
+  {
+    title: 'Watch and services',
+    about: 'Garmin, intervals.icu',
+    href: '/health/connections',
+    id: 'connections',
+  },
   { title: 'Rings and targets', about: 'Day and week', href: '/health/goals', id: 'goals' },
   { title: 'Reminders', about: 'What and when', href: '/health/reminders', id: 'reminders' },
   { title: 'Sections', about: 'Order and visibility', href: '/health/sections', id: 'sections' },
@@ -195,9 +200,9 @@ function WeightGoal({
   onChange: (goal: number | null) => void;
 }) {
   const [text, setText] = useState(goal === null ? '' : String(goal).replace('.', ','));
-  const kg = Number(text.trim().replace(',', '.'));
+  const kg = readKg(text);
   const empty = text.trim() === '';
-  const valid = empty || (kg >= 30 && kg <= 300);
+  const valid = empty || kg !== null;
   return (
     <Group title="Weight goal">
       <Field
@@ -205,11 +210,11 @@ function WeightGoal({
         value={text}
         onChangeText={setText}
         onEndEditing={() => {
-          if (valid) onChange(empty ? null : kg);
+          if (valid) onChange(kg);
         }}
         keyboardType="decimal-pad"
         placeholder="None"
-        error={valid ? undefined : 'Between 30 and 300 kg.'}
+        error={valid ? undefined : 'Between 20 and 400 kg.'}
         testID="health-weight-goal"
       />
     </Group>

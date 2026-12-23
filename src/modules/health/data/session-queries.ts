@@ -11,7 +11,7 @@ import { mondayOf } from '../domain/days';
 import { type HealthData, planFor } from '../domain/health-data';
 import type { ListedExercise } from '../domain/library-search';
 import { exerciseInfo, type ExerciseInfo, startingExercises, startingSets } from '../domain/plan';
-import { addExercise, roundsToSets } from '../domain/session-edit';
+import { addExercise, restoreExercise, roundsToSets } from '../domain/session-edit';
 import { type DayKind, isStrength, type Session, type SessionExercise } from '../domain/types';
 import type { ReadyWorkout } from '../exercises/ready';
 
@@ -110,6 +110,22 @@ export function useSaveSession() {
       queryClient.invalidateQueries({ queryKey: healthKeys.session(session.id) }),
     onSettled: () =>
       queryClient.invalidateQueries({ queryKey: healthKeys.data(), refetchType: 'none' }),
+  });
+}
+
+/** Undo of a removed exercise: into the workout as it is by then, so later ticks are kept. */
+export function useRestoreExercise() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    scope: { id: 'health-sessions' },
+    mutationFn: async (removed: { sessionId: string; exercise: SessionExercise; at: number }) => {
+      const session = readSession(removed.sessionId);
+      if (!session) return;
+      const next = restoreExercise(session, removed.exercise, removed.at);
+      getDb().transaction((tx) => putSession(tx, next));
+      queryClient.setQueryData(sessionQuery(next.id).queryKey, next);
+    },
+    onSettled: () => refreshHealth(queryClient),
   });
 }
 

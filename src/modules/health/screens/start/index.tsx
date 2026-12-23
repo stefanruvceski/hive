@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef } from 'react';
 import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ModuleScreen } from '@/components/ui/module-screen';
+import { QueryGate } from '@/components/ui/query-gate';
 import { useToday } from '@/hooks/use-today';
 
 import { useHealthData } from '../../data/health-queries';
@@ -17,7 +18,8 @@ import { isStrength } from '../../domain/types';
  */
 export function StartScreen() {
   const today = useToday();
-  const { data } = useHealthData();
+  const query = useHealthData();
+  const { data } = query;
   const start = useStartWorkout();
   const started = useRef(false);
 
@@ -50,7 +52,9 @@ export function StartScreen() {
       {start.isError && data ? (
         <ErrorState error={start.error} onRetry={() => run(data)} testID="health-start-error" />
       ) : (
-        <LoadingState testID="health-start-loading" />
+        <QueryGate queries={[query]} id="health-start">
+          <LoadingState testID="health-start-loading" />
+        </QueryGate>
       )}
     </ModuleScreen>
   );

@@ -17,9 +17,9 @@ import { doneHaptic, tapHaptic } from '@/lib/haptics';
 import { goBack } from '@/utils/navigation';
 import { firstParam } from '@/utils/route-params';
 
-import { FinishSheet } from './finish-sheet';
-import { RestBar } from './rest-bar';
-import { SetsCard } from './sets-card';
+import { FinishSheet } from './components/finish-sheet';
+import { RestBar } from './components/rest-bar';
+import { SetsCard } from './components/sets-card';
 import { ExerciseInfoRow } from '../../components/exercise-info-row';
 import { ExerciseThumb } from '../../components/exercise-thumb';
 import { useHealthData } from '../../data/health-queries';
@@ -28,6 +28,7 @@ import { serviceMessage } from '../../data/service-error';
 import {
   useDeleteSession,
   useRefreshHealth,
+  useRestoreExercise,
   useSaveSession,
   useSession,
 } from '../../data/session-queries';
@@ -70,6 +71,7 @@ export function WorkoutScreen() {
 function Workout({ session, data }: { session: Session; data: HealthData }) {
   const save = useSaveSession();
   const remove = useDeleteSession();
+  const restore = useRestoreExercise();
   const send = useSendToWatch();
   const refresh = useEffectEvent(useRefreshHealth());
   const [index, setIndex] = useState(() => currentSet(session.exercises)?.exercise ?? 0);
@@ -89,7 +91,8 @@ function Workout({ session, data }: { session: Session; data: HealthData }) {
   }, []);
 
   useEffect(() => {
-    if (liveWorkout) showLiveWorkout(session, rest?.until ?? null);
+    // Changing the sets of a finished workout is not a workout.
+    if (liveWorkout && !session.finished) showLiveWorkout(session, rest?.until ?? null);
   }, [session, rest, liveWorkout]);
 
   const update = (next: Session) => save.mutate(next);
@@ -139,7 +142,12 @@ function Workout({ session, data }: { session: Session; data: HealthData }) {
       {
         text: 'Delete',
         style: 'destructive',
-        onPress: () => remove.mutate(session.id, { onSuccess: () => goBack() }),
+        onPress: () =>
+          remove.mutate(session.id, {
+            onSuccess: () => goBack(),
+            onError: () =>
+              showSnackbar({ message: 'Could not delete the workout. Try again.', tone: 'error' }),
+          }),
       },
     ]);
 
@@ -209,7 +217,8 @@ function Workout({ session, data }: { session: Session; data: HealthData }) {
                         showSnackbar({
                           message: `${exercise.name} removed.`,
                           actionLabel: 'Undo',
-                          onAction: () => update(session),
+                          onAction: () =>
+                            restore.mutate({ sessionId: session.id, exercise, at: index }),
                         });
                       },
                       testID: 'health-workout-remove',

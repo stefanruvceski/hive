@@ -8,21 +8,21 @@ import { useToday } from '@/hooks/use-today';
 import { isIsoDate } from '@/utils/iso-date';
 import { firstParam } from '@/utils/route-params';
 
-import { ActivityCard } from './activity-card';
+import { ActivityCard } from './components/activity-card';
 import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
 import { SetsSummary } from '../../components/sets-summary';
 import { SleepCard } from '../../components/sleep-card';
 import { VerdictLines } from '../../components/verdict-lines';
 import { useMark } from '../../data/health-queries';
-import { useStartWorkout } from '../../data/session-queries';
 import { useReps } from '../../data/watch-queries';
-import { type DayResult, dayWith } from '../../domain/analysis';
+import { analyzeDay, type DayResult, verdictFor } from '../../domain/analysis';
 import { dayName, mondayOf } from '../../domain/days';
-import type { HealthData } from '../../domain/health-data';
-import { isLogged } from '../../domain/health-data';
+import { type HealthData, isLogged } from '../../domain/health-data';
 import { isStrength } from '../../domain/types';
+import type { Verdict } from '../../domain/verdicts';
 import { openDone, openPlan, openShare, openWorkout } from '../links';
+import { useOpenWorkout } from '../use-open-workout';
 
 /** One day: the plan, what the watch and the phone recorded, how it went, and the night before. */
 export function DayScreen() {
@@ -49,20 +49,20 @@ export function DayScreen() {
 }
 
 function Day({ data, date, today }: { data: HealthData; date: string; today: string }) {
-  const plain = dayWith(data, date, today, null);
+  const day = analyzeDay(data, date, today);
   const intense =
-    plain.plan?.kind === 'swim-intense' && plain.status === 'done' ? plain.matched[0] : undefined;
-  const reps = useReps(intense?.id ?? null);
-  const day = reps.data ? dayWith(data, date, today, reps.data) : plain;
+    day.plan?.kind === 'swim-intense' && day.status === 'done' ? day.matched[0] : undefined;
+  const reps = useReps(intense?.id ?? null).data ?? null;
+  const verdict = verdictFor(data, day, reps);
 
   return (
     <>
-      <PlanOfDay data={data} day={day} today={today} />
+      <PlanOfDay data={data} day={day} verdict={verdict} today={today} />
       {[...day.matched, ...day.extra].map((activity) => (
         <ActivityCard
           key={activity.id}
           activity={activity}
-          reps={activity.id === intense?.id ? (reps.data ?? null) : null}
+          reps={activity.id === intense?.id ? reps : null}
         />
       ))}
       {day.session && isLogged(day.session) ? (
@@ -82,9 +82,16 @@ function Day({ data, date, today }: { data: HealthData; date: string; today: str
   );
 }
 
-function PlanOfDay({ data, day, today }: { data: HealthData; day: DayResult; today: string }) {
+type PlanOfDayProps = {
+  data: HealthData;
+  day: DayResult;
+  verdict: Verdict | null;
+  today: string;
+};
+
+function PlanOfDay({ data, day, verdict, today }: PlanOfDayProps) {
   const mark = useMark();
-  const start = useStartWorkout();
+  const start = useOpenWorkout();
   const { plan, session, date, status } = day;
   if (!plan) return null;
   const strength = isStrength(plan.kind);
@@ -95,8 +102,8 @@ function PlanOfDay({ data, day, today }: { data: HealthData; day: DayResult; tod
       title={plan.title}
       value={status === 'done' ? 'Done ✓' : status === 'missed' ? 'Missed' : plan.time}
       testID="health-day-plan">
-      {day.verdict ? <VerdictLines verdict={day.verdict} /> : null}
-      {!day.verdict && plan.note ? <ThemedText type="hint">{plan.note}</ThemedText> : null}
+      {verdict ? <VerdictLines verdict={verdict} /> : null}
+      {!verdict && plan.note ? <ThemedText type="hint">{plan.note}</ThemedText> : null}
       {canLog ? (
         <PrimaryButton
           label={session ? 'Continue workout' : date === today ? 'Start workout' : 'Log the sets'}
@@ -104,10 +111,7 @@ function PlanOfDay({ data, day, today }: { data: HealthData; day: DayResult; tod
           onPress={() =>
             session
               ? openWorkout(session.id)
-              : start.mutate(
-                  { data, date, kind: plan.kind, title: plan.title },
-                  { onSuccess: openWorkout },
-                )
+              : start.open({ data, date, kind: plan.kind, title: plan.title })
           }
           testID="health-day-start"
         />

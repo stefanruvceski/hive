@@ -1,8 +1,10 @@
-import { useEffect, useState } from 'react';
 import { Linking } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
+import { showSnackbar } from '@/components/ui/snackbar';
 import { TextButton } from '@/components/ui/text-button';
+import { usePermission } from '@/hooks/use-permission';
+import { logAppError } from '@/lib/error-log';
 
 import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
@@ -23,28 +25,18 @@ const keysOf = <K extends string>(value: Record<K, unknown>) => Object.keys(valu
 /** What Health may remind about, and what it shows as news on the Week tab. */
 export function RemindersScreen() {
   const set = useSetPrefs();
-  const [allowed, setAllowed] = useState<boolean | null>(null);
+  const { allowed, setAllowed } = usePermission(hasNoticePermission);
 
-  useEffect(() => {
-    let mounted = true;
-    hasNoticePermission()
-      .then((granted) => {
-        if (mounted) setAllowed(granted);
-      })
-      .catch(() => undefined);
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  const ask = () => {
-    requestNoticePermission()
-      .then((granted) => {
-        setAllowed(granted);
-        // Refused before: only the phone's settings can change it.
-        if (!granted) void Linking.openSettings();
-      })
-      .catch(() => undefined);
+  const ask = async () => {
+    try {
+      const granted = await requestNoticePermission();
+      setAllowed(granted);
+      // Refused before: only the phone's settings can change it.
+      if (!granted) await Linking.openSettings();
+    } catch (error) {
+      logAppError('health.reminders', error);
+      showSnackbar({ message: 'The phone’s settings could not be opened.', tone: 'error' });
+    }
   };
 
   return (
@@ -59,7 +51,7 @@ export function RemindersScreen() {
               <TextButton
                 label="Allow notifications"
                 align="start"
-                onPress={ask}
+                onPress={() => void ask()}
                 testID="health-reminders-allow"
               />
             </Card>
@@ -72,7 +64,7 @@ export function RemindersScreen() {
                 about={noticeKinds[kind].about}
                 value={noticeOn(prefs, kind)}
                 onChange={(on) => {
-                  if (on && allowed === false) ask();
+                  if (on && allowed === false) void ask();
                   set.mutate({ notices: { ...prefs.notices, [kind]: on } });
                 }}
                 testID={`health-notice-${kind}`}

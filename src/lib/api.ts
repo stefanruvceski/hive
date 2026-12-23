@@ -158,8 +158,8 @@ export type RemoteRequest = {
   timeoutMs?: number;
   /** Send and keep the host's cookies: only for a sign-in that needs them. */
   cookies?: boolean;
-  /** Other hosts a redirect may end on. */
-  redirectHosts?: readonly string[];
+  /** Ends the request when a query no longer needs it. */
+  signal?: AbortSignal;
   maxBytes?: number;
 };
 
@@ -176,9 +176,9 @@ export const formBody = (fields: Record<string, string>): string =>
 /**
  * A request to a service the user connected with their own key or account. The caller passes the
  * credentials in `headers` and reads the status itself; a wrong status is an answer, not an error.
- * https only, no cookies unless asked for, and a redirect to another host is refused, so a
- * credential never travels further than the host it is for. Messages never carry the query, the
- * headers or the answer.
+ * https only and no cookies unless asked for. A redirect is an error, so a key in the headers never
+ * travels further than the host it is for; only a sign-in page, which has no key yet, may move, and
+ * not to another host. Messages never carry the query, the headers or the answer.
  */
 export async function remote(url: string, request: RemoteRequest = {}): Promise<RemoteAnswer> {
   const parsed = new URL(url);
@@ -188,7 +188,8 @@ export async function remote(url: string, request: RemoteRequest = {}): Promise<
   const response = await fetch(url, {
     method,
     credentials: request.cookies ? 'include' : 'omit',
-    signal: AbortSignal.timeout(request.timeoutMs ?? 30_000),
+    redirect: request.cookies ? 'follow' : 'error',
+    signal: request.signal ?? AbortSignal.timeout(request.timeoutMs ?? 30_000),
     headers: {
       ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
       ...request.headers,
@@ -200,8 +201,7 @@ export async function remote(url: string, request: RemoteRequest = {}): Promise<
   const label = `${method} ${describe(parsed)}`;
   if (response.url) {
     const final = new URL(response.url);
-    const allowed = [parsed.host, ...(request.redirectHosts ?? [])];
-    if (final.protocol !== 'https:' || !allowed.includes(final.host)) {
+    if (final.protocol !== 'https:' || final.host !== parsed.host) {
       throw new ApiError(0, `${label} was redirected away`);
     }
   }

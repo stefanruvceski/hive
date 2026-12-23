@@ -1,5 +1,6 @@
-import { analyzeDay, analyzeWeek, dayWith, weeklyTrends } from './analysis';
+import { analyzeDay, analyzeWeek, verdictFor, weekLines, weeklyTrends } from './analysis';
 import { addDays, weekOf } from './days';
+import type { HealthData } from './health-data';
 import { defaultPlan } from './plan';
 import { compareWeeks } from './progress';
 import { deloadReason, insights, recoveryOn, restDayToSwap } from './recovery';
@@ -11,6 +12,9 @@ import { intenseSwimVerdict, mainSet } from './verdicts';
 // 2026-12-21 is a Monday: easy swim, legs, walk, upper body, run, intense swim, shoulders.
 const monday = '2026-12-21';
 const [, tuesday = '', wednesday = '', , friday = '', saturday = '', sunday = ''] = weekOf(monday);
+
+const verdict = (data: HealthData, date: string, today = date) =>
+  verdictFor(data, analyzeDay(data, date, today));
 
 describe('a day', () => {
   it('is done, missed, open, upcoming or rest', () => {
@@ -24,9 +28,10 @@ describe('a day', () => {
   });
 
   it('counts what is checked off by hand', () => {
-    const day = analyzeDay(testData({ doneByHand: new Set([friday]) }), friday, sunday);
+    const data = testData({ doneByHand: new Set([friday]) });
+    const day = analyzeDay(data, friday, sunday);
     expect(day).toMatchObject({ status: 'done', byHand: true });
-    expect(day.verdict?.headline).toBe('Done, checked off by you');
+    expect(verdictFor(data, day)?.headline).toBe('Done, checked off by you');
   });
 
   it('does not count an open workout with nothing ticked', () => {
@@ -37,12 +42,7 @@ describe('a day', () => {
   });
 
   it('judges the easy swim', () => {
-    const swim = (more: object) =>
-      analyzeDay(
-        testData({ activities: [activity(monday, 'Swim', { meters: 2000, seconds: 2700, elapsedSeconds: 2700, averageHr: 125, ...more })] }), // prettier-ignore
-        monday,
-        monday,
-      ).verdict;
+    const swim = (more: object) => verdict(testData({ activities: [activity(monday, 'Swim', { meters: 2000, seconds: 2700, elapsedSeconds: 2700, averageHr: 125, ...more })] }), monday); // prettier-ignore
     expect(swim({})).toMatchObject({ level: 'good' });
     expect(swim({})?.lines[0]).toBe('2,00 km in 45:00 · 2:15/100 m');
     expect(swim({ meters: 1500 })).toMatchObject({ level: 'warn' });
@@ -51,12 +51,7 @@ describe('a day', () => {
   });
 
   it('judges the run', () => {
-    const run = (more: object) =>
-      analyzeDay(
-        testData({ activities: [activity(friday, 'Run', { meters: 5000, seconds: 1680, averageHr: 148, ...more })] }), // prettier-ignore
-        friday,
-        friday,
-      ).verdict;
+    const run = (more: object) => verdict(testData({ activities: [activity(friday, 'Run', { meters: 5000, seconds: 1680, averageHr: 148, ...more })] }), friday); // prettier-ignore
     expect(run({})?.headline).toBe('Moderate effort, nailed it');
     expect(run({ averageHr: 160 })?.tip).toContain('15 s/km, about 5:51/km');
     expect(run({ seconds: 1200 })?.headline).toContain('Shorter');
@@ -83,17 +78,15 @@ describe('a day', () => {
     expect(intenseSwimVerdict(swim, fading)).toMatchObject({ level: 'warn' });
     expect(intenseSwimVerdict(swim, null).lines[1]).toContain('Open the day');
     const data = testData({ activities: [swim] });
-    expect(dayWith(data, saturday, saturday, even).verdict?.level).toBe('good');
+    expect(verdictFor(data, analyzeDay(data, saturday, saturday), even)?.level).toBe('good');
   });
 
   it('warns about training on a rest day', () => {
     const data = testData({ activities: [activity(wednesday, 'Run')] });
-    expect(analyzeDay(data, wednesday, friday).verdict?.level).toBe('warn');
+    expect(verdict(data, wednesday, friday)?.level).toBe('warn');
     const walk = testData({ activities: [activity(wednesday, 'Walk', { meters: 4200 })] });
-    expect(analyzeDay(walk, wednesday, friday)).toMatchObject({
-      status: 'done',
-      verdict: { headline: 'Walked 4,20 km' },
-    });
+    expect(analyzeDay(walk, wednesday, friday).status).toBe('done');
+    expect(verdict(walk, wednesday, friday)?.headline).toBe('Walked 4,20 km');
   });
 });
 
@@ -106,15 +99,15 @@ describe('a week', () => {
   const data = testData({ activities: swims, sessions: [legs] });
 
   it('adds up what was done', () => {
-    const { summary } = analyzeWeek(data, monday, friday);
-    expect(summary).toMatchObject({
+    const week = analyzeWeek(data, monday, friday);
+    expect(week.summary).toMatchObject({
       planned: 6,
       done: 2,
       minutes: 45,
       saunas: 1,
       saunasPlanned: 3,
     });
-    expect(summary.bullets).toEqual([
+    expect(weekLines(data, week, friday)).toEqual([
       '2 of 6 workouts done, missed Thu',
       'Easy swim 2:15/100 m, 5 s faster',
       'Sauna 1 of 3',

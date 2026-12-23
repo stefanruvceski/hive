@@ -1,5 +1,5 @@
 // What is new after a sync: shown once at the top of the Week tab, until dismissed.
-import { analyzeDay } from './analysis';
+import { analyzeDay, verdictFor } from './analysis';
 import { addDays, mondayOf, monthOf } from './days';
 import type { HealthData } from './health-data';
 import { formatDistance, formatDuration, present } from './numbers';
@@ -54,9 +54,10 @@ export function newsFor(data: HealthData, today: string): NewsItem[] {
 
   for (const activity of data.activities.filter((a) => a.date >= addDays(today, -1)).slice(-3)) {
     const day = analyzeDay(data, activity.date, today);
-    if (day.verdict && day.matched.includes(activity)) {
+    const verdict = day.matched.includes(activity) ? verdictFor(data, day) : null;
+    if (verdict) {
       const title = day.plan?.title ?? activity.name;
-      const { headline, lines } = day.verdict;
+      const { headline, lines } = verdict;
       // A strength day is simply done; what it came to is in the first line.
       const text = headline === 'Done' ? (lines[0] ?? headline) : headline;
       add('workout-done', activity.id, title, text, activity.date);

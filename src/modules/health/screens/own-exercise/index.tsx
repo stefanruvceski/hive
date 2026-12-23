@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { FlatList, Pressable, StyleSheet } from 'react-native';
 
@@ -11,6 +11,7 @@ import { showSnackbar } from '@/components/ui/snackbar';
 import { TextButton } from '@/components/ui/text-button';
 import { Layout, Spacing } from '@/constants/theme';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useTheme } from '@/hooks/use-theme';
 import { goBack } from '@/utils/navigation';
 import { firstParam } from '@/utils/route-params';
@@ -61,6 +62,7 @@ function OwnExerciseForm({ exercise }: { exercise?: CustomExercise }) {
     looksLike: exercise?.looksLike ?? null,
   });
   const leave = useConfirmDiscard(form);
+  const guard = useSubmitGuard();
   const change = (part: Partial<typeof form>) => setForm({ ...form, ...part });
   // Library exercises whose movement could stand for this one.
   const alike = form.name.trim()
@@ -75,9 +77,11 @@ function OwnExerciseForm({ exercise }: { exercise?: CustomExercise }) {
     : [];
 
   const store = () =>
-    save.mutate(
-      { ...form, ...(exercise ? { id: exercise.id } : {}), weights: Number(form.weights) },
-      { onSuccess: () => leave(goBack) },
+    guard((release) =>
+      save.mutate(
+        { ...form, ...(exercise ? { id: exercise.id } : {}), weights: Number(form.weights) },
+        { onSuccess: () => leave(goBack), onError: release },
+      ),
     );
 
   return (
@@ -198,15 +202,19 @@ function OwnExerciseForm({ exercise }: { exercise?: CustomExercise }) {
           label="Remove from the list"
           destructive
           onPress={() =>
-            archive.mutate(exercise.id, {
-              onSuccess: () => {
-                showSnackbar({ message: 'Removed. Logged workouts keep it.' });
-                leave(() => {
-                  goBack();
-                  goBack();
-                });
-              },
-            })
+            guard((release) =>
+              archive.mutate(exercise.id, {
+                onSuccess: () => {
+                  showSnackbar({ message: 'Removed. Logged workouts keep it.' });
+                  // Its own page is gone too, so not one screen back but to where it was found.
+                  leave(() => router.dismissTo({ pathname: '/health', params: { tab: 'train' } }));
+                },
+                onError: () => {
+                  release();
+                  showSnackbar({ message: 'Could not be removed. Try again.', tone: 'error' });
+                },
+              }),
+            )
           }
           testID="health-own-remove"
         />

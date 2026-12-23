@@ -7,11 +7,11 @@ import { QueryGate } from '@/components/ui/query-gate';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { firstParam } from '@/utils/route-params';
 
-import { BodyTab } from './body';
-import { type HealthTab, healthTabs, TabBar } from './tab-bar';
-import { TrainTab } from './train';
-import { TrendsTab } from './trends';
-import { WeekTab } from './week';
+import { BodyTab } from './components/body';
+import { type HealthTab, healthTabs, TabBar } from './components/tab-bar';
+import { TrainTab } from './components/train';
+import { TrendsTab } from './components/trends';
+import { WeekTab } from './components/week';
 import { useHealthData } from '../../data/health-queries';
 import type { HealthData } from '../../domain/health-data';
 

@@ -165,7 +165,12 @@ describe('remote', () => {
       await remote('https://api.example.com/x?q=1', { method: 'POST', body: { a: 'b c', d: '&' } }),
     ).toEqual({ status: 401, text: 'ok' });
     const [, init] = fetchSpy.mock.lastCall ?? [];
-    expect(init).toMatchObject({ method: 'POST', body: 'a=b%20c&d=%26', credentials: 'omit' });
+    expect(init).toMatchObject({
+      method: 'POST',
+      body: 'a=b%20c&d=%26',
+      credentials: 'omit',
+      redirect: 'error',
+    });
   });
 
   it('never follows a credential to another host or to http', async () => {
@@ -173,9 +178,6 @@ describe('remote', () => {
     await expect(remote('https://api.example.com/x?key=1')).rejects.toThrow(
       'GET https://api.example.com/x was redirected away',
     );
-    await expect(
-      remote('https://api.example.com/x', { redirectHosts: ['evil.example'] }),
-    ).resolves.toMatchObject({ status: 200 });
     await expect(remote('http://api.example.com')).rejects.toBeInstanceOf(BlockedUrlError);
   });
 

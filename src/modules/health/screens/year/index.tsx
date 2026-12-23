@@ -14,7 +14,12 @@ import { formatDuration, formatHours, formatNumber, formatShort } from '../../do
 import { type YearStats, yearStats } from '../../domain/progress';
 
 const firstYear = (data: HealthData, today: string) =>
-  Number([data.activities[0]?.date, data.sessions[0]?.date, today].filter(Boolean).sort()[0]?.slice(0, 4)); // prettier-ignore
+  Number(
+    [data.activities[0]?.date, data.sessions[0]?.date, today]
+      .filter(Boolean)
+      .sort()[0]
+      ?.slice(0, 4),
+  );
 
 /** The year as a few sentences, for sharing. */
 function yearText(stats: YearStats): string {

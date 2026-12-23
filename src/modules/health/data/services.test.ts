@@ -159,6 +159,26 @@ describe('Garmin', () => {
     expect(await garminAccount()).toBe('me@example.com');
   });
 
+  it('counts a sign-in it can’t read as none', async () => {
+    for (const kept of ['{broken', '{"account":"me"}', '[]']) {
+      await writeSecret('health.garmin', kept);
+      expect(await garminAccount()).toBeNull();
+      await expect(copySetsToWatch(legs)).rejects.toThrow('Sign in to Garmin');
+    }
+  });
+
+  it('signs out of the web page too, also without a connection', async () => {
+    answers = garmin();
+    await signInToGarmin('me@example.com', 'x');
+    calls.length = 0;
+    answers = () => {
+      throw new TypeError('offline');
+    };
+    await signOutOfGarmin();
+    expect(calls.map((call) => call.path)).toEqual(['sso.garmin.com/sso/logout']);
+    expect(await garminAccount()).toBeNull();
+  });
+
   it('says what went wrong', async () => {
     answers = garmin({ login: '<title>Sign in</title>' });
     await expect(signInToGarmin('a', 'b')).rejects.toThrow('wrong');
@@ -247,6 +267,12 @@ describe('intervals.icu', () => {
     await sendWeight('i123', '2026-12-23', 80.456);
     expect(calls.at(-1)).toMatchObject({ method: 'PUT', body: '{"weight":80.46}' });
     expect(calls.at(-1)?.path).toContain('/athlete/i123/wellness/2026-12-23');
+  });
+
+  it('never takes an odd answer for an empty list of workouts', async () => {
+    await writeSecret('health.intervals', 'key');
+    answers = () => ({ json: { error: 'maintenance' } });
+    await expect(fetchIntervals('', '2026-12-23')).rejects.toThrow('can’t use');
   });
 
   it('explains a bad key and no connection', async () => {

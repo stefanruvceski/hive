@@ -11,6 +11,7 @@ import { forgetSyncs } from './health-queries';
 import { checkIntervalsKey } from './intervals-client';
 import { healthKeys } from './keys';
 import { healthPrefs } from './schema';
+import type { Source } from './sync';
 
 export type Accounts = {
   intervals: boolean;
@@ -45,11 +46,19 @@ const secretOf: Record<KeyName, SecretName> = {
   coach: 'health.coach',
 };
 
+/** What was read with the key: its last time is forgotten with it. The coach reads nothing. */
+const syncedBy: Record<KeyName, readonly Source[]> = {
+  intervals: ['intervals'],
+  garminPersonal: ['garmin'],
+  coach: [],
+};
+
 /** Checks a key with its service and only then keeps it; an empty key disconnects. */
 export function useSaveKey() {
   const queryClient = useQueryClient();
   return useMutation({
-    networkMode: 'always',
+    // The key must not stay behind in the mutation cache.
+    gcTime: 0,
     mutationFn: async ({
       name,
       key,
@@ -62,7 +71,7 @@ export function useSaveKey() {
       const value = key.trim();
       if (value === '') {
         await writeSecret(secretOf[name], null);
-        forgetSyncs(name === 'intervals' ? ['intervals'] : ['garmin']);
+        forgetSyncs(syncedBy[name]);
         return;
       }
       if (name === 'intervals') await checkIntervalsKey(value, athlete);
@@ -113,9 +122,9 @@ export function useGarminCode() {
 
 const coachModelsQuery = () =>
   queryOptions({
-    queryKey: [...healthKeys.accounts(), 'models'] as const,
-    queryFn: () => fetchCoachModels(),
-    networkMode: 'always',
+    queryKey: healthKeys.coachModels(),
+    queryFn: ({ signal }) => fetchCoachModels(undefined, signal),
+    networkMode: 'online',
     retry: false,
   });
 

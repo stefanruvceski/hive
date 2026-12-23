@@ -10,7 +10,7 @@ import { CoachScreen } from './coach';
 import { ConnectionsScreen } from './connections';
 import { GoalsScreen } from './goals';
 import { PlanScreen } from './plan';
-import { readTime } from './plan/plan-day-card';
+import { readTime } from './plan/components/plan-day-card';
 import { RemindersScreen } from './reminders';
 import { SectionsScreen } from './sections';
 import { HealthSettingsScreen } from './settings';
@@ -136,6 +136,16 @@ describe('ConnectionsScreen', () => {
     await waitFor(async () => expect((await data()).prefs.coachModel).toBe('b'));
     await user.press(screen.getByTestId('health-key-coach-remove'));
     await waitFor(() => expect(writeSecret).toHaveBeenCalledWith('health.coach', null));
+  });
+});
+
+describe('when something fails', () => {
+  it('the connections offer to try again', async () => {
+    jest.mocked(garminAccount).mockRejectedValueOnce(new Error('keychain'));
+    await renderHealth(<ConnectionsScreen />);
+    await user.press(await screen.findByTestId('health-accounts-error-retry'));
+    jest.mocked(garminAccount).mockResolvedValue('me@example.com');
+    await waitFor(() => expect(screen.getByTestId('health-garmin')).toBeOnTheScreen());
   });
 });
 
