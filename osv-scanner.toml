@@ -72,3 +72,35 @@ reason = "css-what 6 (re-emits raw CSS delimiters in selectors) via react-native
 id = "GHSA-9j36-46c5-8qff"
 ignoreUntil = 2027-03-01
 reason = "css-what 6 (serializing deeply nested selector ASTs exhausts the stack) via react-native-svg/css; that entry is never imported, so not in the bundle. Fix is css-what 8 (ESM-only), not accepted by css-select 5."
+
+# domutils comes the same way as css-what (react-native-svg > css-select > domutils) and is out of the
+# app for the same reason: checked again on 2026-12-23, also in the exported Android bundle.
+[[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+ignoreUntil = 2027-03-01
+reason = "domutils 3 (removeSubsets() uses excessive CPU on deeply nested or wide documents) via react-native-svg/css; that entry is never imported, so not in the bundle. Fix is domutils 4 (ESM-only), not accepted by css-select 5."
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+ignoreUntil = 2027-03-01
+reason = "domutils 3 (getFeed() multiplies nested media objects) via react-native-svg/css; that entry is never imported, so not in the bundle. Fix is domutils 4 (ESM-only), not accepted by css-select 5."
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+ignoreUntil = 2027-03-01
+reason = "domutils 3 (findOne() and others overflow the stack on deeply nested documents) via react-native-svg/css; that entry is never imported, so not in the bundle. Fix is domutils 4 (ESM-only), not accepted by css-select 5."
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+ignoreUntil = 2027-03-01
+reason = "domutils 3 (text extraction overflows the stack on deeply nested documents) via react-native-svg/css; that entry is never imported, so not in the bundle. Fix is domutils 4 (ESM-only), not accepted by css-select 5."
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+ignoreUntil = 2027-03-01
+reason = "domutils 3 (comparing deeply nested nodes takes quadratic time) via react-native-svg/css; that entry is never imported, so not in the bundle. Fix is domutils 4 (ESM-only), not accepted by css-select 5."
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+ignoreUntil = 2027-03-01
+reason = "domutils 3 (find() takes quadratic time on deeply nested documents) via react-native-svg/css; that entry is never imported, so not in the bundle. Fix is domutils 4 (ESM-only), not accepted by css-select 5."

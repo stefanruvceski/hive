@@ -14,21 +14,9 @@ import { activity, exercise, night, session, wellness } from '../../domain/test-
 import { renderHealth, storeSession } from '../testing';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
-jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
-  useLocalSearchParams: jest.fn(() => ({})),
-  useNavigation: () => ({ dispatch: jest.fn() }),
-  usePreventRemove: jest.fn(),
-  useIsFocused: () => true,
-}));
-jest.mock('expo-keep-awake', () => ({
-  activateKeepAwakeAsync: jest.fn(async () => undefined),
-  deactivateKeepAwake: jest.fn(async () => undefined),
-}));
-jest.mock('@/lib/secrets', () => ({
-  readSecret: jest.fn(async () => null),
-  writeSecret: jest.fn(async () => undefined),
-}));
+jest.mock('expo-router', () => jest.requireActual('../testing-mocks').mockRouter());
+jest.mock('expo-keep-awake', () => jest.requireActual('../testing-mocks').mockKeepAwake());
+jest.mock('@/lib/secrets', () => jest.requireActual('../testing-mocks').mockSecrets());
 jest.mock('../../data/intervals-client');
 jest.mock('../../figure/figure-view', () => ({ FigureView: () => null }));
 // A Tuesday: legs, then sauna.
