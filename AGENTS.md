@@ -92,7 +92,7 @@ New modules start from `pnpm new:module`, new screens from `pnpm new:screen`, ne
 - **Always:** run `pnpm check`; add a `testID` to interactive elements; use theme tokens.
 - **Ask first:** adding any dependency; touching `app.config.ts`, `eas.json`, CI/EAS workflows,
   lint/TS/Jest config or `docs/agent-rules/`; anything that forces a store release.
-- **Never:** change git state; edit/skip/delete a test to make it pass; add `eslint-disable`,
+- **Never:** merge a PR or push to `main`; edit/skip/delete a test to make it pass; add `eslint-disable`,
   `@ts-ignore` or `any`; edit `ios/`/`android/`; put secrets in `EXPO_PUBLIC_*`.
 
 ## Project structure (do not reorganize)
@@ -183,13 +183,13 @@ Typed routes are enabled; never build hrefs from untyped strings.
 
 ## Git
 
-- Local agents do not change git state in this repo (read-only `status`/`diff`/`log` is fine) —
-  prepare changes and hand over paste-ready branch/commit/PR text; the user runs git. Claude Code
-  enforces this via `.claude/settings.json` + hooks. The Copilot cloud agent commits to its own
-  branch through its harness; that is the one exception. Full ticket-to-PR process:
+- Agents own a task up to a PR that is ready to merge: branch, commit, push, open the PR, fix CI and
+  review findings. Stage only your own files, by path; leave the user's other changes alone.
+- **Agents never merge**: no `gh pr merge`, auto-merge, merge queue or push to `main`. A merge deploys
+  to production, so only the user does it. Claude Code enforces this with `guard-merge.mjs`. Process:
   [.github/instructions/ticket-workflow.instructions.md](.github/instructions/ticket-workflow.instructions.md).
 - Conventional Commits (`feat:`, `fix:`, `chore:`, `refactor:`, `test:`, `docs:`, `ci:`). No AI attribution in commits/PRs: no `Co-authored-by:` trailer or "Generated with …" line for Copilot, Claude or any AI tool. The PR body becomes the squash commit on `main`, so this covers it too; CI (`pr-hygiene.yml`) and the `commit-msg` hook enforce it.
-- Small PRs, one concern each. Agent-authored PRs open as drafts. Update a branch with `git rebase origin/main` and `git push --force-with-lease`, never by merging `main` into it — also in handed-over commands.
+- Small PRs, one concern each. Agent-authored PRs open as drafts. Update a branch with `git rebase origin/main` and `git push --force-with-lease`, never by merging `main` into it.
 - Never commit: `ios/`, `android/`, `.env`, credentials, `google-service-account.json`.
 
 ## When unsure

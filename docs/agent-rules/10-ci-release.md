@@ -6,7 +6,7 @@
 
 - [ ] `pnpm check` passes before a task is done (hook: Stop; CI re-runs it with coverage).
 - [ ] `pnpm deps:check` clean before every PR; `pnpm doctor:expo` after any dependency change. CI runs `pnpm doctor:ci`: a new upstream Expo patch release only warns on regular PRs; Renovate PRs run the strict `doctor:expo` (#21).
-- [ ] Local agents never change git state — hand over commit/PR text (hook: guard-git). Whoever commits never uses `--no-verify`.
+- [ ] Agents commit, push and open PRs, but NEVER merge, enable auto-merge or push to `main` (hook: guard-merge). Never use `--no-verify`.
 - [ ] A PR labelled `fingerprint:changed` (CI: fingerprint.yml) MUST say **"requires store release"** in its description, with the reason.
 - [ ] NEVER publish (or let merge publish) an OTA update that depends on new native code.
 - [ ] NEVER trigger EAS **cloud** builds — Free plan limits. Local builds are free and unlimited.
@@ -103,9 +103,9 @@ chore: bump expo-image to 58.0.19   ← native dep ⇒ "requires store release"
 ## 10. PR conventions
 
 - Small, one concern each — no feature + dep bump + CI tweak in one PR.
-- Local agents hand over title + description; the user opens the PR. Agent-opened PRs (Copilot cloud agent) are drafts; a human promotes them.
+- Agents open their own PRs, as drafts; a human promotes and merges them.
 - Description: what/why, how it was verified (commands, Maestro/agent-device evidence), and the release impact line — "OTA-safe (`fingerprint:compatible`)" or "**requires store release**: <reason>".
-- Never merge your own PR; never force-push over an in-flight review.
+- Agents never merge any PR; never force-push over an in-flight review.
 
 ## 11. Versioning / runtimeVersion
 

@@ -1,5 +1,5 @@
 ---
-description: 'Hive ticket workflow: GitHub issues, branches, plans, implementation, PR prep. Agents never run git here.'
+description: 'Hive ticket workflow: GitHub issues, branches, plans, implementation, PRs. Agents never merge.'
 applyTo: '**'
 # Process doc for implementation tasks — keep it out of Copilot code review context.
 excludeAgent: 'code-review'
@@ -8,16 +8,20 @@ excludeAgent: 'code-review'
 # Ticket workflow (Hive)
 
 Adapted from the CareScout workflow rules for this repo's reality: GitHub (not ADO/GitLab),
-solo maintainer, and a hard rule that **agents never run git**.
+solo maintainer, and agents that own the work up to the PR but **never merge**.
 
-## Hard boundary: git
+## Git: agents ship the PR, the user merges
 
-- Local agents (Claude Code, Cursor, Codex CLI) NEVER change git state in this repo — no
-  add/commit/push/checkout/reset/stash, not even via subagents. Read-only `git status/diff/log`
-  is fine. The user does all git operations. For Claude Code this is enforced by
-  `.claude/settings.json` deny rules plus the `.claude/hooks/guard-git.mjs` hook.
-- At the end of a task, hand over: suggested branch name, paste-ready
-  `git commit -m "<message>"`, and a paste-ready PR title + description. Nothing more.
+- Agents create the branch, commit, push and open the PR without asking for each step. A task ends
+  with a PR link, not with text for the user to paste.
+- Hard boundary: agents NEVER merge a PR, enable auto-merge, enter a merge queue or push to `main`,
+  not even via subagents. A merge to `main` deploys to production. For Claude Code this is enforced
+  by the `.claude/hooks/guard-merge.mjs` hook; every other agent follows this rule.
+- Before committing, run `git status`. Stage only the files of this task, by path (never
+  `git add -A`). If the user's own uncommitted changes overlap yours, stop and ask.
+- Never discard work you did not make: no `reset --hard`, `clean`, `checkout --` or `stash` over the
+  user's changes. Work in a separate worktree when the checkout is dirty with other work.
+- Force-push only your task branch, with `--force-with-lease`. Never use `--no-verify`.
 
 ## Tickets (GitHub Issues)
 
@@ -94,8 +98,11 @@ solo maintainer, and a hard rule that **agents never run git**.
   rulebook or lint rule and delete the entry).
 - The ledger is committed — include the entry in the same PR when possible.
 
-## PR prep (user opens the PR)
+## PRs (the agent opens, the user merges)
 
+- Push the task branch and open a draft PR. Then follow CI and review comments: check each finding
+  against the code, fix the real ones, answer the rest with a reason.
+- Hand over the PR link, the evidence, anything not verified, and whether it is ready to merge.
 - Fill every section of [.github/pull_request_template.md](../pull_request_template.md) from
   the actual diff, not the ticket title. "Areas affected / verify after merge" is mandatory
   and concrete (screens, flows, platforms to re-check).
