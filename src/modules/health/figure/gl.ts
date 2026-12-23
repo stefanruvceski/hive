@@ -1,10 +1,10 @@
 // Runs the three.js scene inside an Expo GL view. The phone decodes the textures natively; three
 // only gets handles to them.
-import { Asset } from 'expo-asset';
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import { ExternalTexture, WebGLRenderer } from 'three';
 
 import type { BodyTextures } from './body-mesh';
+import { localFile } from './local-file';
 import { type Show, Stage, type View } from './stage';
 import type { BodyData } from './types';
 
@@ -39,8 +39,7 @@ function quiet(gl: ExpoWebGLRenderingContext) {
 }
 
 async function texture(gl: ExpoWebGLRenderingContext, source: number, kind: keyof BodyTextures) {
-  const asset = Asset.fromModule(source);
-  await asset.downloadAsync();
+  const file = await localFile(source);
   const handle = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, handle);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
@@ -51,7 +50,7 @@ async function texture(gl: ExpoWebGLRenderingContext, source: number, kind: keyo
     gl.RGBA,
     gl.UNSIGNED_BYTE,
     // Expo GL reads the file itself from its local address.
-    asset as unknown as ImageData,
+    file as unknown as ImageData,
   );
   const exact = kind === 'muscles';
   if (!exact) gl.generateMipmap(gl.TEXTURE_2D);

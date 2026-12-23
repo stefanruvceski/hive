@@ -32,6 +32,13 @@ const blockedPermissions = [
   'android.permission.WRITE_EXTERNAL_STORAGE',
 ];
 
+/**
+ * Packages whose classes native code looks up by name. R8 renames what nothing in Java calls, and
+ * these libraries don't say so themselves: without a rule only release builds break. expo-gl calls
+ * `GLContext.flush` from C++ for every frame, so Health's 3D figure froze the whole app.
+ */
+const calledByName = ['com.swmansion.worklets', 'expo.modules.gl'];
+
 const healthPermissions = [
   'android.permission.health.READ_STEPS',
   'android.permission.health.READ_SLEEP',
@@ -161,8 +168,9 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
           minSdkVersion: 26,
           enableMinifyInReleaseBuilds: true,
           enableShrinkResourcesInReleaseBuilds: true,
-          // Worklets are looked up by name from native code; R8 must not rename or drop them.
-          extraProguardRules: '-keep class com.swmansion.worklets.** { *; }',
+          extraProguardRules: calledByName
+            .map((name) => `-keep class ${name}.** { *; }`)
+            .join('\n'),
           // https only outside development (the dev client loads Metro over http on the LAN).
           usesCleartextTraffic: variant === 'development',
         },
