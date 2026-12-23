@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Chips } from '@/components/ui/form-fields';
@@ -23,10 +23,14 @@ type Props = {
   onChange: (session: Session) => void;
 };
 
+/** From this text size on, weight and reps go one above the other. */
+const STACK_FONT_SCALE = 1.3;
+
 /** The sets of one exercise: weight, reps, and a check for each. */
 export function SetsCard({ session, exercise, data, onTick, onChange }: Props) {
   const theme = useTheme();
   const ripple = useRipple();
+  const stacked = useWindowDimensions().fontScale >= STACK_FONT_SCALE;
   const { bells } = data.prefs;
   const hint = hintFor(lastTime(data.sessions, session, exercise), bells);
   const work = exercise.sets.filter((set) => !set.warmup);
@@ -48,24 +52,30 @@ export function SetsCard({ session, exercise, data, onTick, onChange }: Props) {
             <ThemedText type="label" themeColor="textTertiary" style={styles.number} aria-hidden>
               {set.warmup ? 'W' : number}
             </ThemedText>
-            {exercise.weights > 0 ? (
+            <View style={[styles.amounts, stacked && styles.stacked]}>
+              {exercise.weights > 0 ? (
+                <Amount
+                  value={`${formatShort(set.kg)} kg`}
+                  stacked={stacked}
+                  name={`${name}, weight`}
+                  onStep={(up) =>
+                    onChange(
+                      setKg(session, exercise.id, index, stepKg(exercise, set.kg, up, bells)),
+                    )
+                  }
+                  testID={`health-set-${index}-kg`}
+                />
+              ) : null}
               <Amount
-                value={`${formatShort(set.kg)} kg`}
-                name={`${name}, weight`}
+                value={exercise.timed ? formatDuration(set.reps) : `${set.reps} reps`}
+                stacked={stacked}
+                name={`${name}, ${exercise.timed ? 'time' : 'reps'}`}
                 onStep={(up) =>
-                  onChange(setKg(session, exercise.id, index, stepKg(exercise, set.kg, up, bells)))
+                  onChange(setReps(session, exercise.id, index, set.reps + (up ? step : -step)))
                 }
-                testID={`health-set-${index}-kg`}
+                testID={`health-set-${index}-reps`}
               />
-            ) : null}
-            <Amount
-              value={exercise.timed ? formatDuration(set.reps) : `${set.reps} reps`}
-              name={`${name}, ${exercise.timed ? 'time' : 'reps'}`}
-              onStep={(up) =>
-                onChange(setReps(session, exercise.id, index, set.reps + (up ? step : -step)))
-              }
-              testID={`health-set-${index}-reps`}
-            />
+            </View>
             <Pressable
               role="checkbox"
               aria-checked={set.done}
@@ -127,11 +137,13 @@ export function SetsCard({ session, exercise, data, onTick, onChange }: Props) {
 function Amount({
   value,
   name,
+  stacked,
   onStep,
   testID,
 }: {
   value: string;
   name: string;
+  stacked: boolean;
   onStep: (up: boolean) => void;
   testID: string;
 }) {
@@ -151,7 +163,7 @@ function Amount({
     </Pressable>
   );
   return (
-    <View style={[styles.amount, { backgroundColor: theme.segmentTrack }]}>
+    <View style={[styles.amount, !stacked && styles.half, { backgroundColor: theme.segmentTrack }]}>
       {side(false)}
       <ThemedText
         type="segmentSelected"
@@ -171,8 +183,11 @@ const { set } = Layout.health;
 const styles = StyleSheet.create({
   set: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   number: { width: set.number, textAlign: 'center' },
+  amounts: { flex: 1, flexDirection: 'row', gap: Spacing.two },
+  stacked: { flexDirection: 'column' },
+  // Equal halves side by side, so the columns line up.
+  half: { flex: 1 },
   amount: {
-    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: set.check,

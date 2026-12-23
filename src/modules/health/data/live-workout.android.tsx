@@ -74,23 +74,23 @@ const notification = createCustomNotification(NAME, (props: Props, env) => {
   };
 });
 
-let ready: Promise<boolean> | null = null;
+let hasChannels = false;
 
-/** Channels once, and whether anything may be shown; Reminders asks for the permission. */
-function prepare(): Promise<boolean> {
-  ready ??= (async () => {
-    await setNotificationChannelAsync(channels.live, {
-      name: 'Workout going on',
-      importance: AndroidImportance.LOW,
-    });
-    await setNotificationChannelAsync(channels.rest, {
-      name: 'Rest is over',
-      importance: AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 120, 250],
-    });
-    return (await getPermissionsAsync()).granted;
-  })();
-  return ready;
+/** Whether anything may be shown; Reminders asks for the permission, maybe during this workout. */
+async function prepare(): Promise<boolean> {
+  if (!(await getPermissionsAsync()).granted) return false;
+  if (hasChannels) return true;
+  await setNotificationChannelAsync(channels.live, {
+    name: 'Workout going on',
+    importance: AndroidImportance.LOW,
+  });
+  await setNotificationChannelAsync(channels.rest, {
+    name: 'Rest is over',
+    importance: AndroidImportance.HIGH,
+    vibrationPattern: [0, 250, 120, 250],
+  });
+  hasChannels = true;
+  return true;
 }
 
 // One change after the other, and only the newest of those that wait.

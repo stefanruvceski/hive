@@ -1,4 +1,4 @@
-// The current set as a notification exists on Android only (live-workout.android.ts); iOS would get
+// The current set as a notification exists on Android only (live-workout.android.tsx); iOS would get
 // a Live Activity here with the same two functions.
 import type { Session } from '../domain/types';
 

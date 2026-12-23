@@ -42,7 +42,7 @@ export function BadgesCard({ data, today }: { data: HealthData; today: string })
               <ThemedText type="tileLabel" style={styles.center}>
                 {badge.title}
               </ThemedText>
-              <ThemedText type="footnote" style={styles.center}>
+              <ThemedText type="footnote" numberOfLines={2} style={styles.center}>
                 {badge.earnedOn ? dateShort(badge.earnedOn) : badge.about}
               </ThemedText>
             </View>
