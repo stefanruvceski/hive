@@ -42,8 +42,8 @@ report it (docs/agent-rules/09 §1).
 ## 4. Verify
 
 1. `pnpm check` passes (typecheck + lint + test + docs check).
-2. UI change ⇒ run it on the simulator: the golden path, empty state, error state, dark mode,
-   large text. Take screenshots of what you verified; name platforms you did not run.
+2. Run the `hive-prove` skill. It picks the proof from the diff: screens on both platforms, data
+   upgrades, release builds. Name what you did not run.
 3. User-visible flow ⇒ the Maestro flow covers the "How to verify" steps from the issue; remove
    its `wip` tag once the screen is reachable.
 4. Native change ⇒ the handoff says **requires store release** and why.
