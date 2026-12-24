@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 
 import { SectionLabel } from '@/components/ui/section-label';
+import { TextButton } from '@/components/ui/text-button';
 import { Layout, MaxContentWidth } from '@/constants/theme';
 import { useReduceMotion } from '@/hooks/use-reduce-motion';
 import { useTheme } from '@/hooks/use-theme';
@@ -21,6 +22,7 @@ type Props = {
   /** Ids of the apps behind the lock: their widgets show no numbers. */
   locked: readonly string[];
   onOpen: (module: TodayModule) => void;
+  onOpenWeek: () => void;
 };
 
 /**
@@ -28,7 +30,7 @@ type Props = {
  * snapping per card, with page dots that follow the strip and move it when tapped. At the largest
  * text sizes each widget is full width, one per page (LargeText.dc.html).
  */
-export function TodaySection({ modules, locked, onOpen }: Props) {
+export function TodaySection({ modules, locked, onOpen, onOpenWeek }: Props) {
   const theme = useTheme();
   const { width, fontScale } = useWindowDimensions();
   const layout = todayLayout({ width, fontScale, count: modules.length });
@@ -47,8 +49,10 @@ export function TodaySection({ modules, locked, onOpen }: Props) {
       aria-label="Today"
       style={[styles.section, { width: Math.min(width, MaxContentWidth) }]}
       testID="home-today">
-      <View style={{ paddingHorizontal: layout.inset + Layout.today.headingInset }}>
+      <View
+        style={[styles.heading, { paddingHorizontal: layout.inset + Layout.today.headingInset }]}>
         <SectionLabel testID="home-today-title">Today</SectionLabel>
+        <TextButton label="Your week" onPress={onOpenWeek} testID="home-week" />
       </View>
       <ScrollView
         ref={strip}
@@ -116,6 +120,12 @@ export function TodaySection({ modules, locked, onOpen }: Props) {
 const styles = StyleSheet.create({
   section: {
     gap: Layout.today.gap,
+  },
+  heading: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   // Starts where the group grid starts; after the last widget also the design's spacer (gap + 8).
   strip: {

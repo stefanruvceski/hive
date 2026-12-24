@@ -1,0 +1,36 @@
+# Your week: opens from Home, shows what the apps say, goes back a week and starts a talk with Claude.
+# Run locally: pnpm test:e2e   (needs a dev build installed on the simulator/emulator)
+appId: com.ruvceski.hive.dev
+tags:
+  - week
+---
+- launchApp:
+    clearState: true
+- tapOn:
+    id: 'home-week'
+- assertVisible:
+    id: 'week-empty'
+- tapOn:
+    id: 'week-back'
+- tapOn:
+    id: 'home-search'
+- tapOn:
+    id: 'search-query'
+- inputText: 'coffee 350'
+- hideKeyboard
+- tapOn:
+    id: 'search-do-money-add'
+- tapOn:
+    id: 'search-back'
+- tapOn:
+    id: 'home-week'
+- assertVisible:
+    id: 'week-money-spent'
+- tapOn:
+    id: 'week-previous'
+- assertVisible:
+    id: 'week-empty'
+- tapOn:
+    id: 'week-next'
+- assertVisible:
+    id: 'week-money-spent'

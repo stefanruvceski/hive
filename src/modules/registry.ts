@@ -5,14 +5,22 @@ import type { IconName } from '@/components/ui/icon';
 import type { AppTint } from '@/constants/theme';
 import type { SearchRow } from '@/utils/app-search';
 import type { HomeSummaryResult } from '@/utils/home-summary';
+import type { TypedAction } from '@/utils/typed-action';
+import type { WeekReporter } from '@/utils/week-report';
 
 import { useHabitsHomeSummary } from './habits/data/home-summary';
 import { habitsSearchRows } from './habits/data/search-rows';
+import { useHabitsTypedActions } from './habits/data/typed-actions';
+import { habitsWeekReport } from './habits/data/week-report';
 import { useHealthHomeSummary } from './health/data/home-summary';
 import { healthSearchRows } from './health/data/search-rows';
+import { useHealthTypedActions } from './health/data/typed-actions';
+import { healthWeekReport } from './health/data/week-report';
 import { type DefaultHomeGroupId } from './home-groups';
 import { useMoneyHomeSummary } from './money/data/home-summary';
 import { moneySearchRows } from './money/data/search-rows';
+import { useMoneyTypedActions } from './money/data/typed-actions';
+import { moneyWeekReport } from './money/data/week-report';
 import { useSplitHomeSummary } from './split/data/home-summary';
 import { splitSearchRows } from './split/data/search-rows';
 import { useWalletHomeSummary } from './wallet/data/home-summary';
@@ -43,6 +51,13 @@ export type HiveModule = {
   quickActions?: readonly QuickAction[];
   /** Everything the search across apps (`/search`) finds in this one, read from the database. */
   searchRows?: () => SearchRow[];
+  /**
+   * What the words typed into Search can do here ("coffee 350" → an expense). A hook, called on
+   * every key press: return nothing quickly when the words mean nothing to the app.
+   */
+  useTypedActions?: (text: string) => readonly TypedAction[];
+  /** The app's part of Your week (`/week`), read from the database. */
+  weekReport?: WeekReporter;
   /** Holds private numbers or documents: Settings offers a lock for it (biometrics or passcode). */
   lockable?: boolean;
 };
@@ -62,6 +77,8 @@ export const hiveModules: readonly HiveModule[] = [
     href: '/health',
     useHomeSummary: useHealthHomeSummary,
     searchRows: healthSearchRows,
+    useTypedActions: useHealthTypedActions,
+    weekReport: healthWeekReport,
     quickActions: [
       {
         id: 'health-start',
@@ -87,6 +104,8 @@ export const hiveModules: readonly HiveModule[] = [
     href: '/habits',
     useHomeSummary: useHabitsHomeSummary,
     searchRows: habitsSearchRows,
+    useTypedActions: useHabitsTypedActions,
+    weekReport: habitsWeekReport,
     quickActions: [
       {
         id: 'habits-new',
@@ -106,6 +125,8 @@ export const hiveModules: readonly HiveModule[] = [
     href: '/money',
     useHomeSummary: useMoneyHomeSummary,
     searchRows: moneySearchRows,
+    useTypedActions: useMoneyTypedActions,
+    weekReport: moneyWeekReport,
     quickActions: [
       {
         id: 'money-entry',

@@ -74,7 +74,7 @@ function firstDay(db: ReturnType<typeof getDb>): string | null {
 }
 
 /** Everything, or only what is newer than `since`. */
-function readHealth(since = ''): HealthData {
+export function readHealth(since = ''): HealthData {
   const db = getDb();
   const weekPlans = byWeek(db.select().from(healthPlanDays).all());
   const plan = weekPlans.get('default') ?? defaultPlan;

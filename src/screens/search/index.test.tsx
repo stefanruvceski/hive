@@ -101,6 +101,19 @@ describe('Search', () => {
     await waitFor(() => expect(screen.getByTestId('search-empty')).toBeOnTheScreen());
   });
 
+  it('finds what was saved while it is open', async () => {
+    await render(ui(newClient()));
+    await userEvent.setup().type(screen.getByTestId('search-query'), 'coffee');
+    await waitFor(() => expect(screen.getByTestId('search-empty')).toBeOnTheScreen());
+
+    moneyRows.mockReturnValueOnce([row('m2', 'Coffee')]);
+    const save = client
+      .getMutationCache()
+      .build(client, { mutationFn: async () => 'm2', gcTime: 0 });
+    await act(async () => void (await save.execute(undefined)));
+    await waitFor(() => expect(screen.getByTestId('search-result-m2')).toBeOnTheScreen());
+  });
+
   it('never reads a locked app until it is unlocked, and drops it when the lock is back', async () => {
     settings(['money']);
     lock(true);
