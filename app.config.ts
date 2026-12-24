@@ -119,7 +119,9 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
       backgroundImage: './assets/images/android-icon-background.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
     },
-    predictiveBackGestureEnabled: true,
+    // React Native hears a predictive Back only on Android 16 and up (`ReactActivity.java`); with this
+    // on, Back on Android 13–15 closed the app from every screen. Off, it works on all of them.
+    predictiveBackGestureEnabled: false,
     // Hive's data stays on the phone unless the user exports it: no silent Android cloud backup
     // of hive.db (the in-app backup is the way to move data).
     allowBackup: false,
