@@ -182,6 +182,22 @@ describe('the new workouts', () => {
     expect(startingExercises(morning, '2026-12-29', 'strength-legs')).toEqual(['kb-goblet-squat']);
   });
 
+  it('are not taken for done by a ready workout against the clock', () => {
+    const ready = session('2026-12-28', [exercise('kb-swing', [[24, 10]])], {
+      title: 'Simple swings',
+      startedAt: '2026-12-28T08:00:00.000Z',
+    });
+    const next = planned({ startsOn: nextMonday });
+    const after = data({ workouts: [next], sessions: [ready] });
+    expect(startingExercises(after, '2026-12-29', 'strength-legs')).toEqual(['kb-goblet-squat']);
+
+    const trained = data({
+      workouts: [next],
+      sessions: [legs('2026-12-29'), { ...ready, date: '2026-12-31' }],
+    });
+    expect(plannedWorkout(trained, '2027-01-05', 'strength-legs')).toBeNull();
+  });
+
   it('the latest ones win', () => {
     const later = planned({
       startsOn: nextMonday,

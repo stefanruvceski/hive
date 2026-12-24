@@ -21,6 +21,7 @@ import type {
   SetEntry,
 } from './types';
 import { inCatalog } from '../exercises/catalog';
+import { isReadySession } from '../exercises/ready';
 
 const day = (
   weekday: number,
@@ -172,6 +173,7 @@ const lastOfKind = (data: HealthData, date: string, kind: DayKind): Session | un
 /**
  * The new exercises a day should start with. Once a workout of that kind is logged after them, what
  * was done last time is the better start: it has them, with the user's own changes and weights.
+ * A ready workout against the clock has exercises of its own, so it does not count.
  */
 export function plannedWorkout(
   data: HealthData,
@@ -184,7 +186,10 @@ export function plannedWorkout(
       (best, workout) => (best && best.startsOn > workout.startsOn ? best : workout),
       null,
     );
-  const last = lastOfKind(data, date, kind);
+  const last = data.sessions.findLast(
+    (session) =>
+      session.kind === kind && session.date < date && isLogged(session) && !isReadySession(session),
+  );
   if (!latest || !last) return latest;
   const isReplaced = last.date >= latest.startsOn && (last.startedAt ?? last.date) > latest.savedAt;
   return isReplaced ? null : latest;
