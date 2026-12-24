@@ -165,15 +165,16 @@ export function startingSets(
   return warmups && !info.timed ? withWarmups(work, bells) : work;
 }
 
+/** A ready workout against the clock has exercises of its own, so it is not such a day's workout. */
 const lastOfKind = (data: HealthData, date: string, kind: DayKind): Session | undefined =>
   data.sessions.findLast(
-    (session) => session.kind === kind && session.date < date && isLogged(session),
+    (session) =>
+      session.kind === kind && session.date < date && isLogged(session) && !isReadySession(session),
   );
 
 /**
  * The new exercises a day should start with. Once a workout of that kind is logged after them, what
  * was done last time is the better start: it has them, with the user's own changes and weights.
- * A ready workout against the clock has exercises of its own, so it does not count.
  */
 export function plannedWorkout(
   data: HealthData,
@@ -186,10 +187,7 @@ export function plannedWorkout(
       (best, workout) => (best && best.startsOn > workout.startsOn ? best : workout),
       null,
     );
-  const last = data.sessions.findLast(
-    (session) =>
-      session.kind === kind && session.date < date && isLogged(session) && !isReadySession(session),
-  );
+  const last = lastOfKind(data, date, kind);
   if (!latest || !last) return latest;
   const isReplaced = last.date >= latest.startsOn && (last.startedAt ?? last.date) > latest.savedAt;
   return isReplaced ? null : latest;

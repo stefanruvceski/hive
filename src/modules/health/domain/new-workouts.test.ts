@@ -193,9 +193,9 @@ describe('the new workouts', () => {
 
     const trained = data({
       workouts: [next],
-      sessions: [legs('2026-12-29'), { ...ready, date: '2026-12-31' }],
+      sessions: [legs('2026-12-29', 'kb-deadlift'), { ...ready, date: '2026-12-31' }],
     });
-    expect(plannedWorkout(trained, '2027-01-05', 'strength-legs')).toBeNull();
+    expect(startingExercises(trained, '2027-01-05', 'strength-legs')).toEqual(['kb-deadlift']);
   });
 
   it('the latest ones win', () => {
