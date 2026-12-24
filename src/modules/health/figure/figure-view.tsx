@@ -140,11 +140,19 @@ export function FigureView({
       }
       if (state.show && (state.playing || state.dirty || !drawn)) {
         state.dirty = false;
-        scene.draw(state.show, state.time, state.kg, {
-          turn: state.turn,
-          tilt: state.tilt,
-          zoom: 1,
-        });
+        try {
+          scene.draw(state.show, state.time, state.kg, {
+            turn: state.turn,
+            tilt: state.tilt,
+            zoom: 1,
+          });
+        } catch (error) {
+          // An error in a frame would close the app: the still picture takes over instead.
+          logAppError('figure', error);
+          setReady(false);
+          setScene(null);
+          return;
+        }
         if (!drawn) setReady(true);
         drawn = true;
       }
