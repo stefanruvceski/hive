@@ -21,6 +21,7 @@ import type {
   SetEntry,
 } from './types';
 import { inCatalog } from '../exercises/catalog';
+import { isReadySession } from '../exercises/ready';
 
 const day = (
   weekday: number,
@@ -164,9 +165,11 @@ export function startingSets(
   return warmups && !info.timed ? withWarmups(work, bells) : work;
 }
 
+/** A ready workout against the clock has exercises of its own, so it is not such a day's workout. */
 const lastOfKind = (data: HealthData, date: string, kind: DayKind): Session | undefined =>
   data.sessions.findLast(
-    (session) => session.kind === kind && session.date < date && isLogged(session),
+    (session) =>
+      session.kind === kind && session.date < date && isLogged(session) && !isReadySession(session),
   );
 
 /**
