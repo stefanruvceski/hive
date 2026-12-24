@@ -9,6 +9,7 @@ import { openTestDatabase } from '@/lib/db/testing';
 import { readQuery, runMutation } from '@/lib/db/testing/hooks';
 import { toIsoDate } from '@/utils/format-date';
 
+import { habitsKeys } from './keys';
 import { useMonthCompletions } from './month-queries';
 import {
   useArchiveHabit,
@@ -58,6 +59,19 @@ async function together<T>(useHooks: () => T) {
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
   return { queryClient, ...(await renderHook(useHooks, { wrapper })) };
+}
+
+/**
+ * Every value the cache gives `read`, from now on. The cache changes at once but a hook is told a
+ * timer later (notifyManager), so `result.current` right after a write may still be the old one.
+ */
+function cacheHistory<T>(queryClient: QueryClient, read: () => T | undefined) {
+  const seen = new Set<T>();
+  queryClient.getQueryCache().subscribe(() => {
+    const value = read();
+    if (value !== undefined) seen.add(value);
+  });
+  return seen;
 }
 
 const doneDates = async (habitId: string) => {
@@ -192,14 +206,14 @@ describe('logging with other views opened before', () => {
       });
     });
 
-    expect(result.current.october.data).toHaveLength(1);
+    await waitFor(() => expect(result.current.october.data).toHaveLength(1));
     expect(result.current.november.data).toHaveLength(0);
     expect(result.current.week.data).toHaveLength(0);
   });
 
   it('draws once for a tick: the refresh finds what the tick already showed', async () => {
     const habit = await create(water);
-    const { result } = await together(() => ({
+    const { result, queryClient } = await together(() => ({
       all: useCompletions(),
       list: useHabits(),
       setDone: useSetCompletion(),
@@ -207,7 +221,10 @@ describe('logging with other views opened before', () => {
     await waitFor(() => expect(result.current.all.isSuccess).toBe(true));
     const fetched = result.current.all.dataUpdatedAt;
 
-    let optimistic: unknown;
+    const shown = cacheHistory(queryClient, () => {
+      const rows = queryClient.getQueryData<unknown[]>(habitsKeys.completions());
+      return rows?.length ? rows : undefined;
+    });
     await act(async () => {
       const saved = result.current.setDone.mutateAsync({
         habitId: habit.id,
@@ -217,10 +234,11 @@ describe('logging with other views opened before', () => {
       await Promise.resolve();
       await saved;
     });
-    optimistic = result.current.all.data;
+    await waitFor(() => expect(result.current.all.data).toHaveLength(1));
     await waitFor(() => expect(result.current.all.isFetching).toBe(false));
     expect(result.current.all.dataUpdatedAt).toBeGreaterThanOrEqual(fetched);
-    expect(result.current.all.data).toBe(optimistic);
+    expect([...shown]).toHaveLength(1);
+    expect(shown.has(result.current.all.data!)).toBe(true);
     expect(result.current.all.data).toEqual([
       { habitId: habit.id, date: '2026-11-05', amount: null, done: true, skipped: false },
     ]);
@@ -253,7 +271,9 @@ describe('a failed write next to a newer one', () => {
       await Promise.allSettled([failing, saving]);
     });
 
-    expect(result.current.all.data?.some((row) => row.habitId === habit.id)).toBe(true);
+    await waitFor(() =>
+      expect(result.current.all.data?.some((row) => row.habitId === habit.id)).toBe(true),
+    );
   });
 });
 
@@ -311,14 +331,20 @@ describe('a new to-do', () => {
   it('goes where the database will put it, also after the last habit', async () => {
     await create(water);
     await create({ ...water, name: 'Read' });
-    const { result } = await together(() => ({
+    const { result, queryClient } = await together(() => ({
       list: useHabits(),
       todos: useTodos('2026-11-05'),
       add: useAddTodo(),
     }));
     await waitFor(() => expect(result.current.list.isSuccess).toBe(true));
     await waitFor(() => expect(result.current.todos.isSuccess).toBe(true));
-    const positions = new Set<number | undefined>();
+    const positions = cacheHistory(
+      queryClient,
+      () =>
+        queryClient.getQueriesData<{ position: number }[]>({
+          queryKey: habitsKeys.todos(),
+        })[0]?.[1]?.[0]?.position,
+    );
     await act(async () => {
       const saved = result.current.add.mutateAsync({
         id: 'a',
@@ -328,9 +354,8 @@ describe('a new to-do', () => {
       });
       await saved;
     });
-    positions.add(result.current.todos.data?.[0]?.position);
+    await waitFor(() => expect(result.current.todos.data?.[0]?.position).toBe(2));
     await waitFor(() => expect(result.current.todos.isFetching).toBe(false));
-    positions.add(result.current.todos.data?.[0]?.position);
     expect([...positions]).toEqual([2]);
   });
 });
