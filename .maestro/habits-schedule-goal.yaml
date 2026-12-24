@@ -16,8 +16,14 @@ tags:
 - inputText: 'Water'
 - hideKeyboard
 # Every day, with a goal of 2 glasses.
+- scrollUntilVisible:
+    element:
+      id: 'habits-new-goal-switch'
 - tapOn:
     id: 'habits-new-goal-switch'
+- scrollUntilVisible:
+    element:
+      id: 'habits-new-goal-target'
 - tapOn:
     id: 'habits-new-goal-unit'
 - inputText: 'glasses'

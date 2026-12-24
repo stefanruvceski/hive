@@ -1,5 +1,5 @@
-import { useNavigation, usePreventRemove } from 'expo-router';
-import { useRef, useState } from 'react';
+import { usePreventRemove } from 'expo-router';
+import { useState } from 'react';
 import { Alert } from 'react-native';
 
 /**
@@ -8,24 +8,29 @@ import { Alert } from 'react-native';
  * Returns `leave`: run the navigation of a save or a delete through it, so that one is not asked.
  */
 export function useConfirmDiscard(fields: unknown) {
-  const navigation = useNavigation();
   const [initial] = useState(() => JSON.stringify(fields));
-  const leaving = useRef(false);
+  const [leaving, setLeaving] = useState(false);
   const dirty = JSON.stringify(fields) !== initial;
 
-  usePreventRemove(dirty, ({ data }) => {
-    if (leaving.current) {
-      navigation.dispatch(data.action);
-      return;
-    }
+  // The blocked navigation must be let go first, with `repeat` or `stopAsking`: dispatching it
+  // again while the form is still protected only blocks it again, for ever.
+  const stopAsking = usePreventRemove(dirty && !leaving, ({ repeat }) => {
     Alert.alert('Discard changes?', 'What you changed here is not saved.', [
       { text: 'Keep editing', style: 'cancel' },
-      { text: 'Discard', style: 'destructive', onPress: () => navigation.dispatch(data.action) },
+      {
+        text: 'Discard',
+        style: 'destructive',
+        onPress: () => {
+          setLeaving(true);
+          repeat();
+        },
+      },
     ]);
   });
 
   return (navigate: () => void) => {
-    leaving.current = true;
+    setLeaving(true);
+    stopAsking();
     navigate();
   };
 }

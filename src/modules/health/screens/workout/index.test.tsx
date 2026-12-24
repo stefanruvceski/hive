@@ -1,6 +1,6 @@
 import { screen, userEvent, waitFor } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
-import { Alert } from 'react-native';
+import { Alert, Platform } from 'react-native';
 
 import { openTestDatabase } from '@/lib/db/testing';
 
@@ -73,6 +73,15 @@ describe('WorkoutScreen', () => {
     await waitFor(() =>
       expect(readSession('w1')?.exercises[0]).toMatchObject({ done: true, toFailure: false }),
     );
+  });
+
+  // A borderless ripple moves the whole background to the parent on Android: no circle to tap.
+  it('keeps the ripple of a check inside its circle on Android', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+    await renderHealth(<WorkoutScreen />);
+    const check = await screen.findByTestId('health-set-0-done');
+    os.restore();
+    expect(check).toHaveProp('nativeBackgroundAndroid', expect.objectContaining({ borderless: false })); // prettier-ignore
   });
 
   it('changes weight and reps with the bells the user has', async () => {

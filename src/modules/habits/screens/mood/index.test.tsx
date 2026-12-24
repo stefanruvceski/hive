@@ -12,7 +12,7 @@ jest.mock('../../data/mood-queries');
 jest.mock('expo-router', () => ({
   // The unsaved-changes guard (useConfirmDiscard) has its own test.
   useNavigation: () => ({ dispatch: jest.fn() }),
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.fn(() => () => undefined),
   router: { back: jest.fn() },
 }));
 const mockToday = { value: '2026-11-02' };

@@ -1,4 +1,5 @@
 import { act, render, screen, userEvent } from '@testing-library/react-native';
+import { Keyboard } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useScreenReader } from '@/hooks/use-screen-reader';
@@ -46,6 +47,17 @@ describe('Snackbar', () => {
     await show({ message: 'Saved' });
     await wait(snackbarMs - 500);
     expect(screen.getByTestId('snackbar')).toBeOnTheScreen();
+  });
+
+  it('sits above a keyboard that was already open', async () => {
+    // Jest's window is 750 × 1334.
+    const metrics = jest
+      .spyOn(Keyboard, 'metrics')
+      .mockReturnValue({ screenX: 0, screenY: 1034, width: 390, height: 300 });
+    await renderHost();
+    await show({ message: 'Saved' });
+    expect(screen.getByTestId('snackbar-frame')).toHaveStyle({ paddingBottom: 316 });
+    metrics.mockRestore();
   });
 
   it('runs its action once and closes', async () => {

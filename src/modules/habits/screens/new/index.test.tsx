@@ -14,7 +14,7 @@ jest.mock('../../data/reminder-notifications', () => ({
 jest.mock('expo-router', () => ({
   // The unsaved-changes guard (useConfirmDiscard) has its own test.
   useNavigation: () => ({ dispatch: jest.fn() }),
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.fn(() => () => undefined),
   router: { dismissTo: jest.fn() },
 }));
 

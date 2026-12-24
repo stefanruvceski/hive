@@ -17,7 +17,7 @@ jest.mock('../../data/queries');
 jest.mock('expo-router', () => ({
   // The unsaved-changes guard (useConfirmDiscard) has its own test.
   useNavigation: () => ({ dispatch: jest.fn() }),
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.fn(() => () => undefined),
   router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true, replace: jest.fn() },
 }));
 jest.mock('@/hooks/use-today', () => ({ useToday: () => '2026-12-20' }));

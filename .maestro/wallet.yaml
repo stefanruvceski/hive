@@ -35,9 +35,14 @@ tags:
     id: 'wallet-card-menu'
 - tapOn:
     id: 'wallet-card-edit'
+- scrollUntilVisible:
+    element:
+      id: 'wallet-card-note'
+- waitForAnimationToEnd
 - tapOn:
     id: 'wallet-card-note'
 - inputText: 'Edited'
+- waitForAnimationToEnd
 - hideKeyboard
 - tapOn:
     id: 'wallet-card-save'

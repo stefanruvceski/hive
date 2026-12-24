@@ -6,9 +6,9 @@ import { FullWindowOverlay } from 'react-native-screens';
 import { ThemedText } from '@/components/themed-text';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { Icon } from '@/components/ui/icon';
-import { KeyboardAvoider } from '@/components/ui/keyboard-avoider';
 import { TextButton } from '@/components/ui/text-button';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
+import { useKeyboardCover } from '@/hooks/use-keyboard-cover';
 import { useScreenReader } from '@/hooks/use-screen-reader';
 import { useTheme } from '@/hooks/use-theme';
 import { announce } from '@/lib/announce';
@@ -72,6 +72,7 @@ export function SnackbarHost() {
 function Snackbar({ shown }: { shown: Shown }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const covered = useKeyboardCover();
   const screenReader = useScreenReader();
   const { id, message, actionLabel, onAction, tone = 'info' } = shown;
   const hasAction = actionLabel !== undefined && onAction !== undefined;
@@ -97,41 +98,38 @@ function Snackbar({ shown }: { shown: Shown }) {
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <KeyboardAvoider>
-        <View
-          style={[styles.wrap, { paddingBottom: insets.bottom + Spacing.three }]}
-          pointerEvents="box-none">
-          <GlassSurface
-            kind="bar"
-            radius={Layout.radius.row}
-            style={[styles.bar, { backgroundColor: theme.background }]}
-            testID="snackbar">
-            {tone === 'error' ? (
-              <Icon
-                name={{ ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }}
-                size={Layout.control.glyph}
-                tintColor={theme.danger}
-              />
-            ) : null}
-            <ThemedText type="hint" themeColor="text" role="alert" style={styles.message}>
-              {message}
-            </ThemedText>
-            {hasAction ? (
-              <TextButton
-                label={actionLabel}
-                onPress={() => {
-                  close();
-                  onAction();
-                }}
-                testID="snackbar-action"
-              />
-            ) : null}
-            {stays ? (
-              <TextButton label="Dismiss" onPress={close} testID="snackbar-dismiss" />
-            ) : null}
-          </GlassSurface>
-        </View>
-      </KeyboardAvoider>
+      <View
+        style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, covered) + Spacing.three }]}
+        pointerEvents="box-none"
+        testID="snackbar-frame">
+        <GlassSurface
+          kind="bar"
+          radius={Layout.radius.row}
+          style={[styles.bar, { backgroundColor: theme.background }]}
+          testID="snackbar">
+          {tone === 'error' ? (
+            <Icon
+              name={{ ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }}
+              size={Layout.control.glyph}
+              tintColor={theme.danger}
+            />
+          ) : null}
+          <ThemedText type="hint" themeColor="text" role="alert" style={styles.message}>
+            {message}
+          </ThemedText>
+          {hasAction ? (
+            <TextButton
+              label={actionLabel}
+              onPress={() => {
+                close();
+                onAction();
+              }}
+              testID="snackbar-action"
+            />
+          ) : null}
+          {stays ? <TextButton label="Dismiss" onPress={close} testID="snackbar-dismiss" /> : null}
+        </GlassSurface>
+      </View>
     </View>
   );
 }

@@ -1,5 +1,12 @@
 import type { ReactNode } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
+import {
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { GlassSurface } from '@/components/ui/glass-surface';
@@ -41,7 +48,12 @@ export function BottomSheet({ visible, onClose, id, children }: Props) {
           <GlassSurface
             kind="glass"
             radius={Layout.radius.sheet}
-            style={[styles.sheet, { maxHeight: height * 0.85 }]}
+            style={[
+              styles.sheet,
+              { maxHeight: height * 0.85 },
+              // No blur here on Android: without this the screen's text shows through the sheet's.
+              Platform.OS === 'android' && { backgroundColor: theme.background },
+            ]}
             testID={`${id}-sheet`}>
             <ScrollView
               keyboardShouldPersistTaps="handled"

@@ -22,7 +22,7 @@ jest.mock('../../data/business-queries');
 jest.mock('../../data/recurring-queries');
 jest.mock('expo-router', () => ({
   useNavigation: () => ({ dispatch: jest.fn() }),
-  usePreventRemove: jest.fn(),
+  usePreventRemove: jest.fn(() => () => undefined),
   router: { push: jest.fn(), back: jest.fn() },
 }));
 jest.mock('@/hooks/use-today', () => ({ useToday: () => '2026-11-02' }));
