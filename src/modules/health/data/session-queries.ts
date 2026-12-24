@@ -5,14 +5,26 @@ import { getDb } from '@/lib/db/client';
 import { newId } from '@/utils/ids';
 
 import { healthKeys, healthMutations, refreshHealth } from './keys';
-import { healthSessions } from './schema';
+import { healthCustomExercises, healthSessions } from './schema';
 import { openSessionOn, putSession, readSession } from './session-store';
 import { mondayOf } from '../domain/days';
 import { type HealthData, planFor } from '../domain/health-data';
 import type { ListedExercise } from '../domain/library-search';
-import { exerciseInfo, type ExerciseInfo, startingExercises, startingSets } from '../domain/plan';
+import {
+  exerciseInfo,
+  type ExerciseInfo,
+  plannedWorkout,
+  startingExercises,
+  startingSets,
+} from '../domain/plan';
 import { addExercise, restoreExercise, roundsToSets } from '../domain/session-edit';
-import { type DayKind, isStrength, type Session, type SessionExercise } from '../domain/types';
+import {
+  type DayKind,
+  isStrength,
+  type PlannedExercise,
+  type Session,
+  type SessionExercise,
+} from '../domain/types';
 import type { ReadyWorkout } from '../exercises/ready';
 
 export const sessionQuery = (id: string) =>
@@ -28,6 +40,7 @@ export function newSessionExercise(
   data: HealthData,
   session: Pick<Session, 'id' | 'date'>,
   info: ExerciseInfo,
+  planned?: PlannedExercise,
 ): SessionExercise {
   const deload = data.deloadWeeks.has(mondayOf(session.date));
   return {
@@ -35,8 +48,22 @@ export function newSessionExercise(
     ...info,
     done: false,
     toFailure: null,
-    sets: startingSets(data, session, info, deload),
+    sets: startingSets(data, session, info, deload, planned),
   };
+}
+
+/** The library's exercise, or the user's own; an archived one is no longer offered. */
+function infoOf(id: string): ExerciseInfo | null {
+  const listed = exerciseInfo(id);
+  if (listed) return listed;
+  const own = getDb()
+    .select()
+    .from(healthCustomExercises)
+    .where(eq(healthCustomExercises.id, id))
+    .get();
+  if (!own || own.archivedAt !== null) return null;
+  const { name, perSide, timed, weights } = own;
+  return { exerciseId: id, name, perSide, timed, weights };
 }
 
 const emptySession = (date: string, kind: DayKind, title: string): Session => ({
@@ -61,7 +88,7 @@ export type StartWorkout = {
   date: string;
   kind: DayKind;
   title: string;
-  /** Library ids; without them, what was done last time on such a day. */
+  /** Exercise ids; without them, the plan's, or what was done last time on such a day. */
   exercises?: readonly string[];
 };
 
@@ -75,11 +102,13 @@ export function useStartWorkout() {
       const empty = emptySession(date, kind, title);
       const { id } = empty;
       const ids = exercises ?? startingExercises(data, date, kind);
+      const given = exercises ? [] : (plannedWorkout(data, date, kind)?.exercises ?? []);
       const session: Session = {
         ...empty,
         exercises: ids.flatMap((exerciseId) => {
-          const info = exerciseInfo(exerciseId);
-          return info ? [newSessionExercise(data, empty, info)] : [];
+          const info = infoOf(exerciseId);
+          const planned = given.find((exercise) => exercise.exerciseId === exerciseId);
+          return info ? [newSessionExercise(data, empty, info, planned)] : [];
         }),
       };
       getDb().transaction((tx) => putSession(tx, session));

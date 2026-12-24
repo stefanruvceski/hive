@@ -51,7 +51,8 @@ export const pickModel = (models: readonly CoachModel[], chosen: string): string
   models[0]?.id ??
   null;
 
-export async function askCoach(kind: CoachKind, prompt: string, chosen: string): Promise<string> {
+/** One question, one answer, exactly as Claude wrote it. */
+export async function askClaude(system: string, prompt: string, chosen: string): Promise<string> {
   const key = await readSecret('health.coach');
   if (!key) throw new ServiceError('Add a key for the coach in Health settings first.', true);
   const model = pickModel(await fetchCoachModels(key), chosen);
@@ -63,7 +64,7 @@ export async function askCoach(kind: CoachKind, prompt: string, chosen: string):
     body: JSON.stringify({
       model,
       max_tokens: MAX_TOKENS,
-      system: coachInstructions[kind],
+      system,
       messages: [{ role: 'user', content: prompt }],
     }),
   });
@@ -75,7 +76,14 @@ export async function askCoach(kind: CoachKind, prompt: string, chosen: string):
   const said = objects(answer['content'])
     .flatMap((block) => (block['type'] === 'text' ? (text(block['text']) ?? []) : []))
     .join('\n');
-  const clean = answer['stop_reason'] === 'max_tokens' ? null : cleanAnswer(said);
-  if (!clean) throw new ServiceError('The coach’s answer didn’t arrive whole. Try again.');
+  if (answer['stop_reason'] === 'max_tokens' || said.trim() === '') throw notWhole();
+  return said;
+}
+
+const notWhole = () => new ServiceError('The coach’s answer didn’t arrive whole. Try again.');
+
+export async function askCoach(kind: CoachKind, prompt: string, chosen: string): Promise<string> {
+  const clean = cleanAnswer(await askClaude(coachInstructions[kind], prompt, chosen));
+  if (!clean) throw notWhole();
   return clean;
 }

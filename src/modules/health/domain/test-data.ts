@@ -9,6 +9,7 @@ export const testData = (parts: Partial<HealthParts> = {}): HealthData =>
     prefs: defaultPrefs,
     plan: defaultPlan,
     weekPlans: new Map(),
+    workouts: [],
     activities: [],
     sessions: [],
     weights: [],

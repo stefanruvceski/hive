@@ -176,6 +176,13 @@
       "when": 1798035221911,
       "tag": "0024_tired_legion",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "6",
+      "when": 1798061748055,
+      "tag": "0025_spotty_mongoose",
+      "breakpoints": true
     }
   ]
 }
