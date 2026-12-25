@@ -1,7 +1,7 @@
 import { cycle } from './math';
 import { reviewMove } from './review';
 import { braced, readTrack, Rig, turnsOf } from './rig';
-import type { BodyData, Move } from './types';
+import type { BodyData, Move, Tracks } from './types';
 import body from '../../../../assets/figure/body.json';
 
 const rig = new Rig(body as unknown as BodyData);
@@ -86,6 +86,25 @@ describe('Rig', () => {
       expect(angles['elbowL']).toBeLessThan(10);
       expect(angles['elbowR']).toBeLessThan(10);
     }
+  });
+
+  it('sets the shoulders back over the ribs, except when the hands push the floor away', () => {
+    const plank: Move = {
+      duration: 2,
+      planted: true,
+      balance: 0,
+      keys: [{ t: 0, hip: [0, 0.485, -0.06], pelvis: [75, 0, 0], hand: { room: [0.2, 0, 0.55] } }],
+    };
+    // How far the shoulder is in front of the middle of the chest.
+    const ahead = (move: Move, time: number, worked: Tracks) => {
+      const { bones, hands } = rig.pose(move, time, worked);
+      const chest = bones.get('chest');
+      if (!chest) throw new Error('no chest');
+      return hands.L.shoulder.clone().sub(chest.at).applyQuaternion(chest.turn.clone().invert()).z;
+    };
+    const worked = rig.prepare(swing);
+    for (const time of during(swing)) expect(ahead(swing, time, worked)).toBeLessThan(0.03);
+    expect(ahead(plank, 0, rig.prepare(plank))).toBeGreaterThan(0.045);
   });
 
   it('moves the hips of a swing back once and forward once', () => {

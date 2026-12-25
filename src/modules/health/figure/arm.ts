@@ -76,18 +76,27 @@ const MAX_ELBOW = 148;
 const TRUNK = { x: 0.215, z: 0.165, bottom: -0.62, top: 0.36 };
 
 /**
+ * How far the shoulders are drawn back, in degrees at the collarbone. The scanned body rests with them
+ * rolled forward; someone who trains sets them back over the ribs and keeps them there under a weight. A reach in front takes collarbone and blade along only a little.
+ */
+const SET = { back: 15, collarbone: 5, blade: 4 };
+/** With the hands on the floor the arms push the ribs up instead: the shoulders come forward. */
+const PUSHING = { back: 0, collarbone: 13, blade: 9 };
+
+/**
  * Shoulder blade and collarbone for an upper arm that points along `upper`. The blade turns about
  * one degree for every two of the arm (the scapulohumeral rhythm), from about 30° on.
  */
-export function girdle(shape: ArmShape, upper: Vector3) {
+export function girdle(shape: ArmShape, upper: Vector3, pushing = false) {
+  const set = pushing ? PUSHING : SET;
   const elevation = Math.acos(clamp(-upper.y, -1, 1)) / DEG;
   const up = clamp((elevation - 28) / 2.75, 0, 54);
   const forward = clamp(upper.z, -0.6, 1) * clamp((elevation - 10) / 50, 0, 1);
   const collarbone = new Quaternion().setFromEuler(
-    new Euler(0, -forward * 13 * DEG, up * 0.36 * DEG, 'YXZ'),
+    new Euler(0, (set.back - forward * set.collarbone) * DEG, up * 0.36 * DEG, 'YXZ'),
   );
   const blade = new Quaternion()
-    .setFromEuler(new Euler(-up * 0.16 * DEG, -forward * 9 * DEG, up * 0.64 * DEG, 'YXZ'))
+    .setFromEuler(new Euler(-up * 0.16 * DEG, -forward * set.blade * DEG, up * 0.64 * DEG, 'YXZ'))
     .premultiply(collarbone);
   const bladeAt = shape.blade.clone().applyQuaternion(collarbone).add(shape.collarbone);
   const shoulder = shape.shoulder.clone().applyQuaternion(blade).add(bladeAt);
@@ -200,16 +209,20 @@ export function holdArm(shape: ArmShape, task: ArmTask, swivel: number): ArmPose
       2 * shape.upper * shape.fore * Math.cos((180 - MAX_ELBOW) * DEG),
   );
   const longest = (shape.upper + shape.fore) * STRETCH;
-  let upper = task.grip.clone().sub(girdle(shape, DOWN).shoulder).normalize();
+  const pushing = task.hand.kind === 'planted';
+  let upper = task.grip
+    .clone()
+    .sub(girdle(shape, DOWN, pushing).shoulder)
+    .normalize();
   let fore = upper.clone();
   let fold: Vector3 | null = null;
-  let joint = girdle(shape, upper);
+  let joint = girdle(shape, upper, pushing);
   let hand = handAxes(task.hand, upper, fore, fold);
   let elbow = vec();
   let wrist = vec();
   // The shoulder follows the arm and the wrist follows the forearm, so settle them together.
   for (let pass = 0; pass < 5; pass++) {
-    joint = girdle(shape, upper);
+    joint = girdle(shape, upper, pushing);
     hand = handAxes(task.hand, upper, fore, fold);
     wrist = task.grip
       .clone()
