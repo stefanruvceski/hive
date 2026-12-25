@@ -1,6 +1,6 @@
 import { cycle } from './math';
 import { reviewMove } from './review';
-import { readTrack, Rig } from './rig';
+import { braced, readTrack, Rig, turnsOf } from './rig';
 import type { BodyData, Move } from './types';
 import body from '../../../../assets/figure/body.json';
 
@@ -42,6 +42,34 @@ describe('readTrack', () => {
   });
 });
 
+const swing: Move = {
+  duration: 1.9,
+  hold: 'handle',
+  balance: 0.5,
+  keys: [
+    { t: 0, hip: [0, 0.935, -0.03], both: { reach: [84, 0, 1.02] }, foot: [0.2, -0.03, 14] },
+    { t: 0.5, hip: [0, 0.87, -0.15], pelvis: [30, 0, 0], both: { reach: [20, 0, 1] } },
+    { t: 0.9, hip: [0, 0.8, -0.27], pelvis: [60, 0, 0], both: { reach: [-36, 0, 0.97] } },
+    { t: 1.3, hip: [0, 0.935, -0.01], pelvis: [-3, 0, 0], both: { reach: [42, 0, 1.02] } },
+  ],
+};
+const during = (move: Move, count = 40) =>
+  Array.from({ length: count }, (_, i) => (move.duration * i) / count);
+
+describe('braced', () => {
+  it('leans the same way through keys with one stance', () => {
+    expect(braced([0, 0.04, 0.1], [0, 0, 0], ['a', 'a', 'b'])).toEqual([0.02, 0.02, 0.1]);
+  });
+
+  it('never sends the hips back and forth more often than the movement does', () => {
+    const hips = [0, -0.1, -0.2, -0.3];
+    const shift = [0, -0.2, 0.05, 0];
+    const held = braced(shift, hips, ['a', 'b', 'c', 'd']);
+    expect(new Set(held).size).toBe(1);
+    expect(turnsOf(hips.map((hip, i) => hip + (held[i] ?? 0)))).toBe(turnsOf(hips));
+  });
+});
+
 describe('Rig', () => {
   const tracks = rig.prepare(press);
 
@@ -49,6 +77,32 @@ describe('Rig', () => {
     const { angles, hands } = rig.pose(press, 1.5, tracks);
     expect(angles['elbowR']).toBeLessThan(15);
     expect(hands.R.grip.y).toBeGreaterThan(1.9);
+  });
+
+  it('keeps a hanging or swinging arm straight all the way, not only at the keys', () => {
+    const worked = rig.prepare(swing);
+    for (const time of during(swing)) {
+      const { angles } = rig.pose(swing, time, worked);
+      expect(angles['elbowL']).toBeLessThan(10);
+      expect(angles['elbowR']).toBeLessThan(10);
+    }
+  });
+
+  it('moves the hips of a swing back once and forward once', () => {
+    const worked = rig.prepare(swing);
+    const path = during(swing).map(
+      (time) => rig.pose(swing, time, worked).bones.get('pelvis')?.at.z ?? 0,
+    );
+    expect(turnsOf(path)).toBe(2);
+    expect(Math.max(...path) - Math.min(...path)).toBeGreaterThan(0.15);
+  });
+
+  it('holds the body still while only the arm works', () => {
+    const at = during(press).map((time) => rig.pose(press, time, tracks).bones.get('pelvis')?.at);
+    for (const axis of ['x', 'y', 'z'] as const) {
+      const path = at.map((point) => point?.[axis] ?? 0);
+      expect(Math.max(...path) - Math.min(...path)).toBeLessThan(0.001);
+    }
   });
 
   it('leaves the hand empty without a weight', () => {

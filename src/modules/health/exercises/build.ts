@@ -117,12 +117,12 @@ export function swingWith(
         t: 0.64,
         hip: [0, 0.845, -0.2],
         pelvis: [42, 0, 0],
-        head: [-16, 0, 0],
+        head: [-8, 0, 0],
         ...low,
         effort: 0.45,
       },
       { t: 0.88, ...hinge, ...back, effort: 0.85 },
-      { t: 1.1, hip: [0, 0.845, -0.18], pelvis: [42, 0, 0], head: [-16, 0, 0], ...low, effort: 1 },
+      { t: 1.1, hip: [0, 0.845, -0.18], pelvis: [42, 0, 0], head: [-8, 0, 0], ...low, effort: 1 },
       {
         t: 1.32,
         hip: [0, 0.935, -0.01],
@@ -144,7 +144,7 @@ const lowBack: Pose = {
   hip: [0, 0.82, -0.25],
   pelvis: [54, 0, 0],
   spine: [3, 0, -8],
-  head: [-24, 0, 0],
+  head: [-12, 0, 0],
 };
 
 type Ballistic = { double?: boolean };

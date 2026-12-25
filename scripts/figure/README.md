@@ -19,6 +19,10 @@ the tools that made the files in `assets/figure/` and `assets/exercises/`.
 3. `pnpm figure:thumbs <id>`, look at the picture, then run it without an id to refresh `thumbs.ts`.
 4. `pnpm test src/modules/health/exercises` checks all of it again.
 
+The figure moves like a trained person, braced, and not like a doll. Only what the exercise moves
+should move: the balance never sways a body that stands still, and an arm with `at.reach(…, 0.98)` or
+more (0.93 under a weight) stays locked from key to key. Keep the head close to the line of the back.
+
 ## The body
 
 Made from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh and morph

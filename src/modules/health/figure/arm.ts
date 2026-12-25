@@ -70,7 +70,7 @@ const DOWN = vec(0, -1, 0);
 const OUT = vec(1, 0, 0);
 const FORWARD = vec(0, 0, 1);
 /** Fully stretched, minus a hair, so the elbow always knows which way it folds. */
-const STRETCH = 0.9985;
+export const STRETCH = 0.9985;
 const MAX_ELBOW = 148;
 /** Where the trunk is, for keeping the arm out of it: half width, half depth, bottom and top. */
 const TRUNK = { x: 0.215, z: 0.165, bottom: -0.62, top: 0.36 };
@@ -79,7 +79,7 @@ const TRUNK = { x: 0.215, z: 0.165, bottom: -0.62, top: 0.36 };
  * Shoulder blade and collarbone for an upper arm that points along `upper`. The blade turns about
  * one degree for every two of the arm (the scapulohumeral rhythm), from about 30° on.
  */
-function girdle(shape: ArmShape, upper: Vector3) {
+export function girdle(shape: ArmShape, upper: Vector3) {
   const elevation = Math.acos(clamp(-upper.y, -1, 1)) / DEG;
   const up = clamp((elevation - 28) / 2.75, 0, 54);
   const forward = clamp(upper.z, -0.6, 1) * clamp((elevation - 10) / 50, 0, 1);

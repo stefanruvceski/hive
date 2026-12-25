@@ -5,7 +5,7 @@ export type Point = readonly [number, number, number];
  * Where a hand goes.
  * `chest`: from the point between the shoulders, moving with the trunk (x = outward for one hand).
  * `reach`: a direction in the room from the shoulder: [degrees up from hanging, degrees outward,
- * share of the arm's length]. `room`: a fixed point in the room.
+ * share of the arm's length]; 0.98 and more (0.93 under a weight) locks the elbow. `room`: a fixed point in the room.
  */
 export type Place =
   | { chest: Point }
@@ -84,7 +84,10 @@ export type Move = {
   props?: readonly Prop[];
 };
 
-/** Worked out once per movement: elbow swivel per arm and the hip shift that keeps the balance. */
+/**
+ * Worked out once per movement: elbow swivel per arm, evenly spaced through the repetition, and the
+ * hip shift that keeps the balance, one for every key.
+ */
 export type Tracks = {
   swivelL: readonly number[];
   swivelR: readonly number[];

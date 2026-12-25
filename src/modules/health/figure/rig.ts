@@ -3,7 +3,7 @@
 // within the limits of a real body.
 import { Euler, Quaternion, Vector3 } from 'three';
 
-import { type ArmTask, elbowPath, type HandHold, holdArm } from './arm';
+import { type ArmTask, elbowPath, girdle, type HandHold, holdArm, STRETCH } from './arm';
 import { limits } from './limits';
 import { align, bend, clamp, DEG, spin, vec, without } from './math';
 import {
@@ -16,7 +16,7 @@ import {
   type Skeleton,
 } from './skeleton';
 import { sided, type Timeline, timelineAt } from './timeline';
-import type { BodyData, Foot, GearKind, Move, Place, Tracks } from './types';
+import type { BodyData, Foot, GearKind, Key, Move, Place, Point, Tracks } from './types';
 
 export type BonePose = { at: Vector3; turn: Quaternion };
 
@@ -65,9 +65,14 @@ type FootPose = {
 };
 
 const HIPS = vec(0, 0.94, -0.004);
+/** Aims a locked arm a little too far, so that tilting the hand on a handle does not bend it. */
+const SPARE = 0.007;
+const STANDING: Point = [0, 0.94, 0];
 const LEG_STRETCH = 0.9985;
 const SAMPLES_PER_SECOND = 12;
-const emptyTracks: Tracks = { swivelL: [0], swivelR: [0], shiftX: [0], shiftZ: [0] };
+const emptyTracks: Tracks = { swivelL: [0], swivelR: [0], shiftX: [], shiftZ: [] };
+/** A `reach` this long or longer means a locked elbow; under a weight an arm hangs straight sooner. */
+const LOCKED = { free: 0.98, loaded: 0.93 };
 
 /** The size of a kettlebell grows with the cube root of its weight. */
 export const bellRadius = (kg: number) => 0.088 * Math.cbrt(kg / 16);
@@ -90,12 +95,36 @@ export function readTrack(track: readonly number[], share: number): number {
   return b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)));
 }
 
-const smoothRing = (values: readonly number[]) =>
-  values.map((value, i) => {
-    const before = values.at(i - 1) ?? value;
-    const after = values[(i + 1) % values.length] ?? value;
-    return 0.5 * value + 0.25 * (before + after);
-  });
+const mean = (values: readonly number[]) =>
+  values.reduce((sum, value) => sum + value, 0) / (values.length || 1);
+
+/** How often a repeating path changes direction; moves under half a centimetre do not count. */
+export function turnsOf(path: readonly number[]): number {
+  const ways: number[] = [];
+  let from = path[0] ?? 0;
+  for (const value of [...path, ...path]) {
+    if (Math.abs(value - from) < 0.005) continue;
+    ways.push(Math.sign(value - from));
+    from = value;
+  }
+  const round = ways.slice(ways.length / 2);
+  return round.filter((way, i) => way !== round.at(i - 1)).length;
+}
+
+/**
+ * The balance as a person keeps it: braced. Keys with the same stance get the same shift, so a body
+ * that only holds still does not sway under a moving weight. Where leaning would send the hips back
+ * and forth more often than the movement itself does, one lean serves the whole repetition.
+ */
+export function braced(
+  shift: readonly number[],
+  hips: readonly number[],
+  stances: readonly string[],
+): number[] {
+  const held = shift.map((_, i) => mean(shift.filter((_value, k) => stances[k] === stances[i])));
+  const path = hips.map((hip, i) => hip + (held[i] ?? 0));
+  return turnsOf(path) > Math.max(2, turnsOf(hips)) ? shift.map(() => mean(shift)) : held;
+}
 
 const mirror = (v: Vector3, side: Side) => (side === 'L' ? v.clone() : vec(-v.x, v.y, v.z));
 const mirrorTurn = (q: Quaternion, side: Side) =>
@@ -113,7 +142,8 @@ export class Rig {
     const count = clamp(Math.round(move.duration * SAMPLES_PER_SECOND), 12, 48);
     const times = Array.from({ length: count }, (_, i) => (move.duration * i) / count);
     const zeros = times.map(() => 0);
-    let tracks: Tracks = { swivelL: zeros, swivelR: zeros, shiftX: zeros, shiftZ: zeros };
+    const still = move.keys.map(() => 0);
+    let tracks: Tracks = { swivelL: zeros, swivelR: zeros, shiftX: still, shiftZ: still };
     const arms = () => {
       const tasks = times.map((time) => this.armTasks(move, time, tracks));
       const path = (side: Side) =>
@@ -127,17 +157,26 @@ export class Rig {
     const balance = move.balance ?? 1;
     if (!balance) return tracks;
     for (let pass = 0; pass < 4; pass++) {
-      const off = times.map((time) => this.offBalance(this.pose(move, time, tracks, kg)));
+      const off = move.keys.map(({ t }) => this.offBalance(this.pose(move, t, tracks, kg)));
       tracks = {
         ...tracks,
         shiftX: tracks.shiftX.map((x, i) => x - (off[i]?.x ?? 0) * balance * 0.8),
         shiftZ: tracks.shiftZ.map((z, i) => z - (off[i]?.z ?? 0) * balance * 0.8),
       };
     }
+    const { hips, stances } = stancesOf(move);
     tracks = {
       ...tracks,
-      shiftX: smoothRing(smoothRing(tracks.shiftX)),
-      shiftZ: smoothRing(smoothRing(tracks.shiftZ)),
+      shiftX: braced(
+        tracks.shiftX,
+        hips.map(([x]) => x),
+        stances,
+      ),
+      shiftZ: braced(
+        tracks.shiftZ,
+        hips.map(([, , z]) => z),
+        stances,
+      ),
     };
     arms();
     return tracks;
@@ -180,7 +219,7 @@ export class Rig {
     const bones = new Map<string, BonePose>();
     const angles: Record<string, number> = {};
     const feet = { L: this.foot(timeline, 'L'), R: this.foot(timeline, 'R') };
-    const trunk = this.trunk(move, timeline, share, tracks, feet, bones, angles);
+    const trunk = this.trunk(move, timeline, tracks, feet, bones, angles);
     for (const side of sides) this.leg(side, timeline, trunk, feet[side], bones, angles);
     const tasks = this.tasks(move, timeline, trunk);
     const hands = {
@@ -219,8 +258,7 @@ export class Rig {
   private armTasks(move: Move, time: number, tracks: Tracks): Record<Side, ArmTask> {
     const timeline = timelineAt(move, time);
     const feet = { L: this.foot(timeline, 'L'), R: this.foot(timeline, 'R') };
-    const share = time / move.duration;
-    return this.tasks(move, timeline, this.trunk(move, timeline, share, tracks, feet));
+    return this.tasks(move, timeline, this.trunk(move, timeline, tracks, feet));
   }
 
   /** A joint carried along by the bone that starts at `from`. */
@@ -267,15 +305,19 @@ export class Rig {
   private trunk(
     move: Move,
     timeline: Timeline,
-    share: number,
     tracks: Tracks,
     feet: Record<Side, FootPose>,
     bones?: Map<string, BonePose>,
     angles?: Record<string, number>,
   ): Trunk {
     const { joint } = this.skeleton;
-    const [x = 0, y = 0, z = 0] = timeline.numbers((key) => key.hip, [0, 0.94, 0]);
-    const hip = vec(x + readTrack(tracks.shiftX, share), y, z + readTrack(tracks.shiftZ, share));
+    // The balance is part of the path, not a second movement on top of it: that made the hips wobble.
+    const hips = timeline.track((key) => key.hip) ?? move.keys.map(() => STANDING);
+    const hip = vec(
+      timeline.between(hips.map(([x], i) => x + (tracks.shiftX[i] ?? 0))),
+      timeline.between(hips.map(([, y]) => y)),
+      timeline.between(hips.map(([, , z], i) => z + (tracks.shiftZ[i] ?? 0))),
+    );
     const [tilt = 0, lean = 0, turn = 0] = timeline.numbers((key) => key.pelvis, [0, 0, 0]);
     const spine = timeline.numbers((key) => key.spine, [0, 0, 0]);
     const [round = 0, side = 0, twist = 0] = spine;
@@ -434,6 +476,7 @@ export class Rig {
   private tasks(move: Move, timeline: Timeline, trunk: Trunk): Record<Side, ArmTask> {
     const { joint, arm } = this.skeleton;
     const back = trunk.chest.clone().invert();
+    const half = move.hold === 'horns' ? 0.064 : (move.width ?? 0.043);
     const intoChest = (v: Vector3) => v.clone().sub(trunk.chestAt).applyQuaternion(back);
     const down = vec(0, -1, 0).applyQuaternion(back);
     const shoulder = joint('armL').clone().sub(joint('chest'));
@@ -457,12 +500,20 @@ export class Rig {
         .add(side ? vec(shoulder.x * out, shoulder.y, shoulder.z) : middle);
     };
     const follow = (places: readonly Place[] | null, side: Side | null) => {
-      const points = (places ?? [{ reach: [6, 60, 0.98] }]).map((place) => put(place, side));
-      return vec(
+      const points = (places ?? [{ reach: [6, 60, 0.97] }]).map((place) => put(place, side));
+      const grip = vec(
         timeline.between(points.map((p) => p.x)),
         timeline.between(points.map((p) => p.y)),
         timeline.between(points.map((p) => p.z)),
       );
+      // Between two points the hand would cut the corner, and a straight arm would bend and stretch
+      // again on the way, like rubber. A locked elbow stays locked: the hand goes around in an arc.
+      const holding = move.gear !== 'none' && (side === null || (move.hands ?? 'R').includes(side));
+      const from = holding ? LOCKED.loaded : LOCKED.free;
+      const locked = timeline.between(
+        (places ?? []).map((place) => ('reach' in place && (place.reach[2] ?? 1) >= from ? 1 : 0)),
+      );
+      return locked > 0 ? grip.lerp(this.stretched(grip, side, half), locked) : grip;
     };
     const together = move.hold === 'handle' || move.hold === 'horns' || move.hold === 'wide';
     const centre = together
@@ -476,7 +527,6 @@ export class Rig {
       const out = outward(side);
       if (centre) {
         const horns = move.hold === 'horns';
-        const half = horns ? 0.064 : (move.width ?? 0.043);
         // Told how the palms turn, the hands follow the forearms; otherwise they follow the bar.
         const free = horns || timeline.track(sided('palm', side)) !== null;
         const hand: HandHold = free
@@ -521,6 +571,36 @@ export class Rig {
       };
     };
     return { L: taskOf('L'), R: taskOf('R') };
+  }
+
+  /**
+   * The same direction with the arms at full length, in the chest's frame. Without a side it is the
+   * middle between two hands that are `half` apart to each side.
+   */
+  private stretched(grip: Vector3, side: Side | null, half: number): Vector3 {
+    const { joint, arm } = this.skeleton;
+    const length =
+      Math.hypot((arm.upper + arm.fore) * STRETCH + arm.grip[0], arm.grip[1], arm.grip[2]) + SPARE;
+    const rest = joint('armL').clone().sub(joint('chest'));
+    const from = side ? mirror(rest, side) : vec(0, rest.y, rest.z);
+    const way = grip.clone().sub(from).normalize();
+    const reach = (one: Side) => {
+      const apart = side ? vec() : vec(outward(one) * half, 0, 0);
+      let far = length;
+      // The shoulder comes along with the arm.
+      for (let pass = 0; pass < 3; pass++) {
+        const hand = from.clone().addScaledVector(way, far).add(apart);
+        const upper = mirror(hand, one).sub(rest).normalize();
+        const gap = from
+          .clone()
+          .add(apart)
+          .sub(mirror(girdle(arm, upper).shoulder, one));
+        const along = gap.dot(way);
+        far = Math.sqrt(Math.max(along ** 2 - gap.lengthSq() + length ** 2, 0)) - along;
+      }
+      return far;
+    };
+    return from.addScaledVector(way, side ? reach(side) : Math.min(reach('L'), reach('R')));
   }
 
   private arm(
@@ -647,6 +727,24 @@ export class Rig {
         .add(at);
     });
   }
+}
+
+/**
+ * Where the hips are at every key, and a name for the stance (hips and feet): the same name, the same
+ * stance, whatever the trunk and the arms do above it.
+ */
+function stancesOf(move: Move) {
+  const { track } = timelineAt(move, 0);
+  const hips = track((key) => key.hip) ?? move.keys.map(() => STANDING);
+  const parts: ((key: Key) => unknown)[] = [
+    sided('foot', 'L'),
+    sided('foot', 'R'),
+    sided('weight', 'L'),
+    sided('weight', 'R'),
+  ];
+  const others = parts.map((read) => track(read));
+  const stances = hips.map((hip, i) => JSON.stringify([hip, ...others.map((part) => part?.[i])]));
+  return { hips, stances };
 }
 
 /** Where the weights are, from the hands that hold them. */

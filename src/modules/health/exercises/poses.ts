@@ -15,13 +15,13 @@ export const feet = (width = 0.17, turn = 14, z = -0.03): Pose => ({ foot: [widt
 export const stand: Pose = body([0, 0.935, -0.03], [0, 0, 0]);
 /** Knees soft, about to jump or drive. */
 export const dip: Pose = body([0, 0.84, -0.06], [4, 0, 0]);
-export const squat: Pose = body([0, 0.455, -0.195], [24, 0, 0], [4, 0, 0], [-14, 0, 0]);
-export const halfSquat: Pose = body([0, 0.62, -0.17], [22, 0, 0], [3, 0, 0], [-12, 0, 0]);
+export const squat: Pose = body([0, 0.455, -0.195], [24, 0, 0], [4, 0, 0], [-7, 0, 0]);
+export const halfSquat: Pose = body([0, 0.62, -0.17], [22, 0, 0], [3, 0, 0], [-6, 0, 0]);
 /** Hips far back, shins upright, back flat. */
-export const hinge: Pose = body([0, 0.8, -0.27], [60, 0, 0], [3, 0, 0], [-26, 0, 0]);
-export const halfHinge: Pose = body([0, 0.88, -0.14], [30, 0, 0], [2, 0, 0], [-12, 0, 0]);
+export const hinge: Pose = body([0, 0.8, -0.27], [60, 0, 0], [3, 0, 0], [-13, 0, 0]);
+export const halfHinge: Pose = body([0, 0.88, -0.14], [30, 0, 0], [2, 0, 0], [-6, 0, 0]);
 /** Low enough to pick something up from the floor. */
-export const pickUp: Pose = body([0, 0.6, -0.27], [50, 0, 0], [4, 0, 0], [-24, 0, 0]);
+export const pickUp: Pose = body([0, 0.6, -0.27], [50, 0, 0], [4, 0, 0], [-12, 0, 0]);
 
 /** One knee just off the floor; `front` leg forward. */
 export const splitDown: Pose = {
