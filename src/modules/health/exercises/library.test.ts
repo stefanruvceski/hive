@@ -47,6 +47,19 @@ describe('exercise library', () => {
     },
   );
 
+  it.each(['kb-turkish-get-up', 'kb-half-get-up', 'kb-sit-up-overhead', 'kb-windmill'])(
+    '%s keeps the arm under the bell locked all the way',
+    (id) => {
+      const exercise = findExercise(id);
+      const tracks = moves[id]?.tracks;
+      if (!exercise || !tracks) throw new Error(`no ${id}`);
+      for (let i = 0; i < 40; i++) {
+        const time = (exercise.move.duration * i) / 40;
+        expect(rig.pose(exercise.move, time, tracks).angles['elbowR']).toBeLessThan(12);
+      }
+    },
+  );
+
   it('keeps the light catalog in step with the library', () => {
     expect(catalogExercises.map(({ id }) => id)).toEqual(exercises.map(({ id }) => id));
     for (const { id, name } of exercises) expect(inCatalog(id)?.name).toBe(name);

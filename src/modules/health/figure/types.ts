@@ -30,12 +30,16 @@ export type Key = {
   head?: Point;
   /** Both hands on one thing. */
   both?: Place;
+  /** Where the handle of a weight is that the hands pass on or let go of; else it stays in the hand. */
+  passed?: Point;
   /** How hard the muscles work, 0–1; they light up with it. */
   effort?: number;
 } & Sided<'hand', Place> &
   /** Forearm: 0 = palms facing each other, + = palms up, − = palms down. */
   Sided<'palm', number> &
   Sided<'wrist', number> &
+  /** The shoulder pulled up toward the ear, degrees at the collarbone. */
+  Sided<'shrug', number> &
   /** 0 = open hand, 1 = closed around a handle. */
   Sided<'grip', number> &
   /** How far the weight has swung around the handle: 0 in line with the arm, 150 on the forearm. */

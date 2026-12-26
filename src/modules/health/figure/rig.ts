@@ -5,7 +5,7 @@ import { Euler, Quaternion, Vector3 } from 'three';
 
 import { type ArmTask, elbowPath, girdle, type HandHold, holdArm, STRETCH } from './arm';
 import { limits } from './limits';
-import { align, bend, clamp, DEG, spin, vec, without } from './math';
+import { align, bend, clamp, DEG, eased, spin, vec, without } from './math';
 import {
   BODY_KG,
   outward,
@@ -36,6 +36,7 @@ export type HandPose = {
   palm: Vector3;
   shoulder: Vector3;
   elbow: Vector3;
+  wrist: Vector3;
 };
 
 export type BodyPose = {
@@ -65,10 +66,13 @@ type FootPose = {
 };
 
 const HIPS = vec(0, 0.94, -0.004);
+/** Up to here a bell over the hand cannot touch the forearm. */
+const FREE_SWING = 60 * DEG;
 /** Aims a locked arm a little too far, so that tilting the hand on a handle does not bend it. */
-const SPARE = 0.007;
+const SPARE = 0.024;
 const STANDING: Point = [0, 0.94, 0];
 const LEG_STRETCH = 0.9985;
+const SOFT_LOCKOUT = 0.012;
 const SAMPLES_PER_SECOND = 12;
 const emptyTracks: Tracks = { swivelL: [0], swivelR: [0], shiftX: [], shiftZ: [] };
 /** A `reach` this long or longer means a locked elbow; under a weight an arm hangs straight sooner. */
@@ -126,6 +130,20 @@ export function braced(
   return turnsOf(path) > Math.max(2, turnsOf(hips)) ? shift.map(() => mean(shift)) : held;
 }
 
+/**
+ * Where a knee points when nothing holds it: the front of the hips, swung along with the leg, and
+ * turned to where the toes point as far as the leg stands upright. Lying or sitting, knees point up.
+ */
+function kneeWay(pelvis: Quaternion, line: Vector3, toes: number): Vector3 {
+  const down = vec(0, -1, 0).applyQuaternion(pelvis);
+  const front = vec(0, 0, 1)
+    .applyQuaternion(pelvis)
+    .applyQuaternion(new Quaternion().setFromUnitVectors(down, line));
+  const off = toes - Math.atan2(front.x, front.z);
+  const turn = Math.atan2(Math.sin(off), Math.cos(off)) * clamp(-line.y, 0, 1);
+  return front.applyAxisAngle(line, -clamp(turn, -1, 1));
+}
+
 const mirror = (v: Vector3, side: Side) => (side === 'L' ? v.clone() : vec(-v.x, v.y, v.z));
 const mirrorTurn = (q: Quaternion, side: Side) =>
   side === 'L' ? q.clone() : new Quaternion(q.x, -q.y, -q.z, q.w);
@@ -164,13 +182,13 @@ export class Rig {
         shiftZ: tracks.shiftZ.map((z, i) => z - (off[i]?.z ?? 0) * balance * 0.8),
       };
     }
-    const { hips, stances } = stancesOf(move);
+    const { hips, stances, sideways } = stancesOf(move);
     tracks = {
       ...tracks,
       shiftX: braced(
         tracks.shiftX,
         hips.map(([x]) => x),
-        stances,
+        sideways,
       ),
       shiftZ: braced(
         tracks.shiftZ,
@@ -320,9 +338,12 @@ export class Rig {
     );
     const [tilt = 0, lean = 0, turn = 0] = timeline.numbers((key) => key.pelvis, [0, 0, 0]);
     const spine = timeline.numbers((key) => key.spine, [0, 0, 0]);
-    const [round = 0, side = 0, twist = 0] = spine;
+    const [round = 0, bow = 0, twist = 0] = spine;
     const [nod = 0, tip = 0, look = 0] = timeline.numbers((key) => key.head, [0, 0, 0]);
-    const pelvis = bend(tilt, lean, turn);
+    const level = bend(tilt, lean, turn);
+    const higher = move.balance === 0 ? 0 : this.higherHip(hip, level, feet);
+    const pelvis = higher ? bend(tilt, lean + higher, turn) : level;
+    const side = bow - higher;
     this.settleHips(move, hip, pelvis, feet);
 
     const base: BonePose = { at: hip, turn: pelvis };
@@ -358,6 +379,32 @@ export class Rig {
     return { hip, pelvis, chestAt: chest.at, chest: chest.turn };
   }
 
+  /**
+   * Hips that shift sideways under a weight come closer to one foot, and that knee would stay soft.
+   * Like anyone who stands tall, the figure lifts that side of the pelvis instead, in degrees.
+   */
+  private higherHip(hip: Vector3, turn: Quaternion, feet: Record<Side, FootPose>): number {
+    const [left, right] = sides.map((side) => {
+      const top = this.carried(`thigh${side}`, HIPS, { at: hip, turn });
+      return { top, room: this.legRoom(side, top, feet[side].ankle) };
+    });
+    if (!left || !right) return 0;
+    const standing = Math.min(feet.L.carried, feet.R.carried);
+    const tall = 1 - clamp(Math.min(left.room, right.room) / 0.06, 0, 1);
+    const wide = left.top.distanceTo(right.top);
+    return clamp((left.room - right.room) / wide / DEG, -5, 5) * tall * standing;
+  }
+
+  /** How much higher a hip could go before its leg is straight. */
+  private legRoom(side: Side, top: Vector3, ankle: Vector3): number {
+    const { thighLength, shinLength } = this.skeleton.limb[side];
+    const aside = Math.hypot(top.x - ankle.x, top.z - ankle.z);
+    const highest = Math.sqrt(
+      Math.max(((thighLength + shinLength) * LEG_STRETCH) ** 2 - aside ** 2, 0.01),
+    );
+    return highest - (top.y - ankle.y);
+  }
+
   /** Feet that stand do not slide: the hips come down before a leg would have to stretch. */
   private settleHips(move: Move, hip: Vector3, pelvis: Quaternion, feet: Record<Side, FootPose>) {
     const { limb } = this.skeleton;
@@ -373,17 +420,20 @@ export class Rig {
       }
       hip.z += shift;
     }
-    for (let pass = 0; pass < 3; pass++) {
-      for (const side of sides) {
-        if (feet[side].carried <= 0.2) continue;
-        const top = this.carried(`thigh${side}`, HIPS, base);
-        const { ankle } = feet[side];
-        const length = (limb[side].thighLength + limb[side].shinLength) * LEG_STRETCH;
-        const aside = Math.hypot(top.x - ankle.x, top.z - ankle.z);
-        const highest = Math.sqrt(Math.max(length ** 2 - aside ** 2, 0.01));
-        if (top.y - ankle.y > highest) hip.y -= top.y - ankle.y - highest;
-      }
+    // How much higher the hips could go before a leg that stands is straight.
+    let room = 1;
+    for (const side of sides) {
+      const { ankle, carried } = feet[side];
+      if (carried <= 0.2) continue;
+      const top = this.carried(`thigh${side}`, HIPS, base);
+      // A foot that lands takes the weight over, it does not snatch the hips down.
+      const landing = 0.2 * (1 - clamp((carried - 0.2) / 0.7, 0, 1)) ** 2;
+      room = Math.min(room, this.legRoom(side, top, ankle) + landing);
     }
+    const soft = move.straightLegs ? 0 : SOFT_LOCKOUT;
+    if (room >= soft) return;
+    // The knees lock gently: the hips slow down into the last centimetre instead of hitting it.
+    hip.y += room - (room <= -soft ? 0 : (room + soft) ** 2 / (4 * soft));
   }
 
   private leg(
@@ -400,19 +450,21 @@ export class Rig {
     const { pelvis } = trunk;
     const top = this.carried(`thigh${side}`, HIPS, { at: trunk.hip, turn: pelvis });
     const kneeTurn = (foot.turn + timeline.number(sided('knee', side)) * out) * DEG;
-    // Knees point where the toes point; lying or hanging, where the hips point.
-    const front = vec(Math.sin(kneeTurn), 0, Math.cos(kneeTurn)).addScaledVector(
-      vec(0, 0, 1).applyQuaternion(pelvis),
-      0.8,
-    );
     const line = foot.ankle.clone().sub(top);
     const longest = (thighLength + shinLength) * LEG_STRETCH;
-    const length = Math.min(line.length(), longest);
+    // A leg in the air stretches like an arm; one that stands was settled with the hips.
+    const wanted = line.length();
+    const length =
+      Math.min(wanted, longest) * foot.carried +
+      eased(wanted, longest, SOFT_LOCKOUT) * (1 - foot.carried);
     line.normalize();
     const ankle = top.clone().addScaledVector(line, length);
     const along = (thighLength ** 2 - shinLength ** 2 + length ** 2) / (2 * length);
     const aside = Math.sqrt(Math.max(thighLength ** 2 - along ** 2, 0));
-    const kneeSide = without(front, line).normalize();
+    const kneeSide = this.overToes(
+      { top, ankle, line, along, aside, turn: kneeTurn, carried: foot.carried },
+      kneeWay(pelvis, line, kneeTurn),
+    );
     const knee = top.clone().addScaledVector(line, along).addScaledVector(kneeSide, aside);
     const thighNow = knee.clone().sub(top);
     const shinNow = ankle.clone().sub(knee);
@@ -451,16 +503,21 @@ export class Rig {
     };
     let { foot: footTurn, toes } = foot;
     let ankleAngle = footAngle(footTurn);
-    if (foot.carried < 0.2) {
+    const loose = clamp((0.6 - foot.carried) / 0.4, 0, 1);
+    if (loose > 0) {
       // A foot in the air hangs from the shin the way a relaxed foot does.
-      const easy = clamp(ankleAngle, limits.ankle[0] + 12, limits.ankle[1] - 15);
-      const sideways = vec().crossVectors(kneeSide, shinWay).normalize();
-      const back = spin(sideways, ankleAngle - easy);
-      const other = spin(sideways, easy - ankleAngle);
-      const gap = (turn: Quaternion) => Math.abs(footAngle(turn) - easy);
-      const [one, two] = [back.multiply(footTurn), other.multiply(footTurn)];
-      footTurn = gap(one) < gap(two) ? one : two;
-      toes = footTurn;
+      const sole = joint(`toe${side}`)
+        .clone()
+        .sub(joint(`foot${side}`));
+      const level = Math.asin(-sole.y / sole.length()) / DEG;
+      sole.applyQuaternion(footTurn);
+      const ahead = without(kneeSide, shinWay).normalize();
+      const angle = Math.atan2(-sole.dot(shinWay), sole.dot(ahead)) / DEG + level;
+      const easy = clamp(angle, limits.ankle[0] + 12, limits.ankle[1] - 15);
+      const sideways = vec().crossVectors(shinWay, ahead);
+      const hung = spin(sideways, (easy - angle) * loose).multiply(footTurn);
+      toes = toes.clone().slerp(hung, loose);
+      footTurn = hung;
       ankleAngle = footAngle(footTurn);
     }
     set('foot', ankle, footTurn);
@@ -470,6 +527,36 @@ export class Rig {
     angles[`knee${side}`] =
       Math.acos(clamp(thighNow.clone().normalize().dot(shinWay), -1, 1)) / DEG;
     angles[`ankle${side}`] = ankleAngle;
+  }
+
+  /**
+   * Where the knee points, as a direction across the line from hip to ankle. On a leg that carries the
+   * body it stays over the toes, however the hips shift: a knee that falls inside looks like an injury.
+   */
+  private overToes(
+    leg: {
+      top: Vector3;
+      ankle: Vector3;
+      line: Vector3;
+      along: number;
+      aside: number;
+      turn: number;
+      carried: number;
+    },
+    free: Vector3,
+  ): Vector3 {
+    const { top, ankle, line, along, aside, turn } = leg;
+    const share =
+      leg.carried * clamp((-line.y - 0.4) / 0.4, 0, 1) * clamp((aside - 0.02) / 0.1, 0, 1);
+    if (share <= 0) return free;
+    const ahead = without(vec(Math.sin(turn), 0, Math.cos(turn)), line).normalize();
+    const across = vec().crossVectors(ahead, line);
+    // The knee lies on a circle around the leg's line; find it in the upright plane of the foot.
+    const wall = vec(Math.cos(turn), 0, -Math.sin(turn));
+    const [a, b] = [ahead.dot(wall) * aside, across.dot(wall) * aside];
+    const off = top.clone().addScaledVector(line, along).sub(ankle).dot(wall);
+    const over = Math.asin(clamp(-off / Math.hypot(a, b), -1, 1)) - Math.atan2(a, b);
+    return free.lerp(ahead.applyAxisAngle(line, -clamp(over, -0.7, 0.7)), share).normalize();
   }
 
   /** Where the hands go, in the chest's frame. */
@@ -510,10 +597,11 @@ export class Rig {
       // again on the way, like rubber. A locked elbow stays locked: the hand goes around in an arc.
       const holding = move.gear !== 'none' && (side === null || (move.hands ?? 'R').includes(side));
       const from = holding ? LOCKED.loaded : LOCKED.free;
+      const shrug = side ? timeline.number(sided('shrug', side)) : 0;
       const locked = timeline.between(
         (places ?? []).map((place) => ('reach' in place && (place.reach[2] ?? 1) >= from ? 1 : 0)),
       );
-      return locked > 0 ? grip.lerp(this.stretched(grip, side, half), locked) : grip;
+      return locked > 0 ? grip.lerp(this.stretched(grip, side, half, shrug), locked) : grip;
     };
     const together = move.hold === 'handle' || move.hold === 'horns' || move.hold === 'wide';
     const centre = together
@@ -523,6 +611,7 @@ export class Rig {
         )
       : null;
 
+    const high = trunk.chestAt.y;
     const taskOf = (side: Side): ArmTask => {
       const out = outward(side);
       if (centre) {
@@ -542,6 +631,7 @@ export class Rig {
           down: mirror(down, side),
           load: 0.5,
           hangs: move.hangs,
+          high,
         };
       }
       const grip = mirror(follow(timeline.track(sided('hand', side)), side), side);
@@ -556,7 +646,7 @@ export class Rig {
           palm: mirror(palm.applyQuaternion(back), side),
           thumb: mirror(thumb.applyQuaternion(back), side),
         };
-        return { grip, hand, down: mirror(down, side), load: 0.4, hangs: true };
+        return { grip, hand, down: mirror(down, side), load: 0.4, hangs: true, high };
       }
       return {
         grip,
@@ -567,7 +657,9 @@ export class Rig {
         },
         down: mirror(down, side),
         load: (move.hands ?? 'R').includes(side) ? 1 : 0,
+        shrug: timeline.number(sided('shrug', side)),
         hangs: move.hangs,
+        high,
       };
     };
     return { L: taskOf('L'), R: taskOf('R') };
@@ -577,7 +669,7 @@ export class Rig {
    * The same direction with the arms at full length, in the chest's frame. Without a side it is the
    * middle between two hands that are `half` apart to each side.
    */
-  private stretched(grip: Vector3, side: Side | null, half: number): Vector3 {
+  private stretched(grip: Vector3, side: Side | null, half: number, shrug: number): Vector3 {
     const { joint, arm } = this.skeleton;
     const length =
       Math.hypot((arm.upper + arm.fore) * STRETCH + arm.grip[0], arm.grip[1], arm.grip[2]) + SPARE;
@@ -594,7 +686,7 @@ export class Rig {
         const gap = from
           .clone()
           .add(apart)
-          .sub(mirror(girdle(arm, upper).shoulder, one));
+          .sub(mirror(girdle(arm, upper, false, shrug).shoulder, one));
         const along = gap.dot(way);
         far = Math.sqrt(Math.max(along ** 2 - gap.lengthSq() + length ** 2, 0)) - along;
       }
@@ -674,7 +766,7 @@ export class Rig {
       .addScaledVector(fingers, rest.grip[0])
       .addScaledVector(thumb, rest.grip[1])
       .addScaledVector(palm, rest.grip[2]);
-    return { grip, fingers, thumb, palm, shoulder, elbow };
+    return { grip, fingers, thumb, palm, shoulder, elbow, wrist };
   }
 
   private fingers(
@@ -731,7 +823,7 @@ export class Rig {
 
 /**
  * Where the hips are at every key, and a name for the stance (hips and feet): the same name, the same
- * stance, whatever the trunk and the arms do above it.
+ * stance, whatever the trunk and the arms do above it. Sideways, going down and up is one stance too.
  */
 function stancesOf(move: Move) {
   const { track } = timelineAt(move, 0);
@@ -743,8 +835,41 @@ function stancesOf(move: Move) {
     sided('weight', 'R'),
   ];
   const others = parts.map((read) => track(read));
-  const stances = hips.map((hip, i) => JSON.stringify([hip, ...others.map((part) => part?.[i])]));
-  return { hips, stances };
+  const name = (hip: unknown, i: number) =>
+    JSON.stringify([hip, ...others.map((part) => part?.[i])]);
+  return { hips, stances: hips.map(name), sideways: hips.map(([x], i) => name(x, i)) };
+}
+
+/** The bell is let into the forearm this much: skin and muscle give way under it. */
+const GIVE = 0.022;
+
+/** How far a bell can swing over the hand before its ball comes to rest on the forearm, in radians. */
+function restingSwing(hand: HandPose, around: Vector3, swing: number, kg: number): number {
+  const { grip, fingers, wrist, elbow } = hand;
+  if (swing < FREE_SWING) return swing;
+  const radius = bellRadius(kg);
+  const drop = radius + 0.062;
+  const side = vec().crossVectors(around, fingers);
+  const arm = elbow.clone().sub(wrist);
+  const ball = vec();
+  const inside = (angle: number) => {
+    ball
+      .copy(grip)
+      .addScaledVector(fingers, Math.cos(angle) * drop)
+      .addScaledVector(side, Math.sin(angle) * drop)
+      .sub(wrist);
+    const along = clamp(ball.dot(arm) / arm.lengthSq(), 0, 1);
+    // The forearm grows from the wrist to the elbow.
+    return ball.addScaledVector(arm, -along).length() < radius + 0.027 + 0.02 * along - GIVE;
+  };
+  if (!inside(swing)) return swing;
+  let [free, stuck] = [FREE_SWING, swing];
+  for (let pass = 0; pass < 9; pass++) {
+    const middle = (free + stuck) / 2;
+    if (inside(middle)) stuck = middle;
+    else free = middle;
+  }
+  return free;
 }
 
 /** Where the weights are, from the hands that hold them. */
@@ -761,6 +886,13 @@ function heldGear(
   const swing = (side?: Side) =>
     timeline.number(side ? sided('swing', side) : (key) => key.swing) * DEG;
   const across = vec(1, 0, 0).applyQuaternion(chest);
+  const passed = timeline.track((key) => key.passed);
+  if (passed) {
+    const [x = 0, y = 0, z = 0] = [0, 1, 2].map((i) =>
+      timeline.between(passed.map((point) => point[i] ?? 0)),
+    );
+    return [{ kind, at: vec(x, y, z), axis: across, down: vec(0, -1, 0), kg }];
+  }
   const middle = hands.L.grip.clone().add(hands.R.grip).multiplyScalar(0.5);
   if (move.hold === 'horns') {
     // The ball hangs, leaning a little toward the body.
@@ -787,7 +919,7 @@ function heldGear(
       const around = vec().crossVectors(hand.fingers, hand.palm.clone().negate()).normalize();
       const down = move.hangs
         ? vec(0, -1, 0)
-        : hand.fingers.clone().applyAxisAngle(around, swing(side));
+        : hand.fingers.clone().applyAxisAngle(around, restingSwing(hand, around, swing(side), kg));
       return { kind, at: hand.grip, axis: hand.thumb, down, kg };
     });
 }

@@ -23,6 +23,16 @@ The figure moves like a trained person, braced, and not like a doll. Only what t
 should move: the balance never sways a body that stands still, and an arm with `at.reach(…, 0.98)` or
 more (0.93 under a weight) stays locked from key to key. Keep the head close to the line of the back.
 
+A few things the keys can say that are easy to miss (`types.ts` has all of them):
+
+- `passed` is the handle's place in the room, for a bell that goes from hand to hand or is left on the
+  floor. Without it the bell is glued to the hand, also when the hand lets go.
+- `shrug` lifts the shoulders. The hands follow when they hang at `at.reach(…, 1)`.
+- Straight legs swing in an arc: give `straightLegs(hip, angle)` at a few angles, or the knees bend.
+- A bell over the hand stops on the forearm by itself, whatever `swing` says and however heavy it is.
+
+On the phone a repetition is worked out once and then played from memory (`reel.ts`), 60 steps a second.
+
 ## The body
 
 Made from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh and morph

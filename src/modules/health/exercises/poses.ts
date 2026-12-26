@@ -12,7 +12,7 @@ const body = (hip: Point, pelvis: Point, spine: Point = [0, 0, 0], head: Point =
 
 export const feet = (width = 0.17, turn = 14, z = -0.03): Pose => ({ foot: [width, z, turn] });
 
-export const stand: Pose = body([0, 0.935, -0.03], [0, 0, 0]);
+export const stand: Pose = body([0, 0.95, -0.03], [0, 0, 0]);
 /** Knees soft, about to jump or drive. */
 export const dip: Pose = body([0, 0.84, -0.06], [4, 0, 0]);
 export const squat: Pose = body([0, 0.455, -0.195], [24, 0, 0], [4, 0, 0], [-7, 0, 0]);
@@ -32,7 +32,7 @@ export const splitFeet = (front: 'L' | 'R' = 'L', back = -0.76, heel = 62): Pose
   const behind: Foot = [front === 'L' ? -0.11 : 0.11, back, 0, 0, heel];
   return front === 'L' ? { footL: ahead, footR: behind } : { footR: ahead, footL: behind };
 };
-export const splitUp: Pose = body([0, 0.8, -0.24], [6, 0, 0]);
+export const splitUp: Pose = body([0, 0.87, -0.24], [4, 0, 0]);
 
 /** Kneeling on both knees, toes tucked. */
 export const kneel: Pose = {
@@ -69,6 +69,25 @@ export const plankLow: Pose = {
   ...body([0, 0.235, -0.05], [86, 0, 0], [0, 0, 0], [-10, 0, 0]),
 };
 
+/**
+ * Straight legs from hips at `hip`, `up` degrees from hanging straight down. A foot led from one end to
+ * the other cuts the corner and the knees bend: give a few angles in between.
+ */
+export const straightLegs = ([, y, z]: Point, up: number): Foot => {
+  const angle = (up * Math.PI) / 180;
+  const cm = (value: number) => Math.round(value * 1000) / 1000;
+  return [
+    0.07,
+    cm(z + 0.004 + LEG * Math.sin(angle)),
+    4,
+    cm(y - LEG * Math.cos(angle) - ANKLE),
+    -Math.max(0, up - 60),
+  ];
+};
+/** From hip to ankle, and from ankle to floor. */
+const LEG = 0.862;
+const ANKLE = 0.07;
+
 const chest = (x: number, y: number, z: number): Place => ({ chest: [x, y, z] });
 const reach = (up: number, out = 0, length = 1): Place => ({ reach: [up, out, length] });
 const room = (x: number, y: number, z: number): Place => ({ room: [x, y, z] });
@@ -81,7 +100,7 @@ export const at = {
   rack: chest(0.115, -0.03, 0.17),
   overhead: reach(179, 4, 1.3),
   /** Straight down beside the leg. */
-  side: chest(0.27, -0.6, 0.0),
+  side: chest(0.285, -0.6, 0.0),
   /** Straight down from the shoulder, whatever the trunk does. */
   hang: reach(2, 0, 1),
   relaxed: reach(12, 58, 0.97),

@@ -3,7 +3,7 @@
 import { Euler, Quaternion, Vector3 } from 'three';
 
 import { limits, shoulderTurnRange, strain } from './limits';
-import { clamp, DEG, lerp, turnBetween, vec, without } from './math';
+import { clamp, DEG, eased, lerp, turnBetween, vec, without } from './math';
 
 /** What fixes the hand's rotation. */
 export type HandHold =
@@ -24,6 +24,10 @@ export type ArmTask = {
   load: number;
   /** The weight hangs from the hand instead of resting on it. */
   hangs?: boolean;
+  /** The shoulder pulled up, in degrees. */
+  shrug?: number;
+  /** How high above the floor the chest is; an elbow lies on the floor, not in it. */
+  high?: number;
 };
 
 export type ArmAngles = {
@@ -71,9 +75,22 @@ const OUT = vec(1, 0, 0);
 const FORWARD = vec(0, 0, 1);
 /** Fully stretched, minus a hair, so the elbow always knows which way it folds. */
 export const STRETCH = 0.9985;
+/** An elbow locks gently over this much of the arm's length, in metres. */
+const SOFT_LOCK = 0.008;
 const MAX_ELBOW = 148;
 /** Where the trunk is, for keeping the arm out of it: half width, half depth, bottom and top. */
 const TRUNK = { x: 0.215, z: 0.165, bottom: -0.62, top: 0.36 };
+/** The head with the thickness of an arm around it: its middle and half its width, height and depth. */
+const HEAD = { x: 0, y: 0.48, z: 0.065, wide: 0.125, tall: 0.17, deep: 0.145 };
+
+/** Where a point between elbow and wrist is in the head: below 1 is inside (squared). */
+const lengthIn = (head: typeof HEAD, elbow: Vector3, wrist: Vector3, share: number) =>
+  ((lerp(elbow.x, wrist.x, share) - head.x) / head.wide) ** 2 +
+  ((lerp(elbow.y, wrist.y, share) - head.y) / head.tall) ** 2 +
+  ((lerp(elbow.z, wrist.z, share) - head.z) / head.deep) ** 2;
+
+/** Half the thickness of an elbow. */
+const ELBOW_ROOM = 0.05;
 
 /**
  * How far the shoulders are drawn back, in degrees at the collarbone. The scanned body rests with them
@@ -87,16 +104,23 @@ const PUSHING = { back: 0, collarbone: 13, blade: 9 };
  * Shoulder blade and collarbone for an upper arm that points along `upper`. The blade turns about
  * one degree for every two of the arm (the scapulohumeral rhythm), from about 30° on.
  */
-export function girdle(shape: ArmShape, upper: Vector3, pushing = false) {
+export function girdle(shape: ArmShape, upper: Vector3, pushing = false, shrug = 0) {
   const set = pushing ? PUSHING : SET;
   const elevation = Math.acos(clamp(-upper.y, -1, 1)) / DEG;
   const up = clamp((elevation - 28) / 2.75, 0, 54);
   const forward = clamp(upper.z, -0.6, 1) * clamp((elevation - 10) / 50, 0, 1);
   const collarbone = new Quaternion().setFromEuler(
-    new Euler(0, (set.back - forward * set.collarbone) * DEG, up * 0.36 * DEG, 'YXZ'),
+    new Euler(0, (set.back - forward * set.collarbone) * DEG, (up * 0.36 + shrug) * DEG, 'YXZ'),
   );
   const blade = new Quaternion()
-    .setFromEuler(new Euler(-up * 0.16 * DEG, -forward * set.blade * DEG, up * 0.64 * DEG, 'YXZ'))
+    .setFromEuler(
+      new Euler(
+        -up * 0.16 * DEG,
+        -forward * set.blade * DEG,
+        (up * 0.64 - shrug * 0.8) * DEG,
+        'YXZ',
+      ),
+    )
     .premultiply(collarbone);
   const bladeAt = shape.blade.clone().applyQuaternion(collarbone).add(shape.collarbone);
   const shoulder = shape.shoulder.clone().applyQuaternion(blade).add(bladeAt);
@@ -189,6 +213,15 @@ function costOf(task: ArmTask, angles: ArmAngles, elbow: Vector3, wrist: Vector3
     const inside = (point.x / TRUNK.x) ** 2 + ((point.z - 0.01) / TRUNK.z) ** 2;
     if (inside < 1.25) cost += 9 * (1.25 - inside);
   }
+  // Nor does the forearm go through the face.
+  for (const share of [0.15, 0.4, 0.65, 0.9]) {
+    const near = lengthIn(HEAD, elbow, wrist, share);
+    if (near < 1) cost += 6 * (1 - near);
+  }
+  if (task.high !== undefined) {
+    const sunk = ELBOW_ROOM - (task.high - elbow.dot(task.down));
+    if (sunk > 0) cost += 25 * (sunk / ELBOW_ROOM) ** 2;
+  }
   // Under a weight the elbow stays in line with the hand, which spares the shoulder.
   if (task.load) {
     const lever = without(elbow.clone().sub(task.grip), task.down).lengthSq();
@@ -210,19 +243,20 @@ export function holdArm(shape: ArmShape, task: ArmTask, swivel: number): ArmPose
   );
   const longest = (shape.upper + shape.fore) * STRETCH;
   const pushing = task.hand.kind === 'planted';
+  const { shrug } = task;
   let upper = task.grip
     .clone()
-    .sub(girdle(shape, DOWN, pushing).shoulder)
+    .sub(girdle(shape, DOWN, pushing, shrug).shoulder)
     .normalize();
   let fore = upper.clone();
   let fold: Vector3 | null = null;
-  let joint = girdle(shape, upper, pushing);
+  let joint = girdle(shape, upper, pushing, shrug);
   let hand = handAxes(task.hand, upper, fore, fold);
   let elbow = vec();
   let wrist = vec();
   // The shoulder follows the arm and the wrist follows the forearm, so settle them together.
   for (let pass = 0; pass < 5; pass++) {
-    joint = girdle(shape, upper, pushing);
+    joint = girdle(shape, upper, pushing, shrug);
     hand = handAxes(task.hand, upper, fore, fold);
     wrist = task.grip
       .clone()
@@ -231,7 +265,7 @@ export function holdArm(shape: ArmShape, task: ArmTask, swivel: number): ArmPose
       .addScaledVector(hand.palm, -shape.grip[2]);
     const line = wrist.clone().sub(joint.shoulder);
     const wanted = line.length();
-    const length = clamp(wanted, shortest, longest);
+    const length = Math.max(shortest, eased(wanted, longest, SOFT_LOCK));
     line.normalize();
     if (length !== wanted) wrist = joint.shoulder.clone().addScaledVector(line, length);
     const along = (shape.upper ** 2 - shape.fore ** 2 + length ** 2) / (2 * length);

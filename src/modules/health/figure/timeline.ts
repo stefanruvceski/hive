@@ -45,7 +45,7 @@ export function timelineAt(move: Move, time: number): Timeline {
 }
 
 type SidedName =
-  'hand' | 'palm' | 'wrist' | 'grip' | 'swing' | 'fingers' | 'foot' | 'knee' | 'weight';
+  'hand' | 'palm' | 'wrist' | 'shrug' | 'grip' | 'swing' | 'fingers' | 'foot' | 'knee' | 'weight';
 
 /** The value for one side, else the one for both. */
 export function sided<Name extends SidedName>(name: Name, side: Side) {
