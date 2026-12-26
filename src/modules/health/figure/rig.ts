@@ -639,18 +639,22 @@ export class Rig {
         const horns = move.hold === 'horns';
         // Told how the palms turn, the hands follow the forearms; otherwise they follow the bar.
         const free = horns || timeline.track(sided('palm', side)) !== null;
-        const hand: HandHold = free
-          ? { kind: 'free', palm: timeline.number(sided('palm', side)), wrist: 0 }
-          : {
-              kind: 'handle',
-              thumb: vec(move.under ? 1 : -1, 0, 0),
-              give: move.hold === 'wide' ? 0.6 : 0.8,
-            };
+        const hand: HandHold = move.elbowsUp
+          ? // The bar lies on the shoulders and on the fingers, palms up.
+            { kind: 'planted', palm: vec(0, 1, 0), thumb: vec(-0.894, 0, -0.447) }
+          : free
+            ? { kind: 'free', palm: timeline.number(sided('palm', side)), wrist: 0 }
+            : {
+                kind: 'handle',
+                thumb: vec(move.under ? 1 : -1, 0, 0),
+                give: move.hold === 'wide' ? 0.6 : 0.8,
+              };
         return {
           grip: mirror(centre.clone().add(vec(out * half, 0, 0)), side),
           hand,
           down: mirror(down, side),
           load: 0.5,
+          elbowsUp: move.elbowsUp,
           hangs: move.hangs,
           high,
         };
@@ -679,7 +683,7 @@ export class Rig {
         down: mirror(down, side),
         load: (move.hands ?? 'R').includes(side) ? 1 : 0,
         shrug: timeline.number(sided('shrug', side)),
-        hangs: move.hangs,
+        hangs: move.hangs ?? move.pulls,
         high,
       };
     };

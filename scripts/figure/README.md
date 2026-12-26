@@ -35,6 +35,22 @@ A few things the keys can say that are easy to miss (`types.ts` has all of them)
 
 On the phone a repetition is worked out once and then played from memory (`reel.ts`), 60 steps a second.
 
+## What real people look like
+
+122 of the exercises were compared with photographs from
+[free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain), by eye and by joint
+angles read from the pictures. None of the pictures is in the app. What that taught holds for every
+exercise, also those without a photograph:
+
+- **Eyes ahead.** In a squat the eyes stay on the horizon, in a hinge they rest a few steps ahead
+  (about 15° down at a lean of 50°, 30° at 70°). `src/modules/health/exercises/gaze.ts` does this for
+  every key; write a `head` only for a side bend, a fold or a look at the bell.
+- **The rack is at the shoulder.** The hand is just under the chin and the elbow in front of the ribs,
+  not at the breastbone with the elbow behind the back.
+- **A pull ends at the collarbones, elbows above the hands** (`hangs`, or `pulls` when the bell swings).
+- **Elbows never cross** in front of the body. If they do, the rig started from the wrong side.
+- **A windmill or bent press goes down until the trunk is almost level**, with the eyes on the bell.
+
 ## The body
 
 Made from the [MakeHuman](https://github.com/makehumancommunity/makehuman) base mesh and morph

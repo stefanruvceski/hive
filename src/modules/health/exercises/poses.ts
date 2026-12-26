@@ -96,8 +96,8 @@ export const at = {
   chest,
   reach,
   room,
-  /** The bell on the forearm, hand by the collarbone. */
-  rack: chest(0.12, -0.03, 0.18),
+  /** The bell on the forearm, hand just under the chin, elbow in front of the ribs. */
+  rack: chest(0.13, 0.03, 0.2),
   overhead: reach(179, 4, 1.3),
   /** Straight down beside the leg. */
   side: chest(0.3, -0.59, 0.0),

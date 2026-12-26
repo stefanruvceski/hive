@@ -75,6 +75,8 @@ export type Move = {
   hands?: 'L' | 'R' | 'LR' | '';
   /** Half the distance between the hands on a long bar. */
   width?: number;
+  /** The elbows are held up in front of a bar on the shoulders. */
+  elbowsUp?: boolean;
   /** Palms up on the bar. */
   under?: boolean;
   /** Held by the horns with the ball above the hands, as in a halo. */
@@ -85,6 +87,8 @@ export type Move = {
   planted?: boolean;
   /** The weight always hangs straight down (rows, carries). */
   hangs?: boolean;
+  /** The elbow leads and the hand hangs from it, while the weight still swings (high pull). */
+  pulls?: boolean;
   /** How much the body balances over its feet; 0 for lying, hanging and kneeling work. */
   balance?: number;
   /** Knees stay straight: the hips follow the feet (planks, push-ups). */

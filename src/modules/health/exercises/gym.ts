@@ -283,7 +283,7 @@ const bb = { equipment: 'barbell', weights: 1 } as const;
 const long = (width: number, rest: object = {}) =>
   ({ gear: 'barbell', hold: 'wide', width, ...rest }) as const;
 const onBack: Pose = { both: at.chest(0, 0.08, -0.06) };
-const inFront: Pose = { both: at.chest(0, 0.03, 0.17) };
+const inFront: Pose = { both: at.chest(0, 0.1, 0.085) };
 
 const barbells: readonly Exercise[] = [
   {
@@ -321,7 +321,7 @@ const barbells: readonly Exercise[] = [
       { ...stand, ...inFront, ...feet(0.19, 20), knee: 0 },
       { ...squat, pelvis: [20, 0, 0], ...inFront, knee: 6 },
       {},
-      long(0.24),
+      long(0.36, { elbowsUp: true }),
     ),
   },
   {

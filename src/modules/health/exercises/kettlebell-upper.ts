@@ -408,7 +408,7 @@ const presses: readonly Exercise[] = [
       'Finish with the palms forward and come back the same way.',
     ],
     move: up(
-      { ...stand, ...racks, palm: 45, hand: at.chest(0.13, -0.03, 0.19), ...feet(0.17) },
+      { ...stand, ...racks, palm: 45, hand: at.chest(0.14, 0.03, 0.2), ...feet(0.17) },
       { ...stand, ...mids, hand: at.chest(0.3, 0.2, 0.08), palm: 0 },
       { ...stand, ...tops, palm: -15 },
       two,
@@ -1023,8 +1023,8 @@ const pulls: readonly Exercise[] = [
           0.8,
         ],
         [0.5, { hip: [0, 0.8, -0.12], pelvis: [16, 0, 0], both: at.reach(14, 0, 0.95) }, 1],
-        [0.3, { ...stand, both: at.chest(0, -0.16, 0.24) }, 1],
-        [0.2, { ...stand, both: at.chest(0, -0.13, 0.24) }, 0.8],
+        [0.3, { ...stand, both: at.chest(0, -0.03, 0.25) }, 1],
+        [0.2, { ...stand, both: at.chest(0, 0, 0.24) }, 0.8],
         [0.45, { ...stand, both: at.chest(0, -0.48, 0.18) }, 0.4],
       ],
       0.75,
@@ -1048,11 +1048,11 @@ const pulls: readonly Exercise[] = [
       [
         ...cleanKeys().slice(0, 2),
         { t: 0.5, ...stand, handR: at.reach(56, -6, 1), palmR: -70, swingR: 0, effort: 1 },
-        { t: 0.78, ...stand, handR: at.chest(0.27, -0.02, 0.3), palmR: -75, swingR: 0, effort: 1 },
+        { t: 0.78, ...stand, handR: at.chest(0.24, 0, 0.27), palmR: -75, swingR: 0, effort: 1 },
         {
           t: 0.95,
           ...stand,
-          handR: at.chest(0.27, -0.02, 0.3),
+          handR: at.chest(0.24, 0, 0.27),
           palmR: -75,
           swingR: 0,
           effort: 0.7,
@@ -1069,7 +1069,7 @@ const pulls: readonly Exercise[] = [
         },
       ],
       2,
-      { balance: 0.6 },
+      { balance: 0.6, pulls: true },
     ),
   },
   {
@@ -1086,7 +1086,7 @@ const pulls: readonly Exercise[] = [
     ],
     move: lifts(
       { ...stand, both: at.chest(0, -0.52, 0.15), ...feet(0.15) },
-      { ...stand, both: at.chest(0, -0.18, 0.23) },
+      { ...stand, both: at.chest(0, -0.02, 0.23) },
       {},
       { hold: 'handle', width: 0.05, hangs: true },
     ),

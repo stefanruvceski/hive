@@ -27,6 +27,8 @@ export type ArmTask = {
   load: number;
   /** The weight hangs from the hand instead of resting on it. */
   hangs?: boolean;
+  /** The elbows are held up in front (front squat). */
+  elbowsUp?: boolean;
   /** The shoulder pulled up, in degrees. */
   shrug?: number;
   /** Thighs and shins: the arm goes around them. */
@@ -93,6 +95,9 @@ const lengthIn = (head: typeof HEAD, elbow: Vector3, wrist: Vector3, share: numb
   ((lerp(elbow.x, wrist.x, share) - head.x) / head.wide) ** 2 +
   ((lerp(elbow.y, wrist.y, share) - head.y) / head.tall) ** 2 +
   ((lerp(elbow.z, wrist.z, share) - head.z) / head.deep) ** 2;
+
+/** How near to the middle of the body an elbow comes. */
+const MIDLINE = 0.06;
 
 /** Half the thickness of a forearm. */
 const ARM_THICK = 0.035;
@@ -243,14 +248,20 @@ function costOf(task: ArmTask, angles: ArmAngles, elbow: Vector3, wrist: Vector3
     const sunk = ELBOW_ROOM - (task.high - elbow.dot(task.down));
     if (sunk > 0) cost += 25 * (sunk / ELBOW_ROOM) ** 2;
   }
+  // Two elbows never pass each other in front of the chest or the face.
+  if (elbow.z > 0 && elbow.x < MIDLINE) cost += 30 * ((MIDLINE - elbow.x) / MIDLINE) ** 2;
+  // A bar on the front of the shoulders: the elbows point forward and keep it from rolling off.
+  if (task.elbowsUp) return cost + 6 * (Math.max(0, 0.32 - elbow.z) / 0.1) ** 2;
   // Under a weight the elbow stays in line with the hand, which spares the shoulder.
   if (task.load) {
+    // Pulled up to the chin the elbows end level with it, not over the head.
+    if (task.hangs) cost += task.load * 0.002 * Math.max(0, elevation - 95) ** 2;
     const lever = without(elbow.clone().sub(task.grip), task.down).lengthSq();
     cost += (task.load * 1.1 * lever) / 0.03;
     // A weight held up rests on the forearm, so the elbow belongs under it; one that hangs is
-    // pulled from above.
+    // pulled from above, the elbow first.
     const above = task.grip.clone().sub(elbow).dot(task.down);
-    cost += task.load * 9 * Math.max(0, task.hangs ? -above : above);
+    cost += task.load * (task.hangs ? 30 * Math.max(0, -above) : 9 * Math.max(0, above));
   }
   return cost;
 }
@@ -362,10 +373,18 @@ export function elbowPath(shape: ArmShape, tasks: readonly ArmTask[]): number[] 
   const costs = tasks.map((task) =>
     Array.from({ length: CHOICES }, (_, i) => holdArm(shape, task, i * STEP - 180).cost),
   );
-  const starts = (costs[0] ?? [])
+  const first = costs[0] ?? [];
+  // The best start alone is not enough: hanging from a bar the elbows may point back for less, but
+  // then they have to cross in front of the face to get to the ribs. So every low point is tried.
+  const starts = first
     .map((cost, index) => ({ cost, index }))
+    .filter(
+      ({ cost, index }) =>
+        cost <= (first[ring(index - 1, CHOICES)] ?? cost) &&
+        cost <= (first[ring(index + 1, CHOICES)] ?? cost),
+    )
     .sort((a, b) => a.cost - b.cost)
-    .slice(0, 4);
+    .slice(0, 6);
   let best = { total: Number.POSITIVE_INFINITY, path: tasks.map(() => 0) };
   for (const { index } of starts) {
     const candidate = cheapestFrom(costs, index);

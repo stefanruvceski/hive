@@ -1,3 +1,5 @@
+import { Quaternion, Vector3 } from 'three';
+
 import { catalogExercises, inCatalog, muscleList } from './catalog';
 import { exercises, findExercise } from './library';
 import bakedMoves from './moves.json';
@@ -72,6 +74,55 @@ describe('exercise library', () => {
       );
     });
     expect(found).toEqual([]);
+  });
+
+  describe('like the people on photographs', () => {
+    const posesOf = (id: string, count = 24) => {
+      const exercise = findExercise(id);
+      const tracks = moves[id]?.tracks;
+      if (!exercise || !tracks) throw new Error(`no ${id}`);
+      return Array.from({ length: count }, (_, i) =>
+        rig.pose(exercise.move, (exercise.move.duration * i) / count, tracks),
+      );
+    };
+    const heightOf = (pose: ReturnType<typeof posesOf>[number], bone: string) =>
+      pose.bones.get(bone)?.at.y ?? 0;
+
+    it.each(['kb-swing', 'kb-rdl', 'kb-row-double', 'kb-goblet-squat', 'bb-back-squat'])(
+      '%s looks ahead and not at its feet',
+      (id) => {
+        for (const { bones } of posesOf(id)) {
+          const turn = bones.get('head')?.turn;
+          const gaze = new Vector3(0, 0, 1).applyQuaternion(turn ?? new Quaternion());
+          // 33 degrees down at most, bent over as far as it goes.
+          expect(gaze.y).toBeGreaterThan(-0.55);
+        }
+      },
+    );
+
+    it('never crosses the elbows in front of the body on a bar', () => {
+      for (const id of ['bar-chin-up', 'bar-pull-up', 'bb-front-squat', 'kb-upright-row']) {
+        for (const { hands } of posesOf(id)) {
+          expect(hands.L.elbow.x).toBeGreaterThan(0.05);
+          expect(hands.R.elbow.x).toBeLessThan(-0.05);
+        }
+      }
+    });
+
+    it('leads a pull to the chin with the elbows', () => {
+      for (const id of ['kb-upright-row', 'kb-high-pull', 'kb-high-pull-one-arm']) {
+        const top = posesOf(id).reduce((a, b) => (b.hands.R.grip.y > a.hands.R.grip.y ? b : a));
+        expect(top.hands.R.elbow.y).toBeGreaterThan(top.hands.R.grip.y);
+        expect(top.hands.R.grip.y).toBeGreaterThan(heightOf(top, 'chest') + 0.15);
+      }
+    });
+
+    it('holds a bell in the rack at the shoulder', () => {
+      const [start] = posesOf('kb-press');
+      const { grip, shoulder, elbow } = start?.hands.R ?? {};
+      expect((grip?.y ?? 0) - (shoulder?.y ?? 0)).toBeGreaterThan(-0.03);
+      expect(elbow?.y).toBeLessThan(grip?.y ?? 0);
+    });
   });
 
   it('keeps the light catalog in step with the library', () => {
