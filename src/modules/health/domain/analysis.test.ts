@@ -255,4 +255,13 @@ describe('recovery', () => {
       good: true,
     });
   });
+
+  it('does not take days from before the first known workout for rest days', () => {
+    // Eighteen good nights that nothing is known about, then four after a run and four without.
+    const nights = Array.from({ length: 26 }, (_, index) =>
+      wellness(addDays('2026-11-25', index), { hrv: index < 18 ? 90 : 60 }),
+    );
+    const runs = [0, 2, 4, 6].map((index) => activity(addDays('2026-12-12', index), 'Run'));
+    expect(insights(testData({ wellness: nights, activities: runs }), '2026-12-21')).toEqual([]);
+  });
 });

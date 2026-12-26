@@ -22,7 +22,7 @@ import {
   healthWorkoutExercises,
 } from './schema';
 import { readSessions } from './session-store';
-import { addDays, toIsoDate } from '../domain/days';
+import { addDays, mondayOf, toIsoDate } from '../domain/days';
 import { healthData, type HealthData } from '../domain/health-data';
 import { newsFor, type NewsItem } from '../domain/news';
 import { readKg } from '../domain/numbers';
@@ -163,12 +163,44 @@ export function useSetPrefs() {
 
 // ---------------------------------------------------------------- plan
 
+/**
+ * The usual plan changes from now on: weeks trained by the old one get it as their own, or what was
+ * done in them would count as missed, and streaks and badges would go. Weeks before the first
+ * workout logged in the app had no plan to keep.
+ */
+function keepPastWeeks(tx: Pick<ReturnType<typeof getDb>, 'select' | 'insert'>): void {
+  const first = [
+    tx
+      .select({ day: min(healthSessions.date) })
+      .from(healthSessions)
+      .get()?.day,
+    tx
+      .select({ day: min(healthMarks.key) })
+      .from(healthMarks)
+      .where(eq(healthMarks.kind, 'done'))
+      .get()?.day,
+  ]
+    .filter((day) => typeof day === 'string')
+    .sort()[0];
+  if (first === undefined) return;
+  const weeks = byWeek(tx.select().from(healthPlanDays).all());
+  const usual = weeks.get('default') ?? defaultPlan;
+  const thisMonday = mondayOf(toIsoDate(new Date()));
+  for (let week = mondayOf(first); week < thisMonday; week = addDays(week, 7)) {
+    if (weeks.has(week)) continue;
+    tx.insert(healthPlanDays)
+      .values(usual.map((day) => ({ ...day, week })))
+      .run();
+  }
+}
+
 /** Saves the plan of one week, or (`default`) of every week without its own. */
 export function useSavePlan() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ week, days }: { week: string; days: readonly PlanDay[] }) => {
       getDb().transaction((tx) => {
+        if (week === 'default') keepPastWeeks(tx);
         tx.delete(healthPlanDays).where(eq(healthPlanDays.week, week)).run();
         if (days.length > 0) {
           tx.insert(healthPlanDays)

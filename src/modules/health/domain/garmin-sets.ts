@@ -40,6 +40,11 @@ function fields({ exercise, set }: PhoneSet, trust: NameTrust): Json {
 }
 
 const isActive = (set: Json) => set['setType'] === 'ACTIVE';
+/** The sets the watch itself recorded: ones Hive added in an earlier copy have no start. */
+const ofWatch = (sets: readonly Json[]): readonly Json[] => {
+  const started = sets.filter((set) => typeof set['startTime'] === 'string');
+  return started.length > 0 ? started : sets;
+};
 const seconds = (sets: readonly Json[]) =>
   Math.round(sum(sets.map((s) => number(s['duration']) ?? 0)));
 
@@ -76,7 +81,7 @@ export function mergeSets(
     phone: phone.length,
     watch: active.length,
     paired: Math.min(phone.length, active.length),
-    workSeconds: seconds(active),
+    workSeconds: seconds(ofWatch(active)),
     restSeconds: seconds(rests),
     rests: rests.length,
   };

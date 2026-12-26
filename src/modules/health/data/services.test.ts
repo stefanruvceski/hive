@@ -230,6 +230,22 @@ describe('Garmin', () => {
     expect(calls.at(-1)).toMatchObject({ method: 'POST', body: '{"date":"2026-12-22"}' });
   });
 
+  it('makes one workout, however often it is sent before it has a day', async () => {
+    const usual = garmin();
+    let down = true;
+    answers = (call) => (call.path.includes('/schedule/9') && down ? { status: 500 } : usual(call));
+    await signInToGarmin('me@example.com', 'x');
+    const made = () => calls.filter((call) => call.path.endsWith('/workout-service/workout'));
+    const taps = [sendWorkoutToWatch(legs, 90), sendWorkoutToWatch(legs, 90)];
+    for (const tap of taps) await expect(tap).rejects.toThrow('a day');
+    down = false;
+    await sendWorkoutToWatch(legs, 90);
+    expect(made()).toHaveLength(1);
+    // On the calendar now: sending it again is asking for another one.
+    await sendWorkoutToWatch(legs, 90);
+    expect(made()).toHaveLength(2);
+  });
+
   it('gets a new hourly token by itself when the old one is refused', async () => {
     const usual = garmin();
     let refused = false;

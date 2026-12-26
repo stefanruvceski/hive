@@ -102,6 +102,17 @@ export const loggedOn = (data: HealthData, day: string): readonly Session[] =>
 export const isLogged = (session: Session): boolean =>
   session.finished || session.exercises.some((exercise) => exercise.done);
 
+/**
+ * The workouts of ordinary weeks. What to lift next goes on from these: after a lighter week it
+ * would otherwise start from the light bells.
+ */
+export const ordinarySessions = (
+  data: Pick<HealthData, 'sessions' | 'deloadWeeks'>,
+): readonly Session[] =>
+  data.deloadWeeks.size === 0
+    ? data.sessions
+    : data.sessions.filter((session) => !data.deloadWeeks.has(mondayOf(session.date)));
+
 /** Rows of the days `from`…`to`, both included. */
 export const between = <T extends { date: string }>(
   rows: readonly T[],

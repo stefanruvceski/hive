@@ -35,7 +35,9 @@ import {
 import { putSession, readSession } from './session-store';
 import { useSyncHealth } from './sync';
 import { useCopyToWatch } from './watch-queries';
-import { toIsoDate } from '../domain/days';
+import { analyzeWeek } from '../domain/analysis';
+import { addDays, mondayOf, toIsoDate } from '../domain/days';
+import { planFor } from '../domain/health-data';
 import { readOldBackup } from '../domain/old-backup';
 import { readPhoneHealth } from '../domain/phone-health';
 import { defaultPlan } from '../domain/plan';
@@ -305,6 +307,87 @@ describe('Health Connect records', () => {
     expect(found.nights[0]?.stages.map((stage) => stage.kind)).toEqual(['deep', 'awake', 'light']);
     expect(found.weights).toEqual([{ date: '2026-12-22', kg: 81, source: 'health-connect' }]);
   });
+});
+
+it('counts a night that two apps wrote only once', () => {
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
+  const found = readPhoneHealth({
+    steps: [],
+    sleep: [
+      { startTime: at(22, 0), endTime: at(22, 6) },
+      { startTime: at(21, 23), endTime: at(22, 7) },
+      { startTime: at(22, 14), endTime: at(22, 15) },
+    ],
+    weights: [],
+    hrv: [],
+    restingHr: [],
+  });
+  expect(found.days[0]?.sleepSeconds).toBe(9 * 3600);
+  expect(found.nights).toHaveLength(1);
+});
+
+it('keeps a night on the clock of the place it was slept at', () => {
+  // 23:30 – 07:00 in Tokyo, read at home after the trip.
+  const tokyo = { totalSeconds: 9 * 3600 };
+  const [night] = readPhoneHealth({
+    steps: [],
+    sleep: [
+      {
+        startTime: '2026-12-21T14:30:00Z',
+        endTime: '2026-12-21T22:00:00Z',
+        startZoneOffset: tokyo,
+        endZoneOffset: tokyo,
+      },
+    ],
+    weights: [],
+    hrv: [],
+    restingHr: [],
+  }).nights;
+  expect(night).toMatchObject({ date: '2026-12-22', offsetMinutes: 540 });
+});
+
+describe('a new usual plan', () => {
+  const lastWeek = addDays(mondayOf(toIsoDate(new Date())), -7);
+  const tuesday = addDays(lastWeek, 1);
+  const rested = defaultPlan.map((day) => ({ ...day, kind: 'walk' as const, title: 'Walk' }));
+
+  it('leaves what was done under the old one as it was', async () => {
+    getDb().transaction((tx) =>
+      putSession(tx, session(tuesday, [exercise('kb-swing', [[16, 10]])])),
+    );
+    const today = toIsoDate(new Date());
+    const before = analyzeWeek(await data(), lastWeek, today).summary;
+    expect(before.done).toBe(1);
+    await runMutation(useSavePlan, { week: 'default', days: rested });
+    const now = await data();
+    expect(analyzeWeek(now, lastWeek, today).summary).toEqual(before);
+    expect(planFor(now, today)?.kind).toBe('walk');
+    // A second change keeps the first plan there, too.
+    await runMutation(useSavePlan, { week: 'default', days: [...defaultPlan].reverse() });
+    expect(analyzeWeek(await data(), lastWeek, today).summary).toEqual(before);
+  });
+
+  it('is the plan of all weeks while nothing was logged in the app', async () => {
+    await runMutation(useSavePlan, { week: 'default', days: rested });
+    expect((await data()).weekPlans.size).toBe(0);
+  });
+});
+
+it('goes back to the usual bells after a lighter week', async () => {
+  const swing = (kg: number, id: string) => [exercise('kb-swing', [[kg, 8]], { id })];
+  getDb().transaction((tx) => {
+    putSession(tx, session('2026-12-08', swing(24, 'usual')));
+    putSession(tx, session('2026-12-15', swing(16, 'lighter')));
+  });
+  await runMutation<Mark, void>(useMark, { kind: 'deload', key: '2026-12-14', on: true });
+  const id = await runMutation(useStartWorkout, {
+    data: await data(),
+    date: '2026-12-22',
+    kind: 'strength-legs' as const,
+    title: 'Legs',
+  });
+  const sets = readSession(id)?.exercises[0]?.sets.filter((set) => !set.warmup);
+  expect(sets).toMatchObject([{ kg: 24, reps: 9 }]);
 });
 
 it('reads only the last months for Home, and still knows when it all began', async () => {
