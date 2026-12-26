@@ -19,7 +19,10 @@ describe('backupTables', () => {
     expect(new Set(listed).size).toBe(listed.length);
     for (const table of [
       ...tablesOf(habits),
-      ...tablesOf(health).filter((table) => table !== health.healthSyncs),
+      // About this phone right now, not the user's data (backup-tables.ts).
+      ...tablesOf(health).filter(
+        (table) => table !== health.healthSyncs && table !== health.healthTimers,
+      ),
       ...tablesOf(money),
       ...tablesOf(split),
       ...tablesOf(wallet),

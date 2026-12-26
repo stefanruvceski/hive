@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -27,11 +27,18 @@ import { inCatalog } from '../../../exercises/catalog';
 import type { ReadyWorkout } from '../../../exercises/ready';
 import { FigureView } from '../../../figure/figure-view';
 
+/** Where the clock is, and when the workout began. */
+export type Progress = { clock: ClockState; startedAt: string };
+
 type Props = {
   workout: ReadyWorkout;
   /** The bell of each station. */
   kg: readonly number[];
   saving: boolean;
+  /** Where an interrupted workout goes on. */
+  from: Progress | null;
+  /** Called at every step, so nothing is lost when the phone closes the app. */
+  onStep: (progress: Progress) => void;
   /**
    * How many times each station was done, and when the clock started. The screen is left through
    * `leave`: any other way asks first, because what was done is saved only at the end.
@@ -40,9 +47,13 @@ type Props = {
 };
 
 /** The clock: what to do now, for how long, and what comes next. */
-export function Clock({ workout, kg, saving, onDone }: Props) {
-  const [startedAt] = useState(() => new Date().toISOString());
-  const [state, setState] = useState<ClockState>(() => startClock(workout, Date.now()));
+export function Clock({ workout, kg, saving, from, onStep, onDone }: Props) {
+  const [startedAt] = useState(() => from?.startedAt ?? new Date().toISOString());
+  const [state, setState] = useState<ClockState>(
+    () => from?.clock ?? startClock(workout, Date.now()),
+  );
+  const step = useEffectEvent((clock: ClockState) => onStep({ clock, startedAt }));
+  useEffect(() => step(state), [state]);
   const amrap = workout.style === 'amrap';
   const advance = (counted = true) => {
     const next = nextStretch(state, Date.now(), counted);
@@ -69,7 +80,7 @@ export function Clock({ workout, kg, saving, onDone }: Props) {
   const upcoming = state.stretches.slice(state.at + 1).find((entry) => entry.kind === 'work');
   const next = upcoming ? inCatalog(workout.stations[upcoming.station]?.exerciseId ?? '') : null;
 
-  const leave = useConfirmDiscard(state.done);
+  const leave = useConfirmDiscard(state.done, from !== null && total > 0);
   const finish = () => {
     if (total > 0) onDone(state.done, startedAt, leave);
     else leave(goBack);

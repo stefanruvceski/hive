@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { and, asc, desc, eq, gte, inArray, lt, min } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, like, lt, min } from 'drizzle-orm';
 
 import { useToday } from '@/hooks/use-today';
 import { getDb } from '@/lib/db/client';
@@ -23,6 +23,7 @@ import {
 } from './schema';
 import { readSessions } from './session-store';
 import { addDays, mondayOf, toIsoDate } from '../domain/days';
+import { deletedWeightKey } from '../domain/deleted-weight';
 import { healthData, type HealthData } from '../domain/health-data';
 import { newsFor, type NewsItem } from '../domain/news';
 import { readKg } from '../domain/numbers';
@@ -318,17 +319,31 @@ export function useSetWeight() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ date, kg }: { date: string; kg: number | null }) => {
-      const db = getDb();
-      if (kg === null) {
-        db.delete(healthWeights).where(eq(healthWeights.date, date)).run();
-        return;
-      }
-      if (readKg(String(kg)) === null) throw new Error('That is not a weight.');
-      const row = { date, kg, source: 'manual' as const };
-      db.insert(healthWeights)
-        .values(row)
-        .onConflictDoUpdate({ target: healthWeights.date, set: row })
-        .run();
+      if (kg !== null && readKg(String(kg)) === null) throw new Error('That is not a weight.');
+      getDb().transaction((tx) => {
+        const ofDay = and(
+          eq(healthMarks.kind, 'weight-deleted'),
+          like(healthMarks.key, deletedWeightKey(date, '%')),
+        );
+        if (kg === null) {
+          const old = tx.select().from(healthWeights).where(eq(healthWeights.date, date)).get();
+          if (!old) return;
+          tx.delete(healthWeights).where(eq(healthWeights.date, date)).run();
+          // intervals.icu or the phone may still have it, and would send it again.
+          const key = deletedWeightKey(date, old.kg);
+          tx.insert(healthMarks)
+            .values({ kind: 'weight-deleted', key, date: toIsoDate(new Date()) })
+            .onConflictDoNothing()
+            .run();
+          return;
+        }
+        tx.delete(healthMarks).where(ofDay).run();
+        const row = { date, kg, source: 'manual' as const };
+        tx.insert(healthWeights)
+          .values(row)
+          .onConflictDoUpdate({ target: healthWeights.date, set: row })
+          .run();
+      });
     },
     onSettled: () => refreshHealth(queryClient),
   });

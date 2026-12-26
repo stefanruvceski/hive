@@ -7,10 +7,18 @@ import { readSecret } from '@/lib/secrets';
 
 import { HealthHome } from './index';
 import { fetchIntervals } from '../../data/intervals-client';
-import { healthActivities, healthNights, healthWeights, healthWellness } from '../../data/schema';
+import {
+  healthActivities,
+  healthNights,
+  healthTimers,
+  healthWeights,
+  healthWellness,
+} from '../../data/schema';
 import { readSessions } from '../../data/session-store';
+import { startClock } from '../../domain/clock';
 import { addDays } from '../../domain/days';
 import { activity, exercise, night, session, wellness } from '../../domain/test-data';
+import { readyWorkouts } from '../../exercises/ready';
 import { renderHealth, storeSession } from '../testing';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
@@ -318,5 +326,27 @@ describe('HealthHome', () => {
     await user.press(screen.getByTestId('health-weight-date'));
     await user.press(screen.getByTestId('health-weight-date-picker'));
     expect(screen.getByTestId('health-weight-future')).toBeOnTheScreen();
+  });
+
+  it('leads back into a workout against the clock that the phone closed the app on', async () => {
+    const workout = readyWorkouts[0]!;
+    const clock = { ...startClock(workout, Date.now()), at: 0 };
+    getDb()
+      .insert(healthTimers)
+      .values({
+        workoutId: workout.id,
+        kg: workout.stations.map(() => 16),
+        clock: { ...clock, done: clock.done.map((_, index) => (index === 0 ? 3 : 0)) },
+        startedAt: new Date().toISOString(),
+        savedAt: new Date().toISOString(),
+      })
+      .run();
+    await renderHealth(<HealthHome />);
+    expect(await screen.findByTestId('health-unfinished')).toHaveTextContent(/3 sets done/);
+    await user.press(screen.getByTestId('health-unfinished-open'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/health/timer/[id]',
+      params: { id: workout.id },
+    });
   });
 });

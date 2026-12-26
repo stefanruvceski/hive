@@ -14,6 +14,8 @@ export const healthKeys = {
   /** News already dismissed. */
   news: () => [...healthKeys.all, 'news'] as const,
   syncs: () => [...healthKeys.all, 'syncs'] as const,
+  /** Ready workouts that are not finished. */
+  timers: () => [...healthKeys.all, 'timers'] as const,
   accounts: () => [...healthKeys.all, 'accounts'] as const,
   /** What the coach's key can use; goes with the accounts. */
   coachModels: () => [...healthKeys.accounts(), 'models'] as const,

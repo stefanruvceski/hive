@@ -66,3 +66,18 @@ export const pauseClock = (state: ClockState, now: number): ClockState =>
 
 export const resumeClock = (state: ClockState, now: number): ClockState =>
   state.left === null ? state : { ...state, until: now + state.left, left: null };
+
+/**
+ * The clock again after the phone closed the app. It waits for the user: whoever comes back is not
+ * at the bell yet. A stretch that ended meanwhile starts over; the time of an AMRAP goes on without
+ * the app, as on any clock.
+ */
+export function restoreClock(state: ClockState, amrap: boolean, now: number): ClockState {
+  if (state.finished || state.left !== null) return state;
+  if (state.at === -1) return { ...state, until: now + LEAD_IN * 1000 };
+  if (state.until === null) return state;
+  const left = state.until - now;
+  if (left > 0) return { ...state, until: null, left };
+  if (amrap) return { ...state, at: state.at + 1, until: null, finished: true };
+  return { ...state, until: null, left: (state.stretches[state.at]?.seconds ?? 0) * 1000 };
+}

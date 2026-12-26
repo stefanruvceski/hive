@@ -9,7 +9,7 @@ import { readSecret } from '@/lib/secrets';
 
 import { fetchIntensity } from './garmin-personal';
 import * as phone from './health-connect';
-import { healthDataQuery, readHealth, useSetPrefs } from './health-queries';
+import { healthDataQuery, readHealth, useSetPrefs, useSetWeight } from './health-queries';
 import { fetchIntervals } from './intervals-client';
 import { healthIntensity, healthSyncs } from './schema';
 import { putSession } from './session-store';
@@ -189,4 +189,34 @@ it('forgets the last read of Health Connect when it is turned off', async () => 
   expect(getDb().select().from(healthSyncs).all()).toHaveLength(1);
   await runMutation(useConnectPhoneHealth, false);
   expect(getDb().select().from(healthSyncs).all()).toEqual([]);
+});
+
+describe('a weight deleted in Hive', () => {
+  const day = addDays(today, -3);
+  const weights = () => readHealth().weights.map(({ date, kg }) => [date, kg]);
+  const watch = (kg: number) => ({ date: day, kg, source: 'watch' as const });
+
+  beforeEach(async () => {
+    connect('health.intervals');
+    fromWatch({ weights: [watch(82.4)] });
+    await sync();
+    await runMutation(useSetWeight, { date: day, kg: null });
+  });
+
+  it('stays deleted although the service still has it', async () => {
+    await sync();
+    expect(weights()).toEqual([]);
+  });
+
+  it('makes room for a new weigh-in of that day', async () => {
+    fromWatch({ weights: [watch(81.6)] });
+    await sync();
+    expect(weights()).toEqual([[day, 81.6]]);
+  });
+
+  it('comes back when the user types it again', async () => {
+    await runMutation(useSetWeight, { date: day, kg: 82.4 });
+    await sync();
+    expect(weights()).toEqual([[day, 82.4]]);
+  });
 });

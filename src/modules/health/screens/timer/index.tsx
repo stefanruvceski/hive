@@ -1,6 +1,6 @@
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -9,17 +9,27 @@ import { Chips } from '@/components/ui/form-fields';
 import { ModuleScreen } from '@/components/ui/module-screen';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { showSnackbar } from '@/components/ui/snackbar';
+import { TextButton } from '@/components/ui/text-button';
 import { Spacing } from '@/constants/theme';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { goBack } from '@/utils/navigation';
+import { countLabel } from '@/utils/plural';
 import { firstParam } from '@/utils/route-params';
 
-import { Clock } from './components/clock';
+import { Clock, type Progress } from './components/clock';
 import { Card } from '../../components/card';
 import { ExerciseThumb } from '../../components/exercise-thumb';
 import { HealthPage } from '../../components/health-page';
 import { useLogReady } from '../../data/session-queries';
+import {
+  type TimerDraft,
+  useForgetTimer,
+  useKeepTimer,
+  useUnfinishedTimers,
+} from '../../data/timer-queries';
+import { restoreClock } from '../../domain/clock';
+import { clockOf } from '../../domain/days';
 import type { HealthData } from '../../domain/health-data';
 import { formatKg } from '../../domain/numbers';
 import { inCatalog, muscleList } from '../../exercises/catalog';
@@ -50,6 +60,12 @@ export function TimerScreen() {
   );
 }
 
+/** The time the app was closed is not part of the workout. */
+const resumedStart = ({ clock, startedAt, savedAt }: TimerDraft): string =>
+  clock.finished
+    ? startedAt
+    : new Date(Date.now() - (Date.parse(savedAt) - Date.parse(startedAt))).toISOString();
+
 const amountOf = (reps: number, perSide: boolean | undefined) =>
   reps === 0 ? 'as many as you can' : `${reps} reps${perSide ? ' each side' : ''}`;
 
@@ -62,6 +78,23 @@ function Ready({ workout, data }: { workout: ReadyWorkout; data: HealthData }) {
     workout.stations.map((station) => bellFor(station.load, bells)),
   );
   const [running, setRunning] = useState(false);
+  const [from, setFrom] = useState<Progress | null>(null);
+  const keep = useKeepTimer();
+  const forget = useForgetTimer();
+  const unfinished = useUnfinishedTimers().find(({ draft }) => draft.workoutId === workout.id);
+
+  // Saved, ended or left: the only way it stays is that the phone closes the app.
+  const forgetIt = useEffectEvent(() => forget.mutate(workout.id));
+  useEffect(() => (running ? () => forgetIt() : undefined), [running]);
+
+  const goOn = (draft: TimerDraft) => {
+    setKg(draft.kg);
+    setFrom({
+      clock: restoreClock(draft.clock, workout.style === 'amrap', Date.now()),
+      startedAt: resumedStart(draft),
+    });
+    setRunning(true);
+  };
 
   useEffect(() => {
     if (!running) return;
@@ -77,6 +110,10 @@ function Ready({ workout, data }: { workout: ReadyWorkout; data: HealthData }) {
         workout={workout}
         kg={kg}
         saving={log.isPending}
+        from={from}
+        onStep={({ clock, startedAt }) =>
+          keep.mutate({ workoutId: workout.id, kg, clock, startedAt })
+        }
         onDone={(done, startedAt, leave) =>
           guard((release) =>
             log.mutate(
@@ -100,6 +137,26 @@ function Ready({ workout, data }: { workout: ReadyWorkout; data: HealthData }) {
   }
   return (
     <>
+      {unfinished ? (
+        <Card
+          title="Not finished"
+          value={countLabel(unfinished.sets, 'set')}
+          about={`The app was closed in the middle of it, at ${clockOf(new Date(unfinished.draft.savedAt))}. Start below begins from zero.`}
+          testID="health-timer-unfinished">
+          <PrimaryButton
+            label="Continue"
+            onPress={() => goOn(unfinished.draft)}
+            testID="health-timer-continue"
+          />
+          <TextButton
+            label="Discard"
+            align="start"
+            destructive
+            onPress={() => forget.mutate(workout.id)}
+            testID="health-timer-discard"
+          />
+        </Card>
+      ) : null}
       <Card
         title={styleNames[workout.style]}
         value={`${readyMinutes(workout)} min`}

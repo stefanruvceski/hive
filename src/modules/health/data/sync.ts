@@ -15,6 +15,7 @@ import { healthKeys, healthMutations, refreshHealth } from './keys';
 import {
   healthActivities,
   healthIntensity,
+  healthMarks,
   healthNights,
   healthPrefs,
   healthSessions,
@@ -24,6 +25,7 @@ import {
 } from './schema';
 import { serviceMessage } from './service-error';
 import { addDays, momentOf, toIsoDate } from '../domain/days';
+import { isDeletedWeight } from '../domain/deleted-weight';
 import { activitiesOn, type HealthData } from '../domain/health-data';
 import { doneExercises } from '../domain/strength';
 import { isStrengthType, type Weight, type Wellness } from '../domain/types';
@@ -107,7 +109,7 @@ function putWellness(
   }
 }
 
-/** What the user typed stays; Garmin's scale wins over Health Connect. */
+/** What the user typed or deleted stays so; Garmin's scale wins over Health Connect. */
 function putWeights(tx: Database, run: Run, weights: readonly Weight[]) {
   const known = byDay(
     tx
@@ -116,7 +118,14 @@ function putWeights(tx: Database, run: Run, weights: readonly Weight[]) {
       .where(gte(healthWeights.date, firstDayOf(weights)))
       .all(),
   );
+  const deleted = tx
+    .select({ key: healthMarks.key })
+    .from(healthMarks)
+    .where(eq(healthMarks.kind, 'weight-deleted'))
+    .all()
+    .map((mark) => mark.key);
   for (const weight of weights) {
+    if (isDeletedWeight(weight, deleted)) continue;
     const old = known.get(weight.date);
     const keeps =
       old?.source === 'manual' || (old?.source === 'watch' && weight.source !== 'watch');

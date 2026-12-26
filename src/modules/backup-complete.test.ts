@@ -20,6 +20,7 @@ const leftOut = [
   'core_event_failures',
   'core_events',
   'health_syncs',
+  'health_timers',
   'home_app_usage',
   'settings',
 ];
