@@ -23,7 +23,7 @@ import type { Exercise } from './types';
 const base = { equipment: 'kettlebell', weights: 1 } as const;
 
 const twoHands = {
-  back: { both: at.reach(-36, 0, 0.97), swing: 22 },
+  back: { both: at.reach(-30, 0, 0.97), swing: 22 },
   low: { both: at.reach(2, 0, 1), swing: 0 },
   mid: { both: at.reach(42, 0, 1.02), swing: -6 },
   top: { both: at.reach(84, 0, 1.02), swing: -6 },
@@ -41,7 +41,8 @@ const leftHand = {
   top: { handL: at.reach(84, -8, 1.03), palmL: -75, swingL: -6 },
 } satisfies Record<string, Pose>;
 const hands = {
-  back: { ...rightHand.back, ...leftHand.back },
+  // Side by side: two bells do not fit through one another.
+  back: { hand: at.reach(-29, 15, 1), palm: -80, swing: 18 },
   low: { ...rightHand.low, ...leftHand.low },
   mid: { ...rightHand.mid, ...leftHand.mid },
   top: { ...rightHand.top, ...leftHand.top },
@@ -54,7 +55,7 @@ const swingMain = {
 
 const goblet: Pose = { both: at.goblet };
 /** At arm's length in front of the thighs, not in them. */
-const hang: Pose = { both: at.reach(10, 0, 0.98), swing: 0 };
+const hang: Pose = { both: at.reach(23, 0, 0.98), swing: 0 };
 const sides: Pose = { hand: at.side, palm: 0, swing: 0 };
 const suitcase: Pose = { handR: at.side, palmR: 0, swingR: 0, ...freeLeft };
 const straightDown: Pose = { hand: at.reach(8, 80, 1), palm: -20, swing: 0 };
@@ -125,7 +126,7 @@ const swings: readonly Exercise[] = [
       'Hike both at once and drive with the hips.',
       'Let them float to chest height side by side, then fold again.',
     ],
-    move: swingWith(hands, { hands: 'LR' }, feet(0.29, 16)),
+    move: swingWith(hands, { hands: 'LR' }, feet(0.33, 22)),
   },
   {
     ...base,
@@ -144,8 +145,8 @@ const swings: readonly Exercise[] = [
       twoHands,
       { hold: 'handle' },
       {
-        footL: [0.22, 0.06, 12],
-        footR: [-0.22, -0.2, -14, 0, 8],
+        footL: [0.26, 0.06, 20],
+        footR: [-0.26, -0.18, -22, 0, 8],
       },
     ),
   },
@@ -162,7 +163,7 @@ const swings: readonly Exercise[] = [
     ],
     move: sequence(
       [
-        [0, { ...pickUp, both: at.reach(18, 0, 1), swing: -14, ...feet(0.2) }, 0.5],
+        [0, { ...pickUp, both: at.reach(18, 0, 1), swing: -14, ...feet(0.25, 22) }, 0.5],
         [0.45, { ...pickUp, both: at.reach(18, 0, 1), swing: -14 }, 0.6],
         [0.4, { ...hinge, ...twoHands.back }, 0.85],
         [
@@ -354,7 +355,7 @@ const hinges: readonly Exercise[] = [
       {
         ...stand,
         ...hang,
-        both: at.reach(15, 0, 0.98),
+        both: at.reach(22, 0, 0.98),
         footL: [0.11, 0.04, 6],
         footR: [-0.13, -0.2, -8, 0, 22],
         weightR: 0.25,
@@ -517,7 +518,7 @@ const squats: readonly Exercise[] = [
         pelvis: [16, 0, 0],
         spine: [2, 0, 0],
         head: [-8, 0, 0],
-        both: at.reach(2, 0, 0.98),
+        both: at.reach(8, 0, 0.98),
       },
       {},
       { hold: 'handle', hangs: true },
@@ -588,7 +589,7 @@ const squats: readonly Exercise[] = [
         pelvis: [28, 0, 0],
         spine: [14, 0, 0],
         head: [-9, 0, 0],
-        both: at.chest(0, 0.1, 0.44),
+        both: at.chest(0, 0.18, 0.48),
         footR: [-0.11, 0.56, -4, 0.2, -24],
         weightR: 0,
       },
@@ -711,15 +712,15 @@ const sideDown: Pose = { hip: [0.65, 0.59, -0.18], pelvis: [30, 0, 0], head: [-8
 // A bell that goes under the front thigh, from hand to hand.
 const under: Pose = { hip: [0, 0.57, -0.4], pelvis: [46, 0, 0], spine: [16, 0, 0], palm: -80 };
 const bellRight: Pose = {
-  passed: [-0.24, 0.33, -0.04],
-  handR: at.room(0.24, 0.33, -0.04),
+  passed: [-0.24, 0.33, 0.08],
+  handR: at.room(0.24, 0.33, 0.08),
   gripR: 1,
 };
 const bellLeft: Pose = { passed: [0.36, 0.33, -0.06], handL: at.room(0.36, 0.33, -0.06), gripL: 1 };
 const bellBelow: Pose = {
-  passed: [0.08, 0.26, -0.2],
-  handL: at.room(0.12, 0.26, -0.2),
-  handR: at.room(-0.04, 0.26, -0.2),
+  passed: [0.1, 0.26, -0.19],
+  handL: at.room(0.14, 0.26, -0.19),
+  handR: at.room(-0.06, 0.26, -0.19),
   grip: 1,
 };
 const nearLeft: Pose = { handL: at.room(0.34, 0.5, 0.12), gripL: 0.3 };
@@ -989,7 +990,7 @@ const lunges: readonly Exercise[] = [
         [
           0.7,
           {
-            hip: [0.06, 0.58, -0.2],
+            hip: [0.06, 0.6, -0.2],
             pelvis: [14, 0, 0],
             ...goblet,
             footR: [0.3, -0.6, -18, 0, 58],
@@ -997,7 +998,7 @@ const lunges: readonly Exercise[] = [
           },
           1,
         ],
-        [0.2, { hip: [0.06, 0.58, -0.2], pelvis: [14, 0, 0], ...goblet }, 1],
+        [0.2, { hip: [0.06, 0.6, -0.2], pelvis: [14, 0, 0], ...goblet }, 1],
         [
           0.65,
           {
@@ -1088,8 +1089,8 @@ const hips: readonly Exercise[] = [
       'Squeeze for a second and lower slowly.',
     ],
     move: lifts(
-      { ...lie, both: at.chest(0, -0.43, 0.3), swing: 0 },
-      { ...bridge, both: at.chest(0, -0.43, 0.31) },
+      { ...lie, both: at.chest(0, -0.41, 0.36), swing: 0 },
+      { ...bridge, both: at.chest(0, -0.42, 0.34) },
       { hold: 0.7 },
       { hold: 'horns', balance: 0, props: [{ kind: 'mat', at: [0, 0.012, 0] }] },
     ),
@@ -1110,14 +1111,14 @@ const hips: readonly Exercise[] = [
     move: lifts(
       {
         ...lie,
-        both: at.chest(0.05, -0.41, 0.3),
+        both: at.chest(0.06, -0.38, 0.39),
         footL: [0.1, 0.44, 4],
         footR: [-0.1, 0.62, 0, 0.42, -30],
         weightR: 0,
       },
       {
         ...bridge,
-        both: at.chest(0.05, -0.41, 0.31),
+        both: at.chest(0.05, -0.41, 0.34),
         footL: [0.1, 0.44, 4],
         footR: [-0.1, 0.78, 0, 0.52, -40],
         weightR: 0,
@@ -1145,14 +1146,14 @@ const hips: readonly Exercise[] = [
         spine: [6, 0, 0],
         head: [16, 0, 0],
         foot: [0.17, 0.42, 8],
-        both: at.chest(0, -0.3, 0.37),
+        both: at.chest(0, -0.27, 0.43),
       },
       {
         hip: [0, 0.45, 0.02],
         pelvis: [-88, 0, 0],
         spine: [4, 0, 0],
         head: [34, 0, 0],
-        both: at.chest(0, -0.43, 0.31),
+        both: at.chest(0, -0.42, 0.34),
       },
       { hold: 0.7 },
       {

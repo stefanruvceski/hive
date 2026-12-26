@@ -4,7 +4,7 @@ import bakedMoves from './moves.json';
 import { thumbs } from './thumbs';
 import { muscles } from './types';
 import body from '../../../../assets/figure/body.json';
-import { reviewMove } from '../figure/review';
+import { reviewMove, reviewOverlaps, TOUCHING } from '../figure/review';
 import { Rig } from '../figure/rig';
 import type { BodyData, Tracks } from '../figure/types';
 
@@ -59,6 +59,20 @@ describe('exercise library', () => {
       }
     },
   );
+
+  // Rods and balls stand in for the skin, so this is rough: 2.2 cm on them is about 1 cm of skin.
+  it('keeps bells and forearms out of the body, and bells out of each other', () => {
+    // Around the outside of its own knee, the arm really presses against the leg.
+    const pressing: Record<string, number> = { 'kb-figure-eight': 3.2 };
+    const found = exercises.flatMap(({ id, move }) => {
+      const tracks = moves[id]?.tracks;
+      if (!tracks) throw new Error(`${id} is not baked`);
+      return reviewOverlaps(rig, move, tracks, pressing[id] ?? TOUCHING).map(
+        ({ what, deep, time }) => `${id}: ${what}, ${deep} cm at ${time.toFixed(2)} s`,
+      );
+    });
+    expect(found).toEqual([]);
+  });
 
   it('keeps the light catalog in step with the library', () => {
     expect(catalogExercises.map(({ id }) => id)).toEqual(exercises.map(({ id }) => id));

@@ -14,8 +14,8 @@ the tools that made the files in `assets/figure/` and `assets/exercises/`.
 1. Add it to a file in `src/modules/health/exercises/`. Say only where the hips, trunk, feet and hands
    are at a few moments (`poses.ts` has the common ones). Elbows, shoulder blades, forearm rotation and
    balance are worked out by `src/modules/health/figure/rig.ts`.
-2. `pnpm figure:bake` prints every joint that would leave the range of a healthy person. Fix the
-   positions, never the limits.
+2. `pnpm figure:bake` prints every joint that would leave the range of a healthy person, and where a
+   bell or a forearm goes into the body. Fix the positions, never the limits.
 3. `pnpm figure:thumbs <id>`, look at the picture, then run it without an id to refresh `thumbs.ts`.
 4. `pnpm test src/modules/health/exercises` checks all of it again.
 
@@ -30,6 +30,8 @@ A few things the keys can say that are easy to miss (`types.ts` has all of them)
 - `shrug` lifts the shoulders. The hands follow when they hang at `at.reach(…, 1)`.
 - Straight legs swing in an arc: give `straightLegs(hip, angle)` at a few angles, or the knees bend.
 - A bell over the hand stops on the forearm by itself, whatever `swing` says and however heavy it is.
+  Held by the horns it leans out in front of the forearms, or `behind` them; `upsideDown` puts the ball
+  above the hands, as in a halo.
 
 On the phone a repetition is worked out once and then played from memory (`reel.ts`), 60 steps a second.
 

@@ -427,7 +427,7 @@ const barbells: readonly Exercise[] = [
     ],
     move: lifts(
       { ...bent, both: at.reach(2, 0, 0.94), ...feet(0.16, 10) },
-      { ...bent, both: at.chest(0, -0.34, 0.18) },
+      { ...bent, both: at.chest(0, -0.32, 0.215) },
       {},
       long(0.27, { hangs: true }),
     ),
@@ -451,14 +451,14 @@ const barbells: readonly Exercise[] = [
         spine: [6, 0, 0],
         head: [16, 0, 0],
         foot: [0.17, 0.42, 8],
-        both: at.chest(0, -0.47, 0.18),
+        both: at.chest(0, -0.46, 0.2),
       },
       {
         hip: [0, 0.45, 0.02],
         pelvis: [-88, 0, 0],
         spine: [4, 0, 0],
         head: [34, 0, 0],
-        both: at.chest(0, -0.48, 0.17),
+        both: at.chest(0, -0.47, 0.185),
       },
       { hold: 0.7 },
       long(0.3, {

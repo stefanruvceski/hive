@@ -14,6 +14,9 @@ export type HandHold =
   /** Flat on a surface. */
   | { kind: 'planted'; thumb: Vector3; palm: Vector3 };
 
+/** A round limb between two joints, in the chest's frame. */
+export type Rod = { from: Vector3; to: Vector3; thick: number };
+
 export type ArmTask = {
   /** The middle of the grip. */
   grip: Vector3;
@@ -26,6 +29,8 @@ export type ArmTask = {
   hangs?: boolean;
   /** The shoulder pulled up, in degrees. */
   shrug?: number;
+  /** Thighs and shins: the arm goes around them. */
+  legs?: readonly Rod[];
   /** How high above the floor the chest is; an elbow lies on the floor, not in it. */
   high?: number;
 };
@@ -88,6 +93,16 @@ const lengthIn = (head: typeof HEAD, elbow: Vector3, wrist: Vector3, share: numb
   ((lerp(elbow.x, wrist.x, share) - head.x) / head.wide) ** 2 +
   ((lerp(elbow.y, wrist.y, share) - head.y) / head.tall) ** 2 +
   ((lerp(elbow.z, wrist.z, share) - head.z) / head.deep) ** 2;
+
+/** Half the thickness of a forearm. */
+const ARM_THICK = 0.035;
+
+/** How far a point is from the line between two joints. */
+export function fromRod(point: Vector3, from: Vector3, to: Vector3): number {
+  const along = to.clone().sub(from);
+  const share = clamp(point.clone().sub(from).dot(along) / along.lengthSq(), 0, 1);
+  return along.multiplyScalar(share).add(from).distanceTo(point);
+}
 
 /** Half the thickness of an elbow. */
 const ELBOW_ROOM = 0.05;
@@ -217,6 +232,12 @@ function costOf(task: ArmTask, angles: ArmAngles, elbow: Vector3, wrist: Vector3
   for (const share of [0.15, 0.4, 0.65, 0.9]) {
     const near = lengthIn(HEAD, elbow, wrist, share);
     if (near < 1) cost += 6 * (1 - near);
+  }
+  for (const { from, to, thick } of task.legs ?? []) {
+    for (const share of [0, 0.25, 0.5, 0.75, 1]) {
+      const sunk = thick + ARM_THICK - fromRod(elbow.clone().lerp(wrist, share), from, to);
+      if (sunk > 0) cost += 25 * (sunk / 0.04) ** 2;
+    }
   }
   if (task.high !== undefined) {
     const sunk = ELBOW_ROOM - (task.high - elbow.dot(task.down));

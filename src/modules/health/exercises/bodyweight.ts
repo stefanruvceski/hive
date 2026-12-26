@@ -30,9 +30,9 @@ const pushMain = {
   main: ['chest', 'triceps'],
   helping: ['front_delts', 'serratus', 'abs'],
 } as const;
-const palms = (x: number, z = 0.475, y = 0.022): Pose => ({ hand: at.room(x, y, z), fingers: 8 });
+const palms = (x: number, z = 0.475, y = 0.032): Pose => ({ hand: at.room(x, y, z), fingers: 8 });
 /** Arms resting on the floor beside a lying body. */
-const flat: Pose = { hand: at.room(0.42, 0.05, -0.04), palm: -60, grip: 0 };
+const flat: Pose = { hand: at.room(0.47, 0.05, -0.06), palm: -60, grip: 0 };
 
 const pushes: readonly Exercise[] = [
   {
@@ -98,8 +98,8 @@ const pushes: readonly Exercise[] = [
       'Push away. The higher the bench, the easier it gets.',
     ],
     move: reps(
-      { ...plank, hip: [0, 0.68, -0.06], pelvis: [54, 0, 0], ...palms(0.25, 0.36, 0.45) },
-      { hip: [0, 0.5, -0.06], pelvis: [63, 0, 0], head: [-8, 0, 0], ...palms(0.25, 0.36, 0.45) },
+      { ...plank, hip: [0, 0.68, -0.06], pelvis: [54, 0, 0], ...palms(0.25, 0.36, 0.455) },
+      { hip: [0, 0.5, -0.06], pelvis: [63, 0, 0], head: [-8, 0, 0], ...palms(0.25, 0.36, 0.455) },
       {},
       { ...onHands, props: [{ kind: 'bench', at: [0, 0.42, 0.42], size: [1, 0.08, 0.3] }] },
     ),
@@ -154,7 +154,7 @@ const pushes: readonly Exercise[] = [
         pelvis: [-4, 0, 0],
         spine: [2, 0, 0],
         head: [0, 0, 0],
-        hand: at.room(0.23, 0.465, -0.05),
+        hand: at.room(0.23, 0.475, -0.03),
         palm: -40,
         wrist: -40,
         grip: 0.4,
@@ -164,7 +164,7 @@ const pushes: readonly Exercise[] = [
         hip: [0, 0.27, 0.08],
         pelvis: [-2, 0, 0],
         spine: [4, 0, 0],
-        hand: at.room(0.23, 0.465, -0.05),
+        hand: at.room(0.23, 0.475, -0.03),
       },
       {},
       {
@@ -213,7 +213,12 @@ const legs: readonly Exercise[] = [
         [0, { ...stand, ...freeHands, foot: [0.16, -0.03, 12, 0, 0], weight: 1 }, 0.4],
         [
           0.5,
-          { ...halfSquat, hand: at.reach(-24, 10, 0.96), foot: [0.16, -0.03, 12, 0, 0], weight: 1 },
+          {
+            ...halfSquat,
+            hand: at.reach(-24, -30, 0.96),
+            foot: [0.16, -0.03, 12, 0, 0],
+            weight: 1,
+          },
           0.9,
         ],
         [
@@ -221,7 +226,7 @@ const legs: readonly Exercise[] = [
           {
             hip: [0, 1.02, 0.0],
             pelvis: [2, 0, 0],
-            hand: at.reach(44, 14, 0.96),
+            hand: at.reach(44, 40, 0.96),
             foot: [0.16, -0.03, 12, 0, 44],
             weight: 1,
           },
@@ -243,7 +248,7 @@ const legs: readonly Exercise[] = [
           {
             hip: [0, 1.0, 0],
             pelvis: [2, 0, 0],
-            hand: at.reach(40, 14, 0.96),
+            hand: at.reach(40, 34, 0.96),
             foot: [0.16, -0.03, 12, 0, 40],
             weight: 1,
           },
@@ -254,7 +259,7 @@ const legs: readonly Exercise[] = [
           {
             ...halfSquat,
             hip: [0, 0.68, -0.15],
-            hand: at.reach(10, 20, 0.96),
+            hand: at.reach(24, 50, 0.96),
             foot: [0.16, -0.03, 12, 0, 0],
             weight: 1,
           },
@@ -447,12 +452,12 @@ const core: readonly Exercise[] = [
       'Lower without dropping the head.',
     ],
     move: lifts(
-      { ...lie, hand: at.chest(0.14, 0.2, 0.08), palm: 40, grip: 0.2 },
+      { ...lie, hand: at.chest(0.19, 0.24, 0.03), palm: 40, grip: 0.2 },
       {
         ...lie,
         spine: [36, 0, 0],
         head: [16, 0, 0],
-        hand: at.chest(0.14, 0.2, 0.1),
+        hand: at.chest(0.19, 0.24, 0.03),
         palm: 40,
         grip: 0.2,
       },
@@ -477,7 +482,7 @@ const core: readonly Exercise[] = [
         ...lie,
         spine: [28, 0, 0],
         head: [12, 0, 0],
-        hand: at.chest(0.14, 0.2, 0.1),
+        hand: at.chest(0.19, 0.24, 0.03),
         palm: 40,
         grip: 0.2,
         ...legsUp,
@@ -486,7 +491,7 @@ const core: readonly Exercise[] = [
         ...lie,
         spine: [32, 0, 26],
         head: [12, 0, 0],
-        hand: at.chest(0.14, 0.2, 0.1),
+        hand: at.chest(0.19, 0.24, 0.03),
         footL: [0.1, 0.24, 2, 0.46, 0],
         footR: [-0.1, 0.82, -2, 0.2, -30],
       },
@@ -494,7 +499,7 @@ const core: readonly Exercise[] = [
         ...lie,
         spine: [32, 0, -26],
         head: [12, 0, 0],
-        hand: at.chest(0.14, 0.2, 0.1),
+        hand: at.chest(0.19, 0.24, 0.03),
         footR: [-0.1, 0.24, -2, 0.46, 0],
         footL: [0.1, 0.82, 2, 0.2, -30],
       },
@@ -558,14 +563,14 @@ const core: readonly Exercise[] = [
     ],
     move: lifts(
       {
-        hip: [0, 0.12, 0],
+        hip: [0, 0.14, 0],
         pelvis: [90, 0, 0],
         spine: [-4, 0, 0],
         head: [-10, 0, 0],
         hand: at.reach(90, 12, 1),
         palm: -40,
         grip: 0,
-        foot: [0.1, -1.18, 4, -0.02, 120],
+        foot: [0.1, -1.18, 4, 0.01, 120],
         weight: 0,
       },
       {
@@ -604,8 +609,8 @@ const core: readonly Exercise[] = [
         palm: -80,
         grip: 0,
         wrist: -70,
-        footL: [0.12, -0.58, 0, 0, 80],
-        footR: [-0.12, -0.58, 0, 0, 80],
+        footL: [0.12, -0.6, 0, 0.02, 68],
+        footR: [-0.12, -0.6, 0, 0.02, 68],
         weight: 0,
       },
       {
@@ -617,7 +622,7 @@ const core: readonly Exercise[] = [
         wristL: 0,
         handR: at.room(0.2, 0.05, 0.34),
         footR: [-0.1, -1.2, 0, 0.42, 100],
-        footL: [0.12, -0.58, 0, 0, 80],
+        footL: [0.12, -0.6, 0, 0.02, 68],
       },
       {
         hip: [0, 0.57, -0.14],
@@ -628,7 +633,7 @@ const core: readonly Exercise[] = [
         wristR: 0,
         handL: at.room(0.2, 0.05, 0.34),
         footL: [0.1, -1.2, 0, 0.42, 100],
-        footR: [-0.12, -0.58, 0, 0, 80],
+        footR: [-0.12, -0.6, 0, 0.02, 68],
       },
       1.2,
       { ...none, balance: 0 },
@@ -656,7 +661,7 @@ const core: readonly Exercise[] = [
             pelvis: [86, 0, 0],
             spine: [52, 0, 0],
             head: [-12, 0, 0],
-            hand: at.room(0.22, 0.05, 0.26),
+            hand: at.room(0.22, 0.058, 0.26),
             palm: -80,
             wrist: -60,
             grip: 0,
@@ -664,30 +669,30 @@ const core: readonly Exercise[] = [
           0.7,
         ],
         // The feet jump back, and later in again; they do not slide.
-        [0.22, { ...jumping, hand: at.room(0.23, 0.05, 0.26) }, 0.9],
+        [0.22, { ...jumping, hand: at.room(0.23, 0.058, 0.26) }, 0.9],
         [
           0.24,
           {
             ...plank,
             hip: [0, 0.485, -0.27],
-            foot: [0.12, -1.25, 0, 0, 62],
+            foot: [0.12, -1.25, 0, 0.012, 62],
             weight: 0,
-            hand: at.room(0.24, 0.05, 0.26),
+            hand: at.room(0.24, 0.058, 0.26),
           },
           0.9,
         ],
-        [0.45, { ...plankLow, hip: [0, 0.25, -0.21], hand: at.room(0.24, 0.05, 0.26) }, 1],
+        [0.45, { ...plankLow, hip: [0, 0.285, -0.21], hand: at.room(0.24, 0.058, 0.26) }, 1],
         [
           0.45,
           {
             ...plank,
             hip: [0, 0.485, -0.27],
-            foot: [0.12, -1.25, 0, 0, 62],
-            hand: at.room(0.24, 0.05, 0.26),
+            foot: [0.12, -1.25, 0, 0.012, 62],
+            hand: at.room(0.24, 0.058, 0.26),
           },
           1,
         ],
-        [0.24, { ...jumping, hand: at.room(0.23, 0.05, 0.26) }, 0.9],
+        [0.24, { ...jumping, hand: at.room(0.23, 0.058, 0.26) }, 0.9],
         [
           0.24,
           {
@@ -697,7 +702,7 @@ const core: readonly Exercise[] = [
             head: [-12, 0, 0],
             foot: [0.17, -0.03, 10, 0, 0],
             weight: 1,
-            hand: at.room(0.22, 0.05, 0.26),
+            hand: at.room(0.22, 0.058, 0.26),
           },
           0.8,
         ],
@@ -971,7 +976,7 @@ const mobility: readonly Exercise[] = [
         pelvis: [92, 0, 0],
         spine: [34, 0, 0],
         head: [16, 0, 0],
-        hand: at.reach(3, 40, 0.98),
+        hand: at.reach(3, 40, 0.94),
         palm: -40,
         grip: 0.1,
       },
@@ -996,11 +1001,11 @@ const mobility: readonly Exercise[] = [
         pelvis: [22, 0, 0],
         spine: [10, 0, 0],
         head: [-8, 0, 0],
-        hand: at.chest(0.03, -0.12, 0.3),
+        hand: at.chest(0.03, -0.0, 0.3),
         palm: 0,
         grip: 0,
         foot: [0.22, 0, 26],
-        knee: 8,
+        knee: 14,
       },
       none,
     ),
@@ -1026,7 +1031,7 @@ const mobility: readonly Exercise[] = [
         palm: -80,
         wrist: -70,
         grip: 0,
-        foot: [0.12, -0.58, 0, 0, 80],
+        foot: [0.12, -0.6, 0, 0.02, 68],
         weight: 0,
       },
       {

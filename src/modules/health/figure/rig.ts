@@ -3,7 +3,7 @@
 // within the limits of a real body.
 import { Euler, Quaternion, Vector3 } from 'three';
 
-import { type ArmTask, elbowPath, girdle, type HandHold, holdArm, STRETCH } from './arm';
+import { type ArmTask, elbowPath, girdle, type HandHold, holdArm, type Rod, STRETCH } from './arm';
 import { limits } from './limits';
 import { align, bend, clamp, DEG, eased, spin, vec, without } from './math';
 import {
@@ -68,6 +68,8 @@ type FootPose = {
 const HIPS = vec(0, 0.94, -0.004);
 /** Up to here a bell over the hand cannot touch the forearm. */
 const FREE_SWING = 60 * DEG;
+/** The hands hold the horns this far below the top of the handle. */
+const HORNS = 0.018;
 /** Aims a locked arm a little too far, so that tilting the hand on a handle does not bend it. */
 const SPARE = 0.024;
 const STANDING: Point = [0, 0.94, 0];
@@ -276,7 +278,26 @@ export class Rig {
   private armTasks(move: Move, time: number, tracks: Tracks): Record<Side, ArmTask> {
     const timeline = timelineAt(move, time);
     const feet = { L: this.foot(timeline, 'L'), R: this.foot(timeline, 'R') };
-    return this.tasks(move, timeline, this.trunk(move, timeline, tracks, feet));
+    const trunk = this.trunk(move, timeline, tracks, feet);
+    const tasks = this.tasks(move, timeline, trunk);
+    const bones = new Map<string, BonePose>();
+    for (const side of sides) this.leg(side, timeline, trunk, feet[side], bones, {});
+    const back = trunk.chest.clone().invert();
+    const legs = (side: Side): Rod[] => {
+      const joint = (name: string) => {
+        const at = bones.get(name)?.at ?? vec();
+        return mirror(at.clone().sub(trunk.chestAt).applyQuaternion(back), side);
+      };
+      return sides.flatMap((leg) => {
+        const [hip, knee, ankle] = [joint(`thigh${leg}`), joint(`shin${leg}`), joint(`foot${leg}`)];
+        return [
+          // From below the hip, where a bent body folds onto the thigh.
+          { from: hip.clone().lerp(knee, 0.2), to: knee, thick: 0.072 },
+          { from: knee, to: ankle, thick: 0.05 },
+        ];
+      });
+    };
+    return { L: { ...tasks.L, legs: legs('L') }, R: { ...tasks.R, legs: legs('R') } };
   }
 
   /** A joint carried along by the bone that starts at `from`. */
@@ -563,7 +584,7 @@ export class Rig {
   private tasks(move: Move, timeline: Timeline, trunk: Trunk): Record<Side, ArmTask> {
     const { joint, arm } = this.skeleton;
     const back = trunk.chest.clone().invert();
-    const half = move.hold === 'horns' ? 0.064 : (move.width ?? 0.043);
+    const half = move.hold === 'horns' ? 0.07 : (move.width ?? 0.043);
     const intoChest = (v: Vector3) => v.clone().sub(trunk.chestAt).applyQuaternion(back);
     const down = vec(0, -1, 0).applyQuaternion(back);
     const shoulder = joint('armL').clone().sub(joint('chest'));
@@ -841,35 +862,70 @@ function stancesOf(move: Move) {
 }
 
 /** The bell is let into the forearm this much: skin and muscle give way under it. */
-const GIVE = 0.022;
+const GIVE = 0.016;
+
+/** Whether the ball of a bell held at `grip`, hanging along `down`, is in this forearm. */
+function inForearm(
+  grip: Vector3,
+  down: Vector3,
+  { wrist, elbow }: HandPose,
+  radius: number,
+  give = GIVE,
+) {
+  const arm = elbow.clone().sub(wrist);
+  const ball = grip
+    .clone()
+    .addScaledVector(down, radius + 0.062)
+    .sub(wrist);
+  const along = clamp(ball.dot(arm) / arm.lengthSq(), 0, 1);
+  // The forearm grows from the wrist to the elbow.
+  return ball.addScaledVector(arm, -along).length() < radius + 0.027 + 0.02 * along - give;
+}
+
+/** The angle nearest to `stuck` that is free, on the way to `free`. */
+function firstFree(free: number, stuck: number, inside: (angle: number) => boolean): number {
+  let [good, bad] = [free, stuck];
+  for (let pass = 0; pass < 9; pass++) {
+    const middle = (good + bad) / 2;
+    if (inside(middle)) bad = middle;
+    else good = middle;
+  }
+  return good;
+}
 
 /** How far a bell can swing over the hand before its ball comes to rest on the forearm, in radians. */
 function restingSwing(hand: HandPose, around: Vector3, swing: number, kg: number): number {
-  const { grip, fingers, wrist, elbow } = hand;
   if (swing < FREE_SWING) return swing;
-  const radius = bellRadius(kg);
-  const drop = radius + 0.062;
-  const side = vec().crossVectors(around, fingers);
-  const arm = elbow.clone().sub(wrist);
-  const ball = vec();
+  const down = (angle: number) => hand.fingers.clone().applyAxisAngle(around, angle);
+  const inside = (angle: number) => inForearm(hand.grip, down(angle), hand, bellRadius(kg));
+  return inside(swing) ? firstFree(FREE_SWING, swing, inside) : swing;
+}
+
+/**
+ * Where a bell held by its horns hangs. Its ball is wider than the space between the forearms: with
+ * the elbows under the hands it leans out, in front of the forearms or behind them.
+ */
+function betweenHorns(move: Move, hands: Record<Side, HandPose>, chest: Quaternion, kg: number) {
+  const across = vec(1, 0, 0).applyQuaternion(chest);
+  const middle = hands.L.grip.clone().add(hands.R.grip).multiplyScalar(0.5);
+  const lean = vec(0, 0, -0.24).applyQuaternion(chest);
+  const hanging = move.upsideDown ? vec(0, 1, 0) : lean.add(vec(0, -0.97, 0));
+  hanging.normalize();
+  const axis = without(across, hanging).normalize();
+  const turned = (angle: number) => hanging.clone().applyAxisAngle(axis, angle);
+  const place = (down: Vector3) => middle.clone().addScaledVector(down, -HORNS);
   const inside = (angle: number) => {
-    ball
-      .copy(grip)
-      .addScaledVector(fingers, Math.cos(angle) * drop)
-      .addScaledVector(side, Math.sin(angle) * drop)
-      .sub(wrist);
-    const along = clamp(ball.dot(arm) / arm.lengthSq(), 0, 1);
-    // The forearm grows from the wrist to the elbow.
-    return ball.addScaledVector(arm, -along).length() < radius + 0.027 + 0.02 * along - GIVE;
+    const down = turned(angle);
+    return sides.some((side) => inForearm(place(down), down, hands[side], bellRadius(kg), 0.008));
   };
-  if (!inside(swing)) return swing;
-  let [free, stuck] = [FREE_SWING, swing];
-  for (let pass = 0; pass < 9; pass++) {
-    const middle = (free + stuck) / 2;
-    if (inside(middle)) stuck = middle;
-    else free = middle;
+  let down = hanging;
+  if (inside(0)) {
+    const way = (move.behind ? 1 : -1) * Math.PI;
+    let free = way / 9;
+    while (Math.abs(free) < Math.PI && inside(free)) free += way / 9;
+    down = turned(firstFree(free, free - way / 9, inside));
   }
-  return free;
+  return { at: place(down), axis, down };
 }
 
 /** Where the weights are, from the hands that hold them. */
@@ -894,15 +950,7 @@ function heldGear(
     return [{ kind, at: vec(x, y, z), axis: across, down: vec(0, -1, 0), kg }];
   }
   const middle = hands.L.grip.clone().add(hands.R.grip).multiplyScalar(0.5);
-  if (move.hold === 'horns') {
-    // The ball hangs, leaning a little toward the body.
-    const down = vec(0, 0, -0.24)
-      .applyQuaternion(chest)
-      .add(vec(0, -0.97, 0))
-      .normalize();
-    const level = without(across, down).normalize();
-    return [{ kind, at: middle.addScaledVector(down, -0.045), axis: level, down, kg }];
-  }
+  if (move.hold === 'horns') return [{ kind, kg, ...betweenHorns(move, hands, chest, kg) }];
   if (move.hold === 'handle' || move.hold === 'wide') {
     const down = hands.L.fingers
       .clone()

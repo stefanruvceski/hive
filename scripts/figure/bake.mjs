@@ -13,7 +13,7 @@ const bundle = await build({
   stdin: {
     contents: `export { exercises } from './exercises/library';
       export { Rig } from './figure/rig';
-      export { reviewMove } from './figure/review';`,
+      export { reviewMove, reviewOverlaps } from './figure/review';`,
     resolveDir: join(root, 'src/modules/health'),
   },
   bundle: true,
@@ -23,7 +23,7 @@ const bundle = await build({
   tsconfig: join(root, 'tsconfig.json'),
 });
 const code = bundle.outputFiles[0].text;
-const { exercises, Rig, reviewMove } = await import(
+const { exercises, Rig, reviewMove, reviewOverlaps } = await import(
   `data:text/javascript;base64,${Buffer.from(code).toString('base64')}`
 );
 
@@ -54,6 +54,9 @@ for (const { id, move, steps } of exercises) {
   problems += found.length;
   for (const { joint, value, over, time } of found) {
     console.log(`${id}: ${joint} ${value}° (${over}° too far) at ${time.toFixed(2)} s`);
+  }
+  for (const { what, deep, time } of reviewOverlaps(rig, move, entry)) {
+    console.log(`${id}: ${what}, ${deep} cm deep at ${time.toFixed(2)} s`);
   }
 }
 const lines = Object.entries(baked).map(([id, entry]) => `"${id}":${JSON.stringify(entry)}`);

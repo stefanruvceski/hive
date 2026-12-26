@@ -77,6 +77,10 @@ export type Move = {
   width?: number;
   /** Palms up on the bar. */
   under?: boolean;
+  /** Held by the horns with the ball above the hands, as in a halo. */
+  upsideDown?: boolean;
+  /** Held by the horns overhead: the ball is behind the forearms, not in front of them. */
+  behind?: boolean;
   /** Hands flat on the floor or a bench. */
   planted?: boolean;
   /** The weight always hangs straight down (rows, carries). */

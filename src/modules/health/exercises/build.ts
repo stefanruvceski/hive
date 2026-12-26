@@ -128,7 +128,7 @@ type SwingHands = { back: Pose; low: Pose; mid: Pose; top: Pose };
 export function swingWith(
   { back, low, mid, top }: SwingHands,
   rest: Omit<Move, 'keys' | 'duration'>,
-  footing: Pose = feet(0.2),
+  footing: Pose = feet(0.25, 22),
 ): Move {
   return {
     balance: 0.5,
@@ -160,9 +160,9 @@ export function swingWith(
   };
 }
 
-const hikeR: Pose = { handR: at.reach(-28, 32, 1), palmR: -75, swingR: 14 };
+const hikeR: Pose = { handR: at.reach(-25, 34, 1), palmR: -75, swingR: 14 };
 const passR: Pose = { handR: at.reach(2, -60, 1), palmR: -65, swingR: 0 };
-const hikes: Pose = { hand: at.reach(-28, 26, 1), palm: -70, swing: 14 };
+const hikes: Pose = { hand: at.reach(-26, 14, 1), palm: -70, swing: 14 };
 const passes: Pose = { hand: at.reach(4, -30, 1), palm: -60, swing: 0 };
 const lowBack: Pose = {
   hip: [0, 0.82, -0.25],
@@ -180,7 +180,7 @@ export const cleanKeys = ({ double }: Ballistic = {}): Key[] => [
     ...lowBack,
     ...(double ? { spine: [3, 0, 0] as const } : { ...freeLeft }),
     ...(double ? hikes : hikeR),
-    ...feet(double ? 0.25 : 0.22),
+    ...feet(double ? 0.32 : 0.25, double ? 22 : 18),
     effort: 0.6,
   },
   { t: 0.26, ...halfHinge, ...(double ? passes : passR), effort: 1 },
