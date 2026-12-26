@@ -160,6 +160,7 @@ export function allocate(total: number, weights: readonly number[]): number[] {
   const shares = weights.map((weight) => (total * weight) / sum);
   const parts = shares.map(Math.floor);
   let left = total - parts.reduce((a, b) => a + b, 0);
+  if (left <= 0) return parts;
   const order = shares
     .map((share, index) => ({ index, rest: share - Math.floor(share) }))
     .sort((a, b) => b.rest - a.rest || a.index - b.index);

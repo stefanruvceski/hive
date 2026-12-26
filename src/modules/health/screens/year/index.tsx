@@ -6,6 +6,7 @@ import { GlassButton } from '@/components/ui/glass-button';
 import { shareText } from '@/components/ui/share-text';
 import { Spacing } from '@/constants/theme';
 import { useToday } from '@/hooks/use-today';
+import { countLabel } from '@/utils/plural';
 
 import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
@@ -63,7 +64,7 @@ export function YearScreen() {
               </Stats>
               {stats.bestMonth ? (
                 <ThemedText type="hint">
-                  {`Best month: ${stats.bestMonth.name}, with ${stats.bestMonth.done} workouts.${stats.longestStreak > 1 ? ` Longest streak: ${stats.longestStreak} perfect weeks.` : ''}`}
+                  {`Best month: ${stats.bestMonth.name}, with ${countLabel(stats.bestMonth.done, 'workout')}.${stats.longestStreak > 1 ? ` Longest streak: ${stats.longestStreak} perfect weeks.` : ''}`}
                 </ThemedText>
               ) : null}
             </Card>

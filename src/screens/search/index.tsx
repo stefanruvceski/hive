@@ -10,7 +10,6 @@ import { TextButton } from '@/components/ui/text-button';
 import { unlock } from '@/hooks/use-app-lock';
 import { useOpenApps } from '@/hooks/use-open-apps';
 import { hiveModules } from '@/modules/registry';
-import { searchRows } from '@/utils/app-search';
 import { formatDate } from '@/utils/format-date';
 import { isoToDate } from '@/utils/iso-date';
 
@@ -34,8 +33,8 @@ export function Search() {
   const failed = results.find((result) => result.isError && result.data === undefined);
   const loading = results.some((result) => result.isPending);
   const found = open.flatMap((app, index) => {
-    const { rows, more } = searchRows(results[index]?.data ?? [], wanted);
-    return rows.length > 0 ? [{ app, rows, more }] : [];
+    const result = results[index]?.data?.find(wanted);
+    return result && result.rows.length > 0 ? [{ app, ...result }] : [];
   });
   const typed = wanted.trim() !== '';
   const names = shut.map((app) => app.title).join(' and ');

@@ -200,16 +200,33 @@ export function recordOf(
   exercise: SessionExercise,
   before: readonly ExercisePoint[],
 ): PersonalRecord | null {
-  const point = { kg: topKg(exercise), reps: repsAtTop(exercise), volume: volumeOf(exercise) };
-  if (before.length === 0 || point.reps <= 0) return null;
-  const bestKg = Math.max(...before.map((old) => old.kg));
-  const bestReps = Math.max(...before.filter((old) => old.kg === bestKg).map((old) => old.reps));
-  if (point.kg > bestKg) return { kind: 'weight', ...point };
-  if (point.kg === bestKg && point.reps > bestReps) return { kind: 'reps', ...point };
-  if (point.volume > Math.max(...before.map((old) => old.volume))) {
-    return { kind: 'volume', ...point };
-  }
-  return null;
+  const best = before.reduce<Lift | null>(bestOf, null);
+  return recordAgainst(best, liftOf(exercise));
+}
+
+/** `kg` is the heaviest weight, `reps` the most done with it, `volume` the most in one workout. */
+type Lift = Omit<PersonalRecord, 'kind'>;
+
+const liftOf = (exercise: SessionExercise): Lift => ({
+  kg: topKg(exercise),
+  reps: repsAtTop(exercise),
+  volume: volumeOf(exercise),
+});
+
+function bestOf(best: Lift | null, { kg, reps, volume }: Lift): Lift {
+  if (!best) return { kg, reps, volume };
+  return {
+    kg: Math.max(best.kg, kg),
+    reps: kg > best.kg ? reps : kg === best.kg ? Math.max(best.reps, reps) : best.reps,
+    volume: Math.max(best.volume, volume),
+  };
+}
+
+function recordAgainst(best: Lift | null, now: Lift): PersonalRecord | null {
+  if (!best || now.reps <= 0) return null;
+  if (now.kg > best.kg) return { kind: 'weight', ...now };
+  if (now.kg === best.kg && now.reps > best.reps) return { kind: 'reps', ...now };
+  return now.volume > best.volume ? { kind: 'volume', ...now } : null;
 }
 
 export function recordText(exercise: SessionExercise, record: PersonalRecord): string {
@@ -232,22 +249,17 @@ export function sessionRecords(
 
 /** Every record ever set, oldest first. One pass, so years of history stay cheap. */
 export function allRecords(sessions: readonly Session[]): { date: string; name: string }[] {
-  const history = new Map<string, ExercisePoint[]>();
+  const bests = new Map<string, Lift>();
   const records: { date: string; name: string }[] = [];
   for (const session of sessions) {
     if (!isLogged(session)) continue;
     for (const exercise of doneExercises(session)) {
       if (workingSets(exercise).length === 0) continue;
       const key = exerciseKeyOf(exercise);
-      const before = history.get(key) ?? [];
-      if (recordOf(exercise, before)) records.push({ date: session.date, name: exercise.name });
-      before.push({
-        date: session.date,
-        kg: topKg(exercise),
-        reps: repsAtTop(exercise),
-        volume: volumeOf(exercise),
-      });
-      history.set(key, before);
+      const best = bests.get(key) ?? null;
+      const now = liftOf(exercise);
+      if (recordAgainst(best, now)) records.push({ date: session.date, name: exercise.name });
+      bests.set(key, bestOf(best, now));
     }
   }
   return records;

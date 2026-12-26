@@ -8,9 +8,9 @@ import { ProgressBar } from '../../../../components/progress-bar';
 import { Ring } from '../../../../components/ring';
 import { mondayOf } from '../../../../domain/days';
 import type { HealthData } from '../../../../domain/health-data';
-import { formatNumber, formatShort } from '../../../../domain/numbers';
-import type { RingKind } from '../../../../domain/prefs';
-import { goalsOf, ringsOn } from '../../../../domain/targets';
+import { formatExact, formatHours, formatNumber, formatShort } from '../../../../domain/numbers';
+import { type RingKind, ringKinds } from '../../../../domain/prefs';
+import { goalsOf, type Progress, ringsOn } from '../../../../domain/targets';
 
 type Props = { data: HealthData; today: string };
 
@@ -30,9 +30,39 @@ const tints: Record<RingKind, AppTint> = {
   'weigh-in': 'split',
 };
 
-/** "6,4k" fits a ring, "6.412" does not. */
-const compact = (value: number) =>
-  value >= 1000 ? `${formatNumber(value / 1000, 1)}k` : formatShort(value);
+/** Rounded down: a ring that is still open never says it has reached its goal. */
+const down = (value: number, decimals = 0) =>
+  Math.floor(value * 10 ** decimals + 1e-6) / 10 ** decimals;
+
+/** As the sleep and recovery cards write it: "5h 57m", never "6". */
+const hours = (value: number) => formatHours(value * 3600);
+const hoursOf = ({ current, target }: Pick<Amounts, 'current' | 'target'>) =>
+  `${hours(current)} / ${hours(target)}`;
+
+type Amounts = Progress<RingKind>;
+
+/** What stands in the ring, what stands under its name, and what a screen reader says. */
+function wordsOf(ring: Amounts): { value: string; amount: string; label: string } {
+  const { kind, current, target, reached, label } = ring;
+  if (kind === 'plan' || kind === 'weigh-in') {
+    const amount = label === 'Rest day' ? label : reached ? 'Done' : 'Not yet';
+    return { value: reached ? '✓' : '–', amount, label: amount };
+  }
+  if (kind === 'sleep') {
+    const amount = hoursOf(ring);
+    return { value: hours(current), amount, label: amount };
+  }
+  const { unit } = ringKinds[kind];
+  const now = down(current, unit === 'km' ? 1 : 0);
+  const both = `${formatShort(now)} / ${formatExact(target)}`;
+  return {
+    // "6,4k" fits a ring, "6.412" does not.
+    value: now >= 1000 ? `${formatNumber(down(now / 1000, 1), 1)}k` : formatShort(now),
+    // The name says "Steps" already.
+    amount: kind === 'steps' ? both : `${both} ${unit}`,
+    label: `${both} ${unit}`,
+  };
+}
 
 export function RingsCard({ data, today }: Props) {
   const rings = ringsOn(data, today, today);
@@ -45,9 +75,8 @@ export function RingsCard({ data, today }: Props) {
           <Ring
             key={ring.kind}
             share={ring.share}
-            value={ring.reached && ring.target === 1 ? '✓' : compact(ring.current)}
             title={ring.title}
-            label={ring.label}
+            {...wordsOf(ring)}
             tint={tints[ring.kind]}
             testID={`health-ring-${ring.kind}`}
           />
@@ -66,7 +95,7 @@ export function GoalsCard({ data, today }: Props) {
         <ProgressBar
           key={goal.kind}
           title={goal.title}
-          label={goal.label}
+          label={goal.kind === 'sleep' ? hoursOf(goal) : goal.label}
           share={goal.share}
           testID={`health-goal-${goal.kind}`}
         />
@@ -80,6 +109,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     justifyContent: 'space-around',
-    gap: Spacing.three,
+    columnGap: Spacing.two,
+    rowGap: Spacing.three,
   },
 });

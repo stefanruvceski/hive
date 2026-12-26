@@ -262,3 +262,27 @@ describe('lists and labels', () => {
     expect([7.25, 7.5, 8000, 1.75].map(formatExact)).toEqual(['7,25', '7,5', '8.000', '1,75']);
   });
 });
+
+describe('news that must not say too much', () => {
+  const monday = '2026-12-21';
+
+  it('does not call a day a rest day before it is over', () => {
+    const prefs = { ...defaultPrefs, goals: [{ kind: 'rest' as const, amount: 1 }] };
+    const data = testData({ prefs, activities: [activity('2026-12-14', 'Run')] });
+    const hits = (today: string) => newsFor(data, today).filter((item) => item.kind === 'target-hit'); // prettier-ignore
+    expect(hits(monday)).toEqual([]);
+    expect(hits(addDays(monday, 1))).toHaveLength(1);
+  });
+
+  it('tells about a workout once, however many recordings the watch made of it', () => {
+    const data = testData({
+      sessions: [session('2026-12-22', [exercise('kb-swing', [[16, 10]])])],
+      activities: [
+        activity('2026-12-22', 'WeightTraining', { id: 'a', time: '06:00' }),
+        activity('2026-12-22', 'WeightTraining', { id: 'b', time: '06:40' }),
+      ],
+    });
+    const done = newsFor(data, '2026-12-22').filter((item) => item.kind === 'workout-done');
+    expect(done.map((item) => item.id)).toEqual(['workout-done:a']);
+  });
+});

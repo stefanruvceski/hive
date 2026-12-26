@@ -14,10 +14,42 @@ the tools that made the files in `assets/figure/` and `assets/exercises/`.
 1. Add it to a file in `src/modules/health/exercises/`. Say only where the hips, trunk, feet and hands
    are at a few moments (`poses.ts` has the common ones). Elbows, shoulder blades, forearm rotation and
    balance are worked out by `src/modules/health/figure/rig.ts`.
-2. `pnpm figure:bake` prints every joint that would leave the range of a healthy person. Fix the
-   positions, never the limits.
+2. `pnpm figure:bake` prints every joint that would leave the range of a healthy person, and where a
+   bell or a forearm goes into the body. Fix the positions, never the limits.
 3. `pnpm figure:thumbs <id>`, look at the picture, then run it without an id to refresh `thumbs.ts`.
 4. `pnpm test src/modules/health/exercises` checks all of it again.
+
+The figure moves like a trained person, braced, and not like a doll. Only what the exercise moves
+should move: the balance never sways a body that stands still, and an arm with `at.reach(…, 0.98)` or
+more (0.93 under a weight) stays locked from key to key. Keep the head close to the line of the back.
+
+A few things the keys can say that are easy to miss (`types.ts` has all of them):
+
+- `passed` is the handle's place in the room, for a bell that goes from hand to hand or is left on the
+  floor. Without it the bell is glued to the hand, also when the hand lets go.
+- `shrug` lifts the shoulders. The hands follow when they hang at `at.reach(…, 1)`.
+- Straight legs swing in an arc: give `straightLegs(hip, angle)` at a few angles, or the knees bend.
+- A bell over the hand stops on the forearm by itself, whatever `swing` says and however heavy it is.
+  Held by the horns it leans out in front of the forearms, or `behind` them; `upsideDown` puts the ball
+  above the hands, as in a halo.
+
+On the phone a repetition is worked out once and then played from memory (`reel.ts`), 60 steps a second.
+
+## What real people look like
+
+122 of the exercises were compared with photographs from
+[free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain), by eye and by joint
+angles read from the pictures. None of the pictures is in the app. What that taught holds for every
+exercise, also those without a photograph:
+
+- **Eyes ahead.** In a squat the eyes stay on the horizon, in a hinge they rest a few steps ahead
+  (about 15° down at a lean of 50°, 30° at 70°). `src/modules/health/exercises/gaze.ts` does this for
+  every key; write a `head` only for a side bend, a fold or a look at the bell.
+- **The rack is at the shoulder.** The hand is just under the chin and the elbow in front of the ribs,
+  not at the breastbone with the elbow behind the back.
+- **A pull ends at the collarbones, elbows above the hands** (`hangs`, or `pulls` when the bell swings).
+- **Elbows never cross** in front of the body. If they do, the rig started from the wrong side.
+- **A windmill or bent press goes down until the trunk is almost level**, with the eyes on the bell.
 
 ## The body
 

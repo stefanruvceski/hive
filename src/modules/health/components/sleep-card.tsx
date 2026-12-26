@@ -3,6 +3,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Card } from './card';
 import { NightChart } from './night-chart';
 import { ProgressBar } from './progress-bar';
+import { sleepScoreOn } from './sleep-score';
 import { Stat, Stats } from './stat';
 import type { HealthData } from '../domain/health-data';
 import { formatHours, formatSpan } from '../domain/numbers';
@@ -23,6 +24,7 @@ export function SleepCard({ data, today, hideEmpty = false, details = false }: P
   const wellness = data.wellnessOn.get(today);
   if (!night) {
     const seconds = wellness?.sleepSeconds ?? null;
+    const score = sleepScoreOn(data, today);
     if (seconds === null && hideEmpty) return null;
     return (
       <Card
@@ -32,8 +34,8 @@ export function SleepCard({ data, today, hideEmpty = false, details = false }: P
         <ThemedText type="hint">
           {seconds === null
             ? 'No sleep from the watch yet. It arrives after the morning sync.'
-            : wellness?.sleepScore
-              ? `Sleep score ${Math.round(wellness.sleepScore)}. Turn on Health Connect to see the stages.`
+            : score !== null
+              ? `Sleep score ${score}. Turn on Health Connect to see the stages.`
               : 'Turn on Health Connect to see the stages.'}
         </ThemedText>
       </Card>

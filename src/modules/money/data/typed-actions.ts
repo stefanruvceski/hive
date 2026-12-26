@@ -1,5 +1,5 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
 import { showSnackbar } from '@/components/ui/snackbar';
 import { getDb } from '@/lib/db/client';
@@ -12,7 +12,11 @@ import { moneyEntries } from './schema';
 import { newId } from '../domain/ids';
 import { categoryForTyped, readTypedEntry, type TypedEntry } from '../domain/typed-entry';
 
-/** What was bought before and where it was filed; dropped when Search closes. */
+/**
+ * What was bought before and where it was filed, each once with the last time: the same coffee is
+ * there hundreds of times, and all of it is looked through on every key press. Dropped when Search
+ * closes.
+ */
 const pastQuery = () =>
   queryOptions({
     queryKey: [...moneyKeys.entries(), 'typed'] as const,
@@ -23,10 +27,16 @@ const pastQuery = () =>
           note: moneyEntries.note,
           itemName: moneyEntries.itemName,
           categoryId: moneyEntries.categoryId,
-          createdAt: moneyEntries.createdAt,
+          createdAt: sql<string>`max(${moneyEntries.createdAt})`,
         })
         .from(moneyEntries)
         .where(eq(moneyEntries.space, 'private'))
+        .groupBy(
+          moneyEntries.kind,
+          moneyEntries.note,
+          moneyEntries.itemName,
+          moneyEntries.categoryId,
+        )
         .all(),
     gcTime: 0,
   });

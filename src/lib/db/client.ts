@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/expo-sqlite';
 import { openDatabaseSync } from 'expo-sqlite';
 
@@ -52,6 +53,18 @@ export function releaseStatements(): void {
  */
 export function optimizeDb(): void {
   getDb().$client.execSync('PRAGMA analysis_limit = 400; PRAGMA optimize;');
+}
+
+/**
+ * How many rows were written since the database was opened: the same number twice means that nothing
+ * changed in between. Null when it can't be told.
+ */
+export function writeCount(): number | null {
+  try {
+    return getDb().get<{ count: number }>(sql`SELECT total_changes() AS count`).count;
+  } catch {
+    return null;
+  }
 }
 
 /**

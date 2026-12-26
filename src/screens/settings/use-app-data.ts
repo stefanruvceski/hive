@@ -54,7 +54,7 @@ export function useDeleteAllData(lockedApps: readonly string[]) {
   const askTwice = () =>
     Alert.alert(
       'Delete all data?',
-      'Habits, Money, Wallet, Split, the Home layout, settings and the copies on this phone go. Backups in your own folder stay.',
+      'Health, Habits, Money, Wallet, Split, the Home layout, settings, saved keys and the copies on this phone go. Backups in your own folder stay.',
       [
         { text: 'Cancel', style: 'cancel' },
         {

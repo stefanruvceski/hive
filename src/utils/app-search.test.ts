@@ -36,6 +36,24 @@ describe('searchRows', () => {
     expect(ids(rows, 'gym')).toEqual(['starts', 'new', 'old']);
   });
 
+  it('puts a habit first when its name starts with the query, whatever its emoji', () => {
+    const habit = { ...row('h', '💧 Water'), text: searchableText(['Water']) };
+    expect(ids([row('n', 'Buy water', '2026-12-01'), habit], 'wat')).toEqual(['h', 'n']);
+  });
+
+  it('keeps the newest of many, and the given order within a day', () => {
+    const rows = [
+      row('a', 'Big tea', '2026-01-01'),
+      row('b', 'Big tea', '2026-03-01'),
+      row('c', 'Big tea', '2026-03-01'),
+      row('d', 'Big tea', '2026-04-01'),
+      row('e', 'Tea', '2025-01-01'),
+    ];
+    const found = searchRows(rows, 'tea', 3);
+    expect(found.rows.map(({ id }) => id)).toEqual(['e', 'd', 'b']);
+    expect(found.more).toBe(2);
+  });
+
   it('says how many it left out', () => {
     const rows = [row('a', 'Tea'), row('b', 'Tea'), row('c', 'Tea')];
     const found = searchRows(rows, 'tea', 2);

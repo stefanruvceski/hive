@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { type AppTint, Layout, SleepColors, Spacing } from '@/constants/theme';
 import { useThemeName } from '@/hooks/use-theme';
+import { countLabel } from '@/utils/plural';
 
 import { Card } from '../../../../components/card';
 import { Chart, type ChartEntry } from '../../../../components/chart';
@@ -151,7 +152,10 @@ function StagesCard({ nights }: { nights: readonly NightStats[] }) {
     { kind: 'light' as const, name: 'Light', usual: 'the rest' },
   ];
   return (
-    <Card title="Sleep stages" value={`${nights.length} nights`} testID="health-trend-stages">
+    <Card
+      title="Sleep stages"
+      value={countLabel(nights.length, 'night')}
+      testID="health-trend-stages">
       <View aria-hidden style={styles.stack}>
         {parts.map(({ kind }) => (
           <View key={kind} style={{ flex: mean(kind), backgroundColor: colors[kind] }} />

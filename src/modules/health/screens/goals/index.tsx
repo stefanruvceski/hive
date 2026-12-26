@@ -8,7 +8,6 @@ import { Spacing } from '@/constants/theme';
 import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
 import { Stepper } from '../../components/stepper';
-import { useSetPrefs } from '../../data/health-queries';
 import { formatExact } from '../../domain/numbers';
 import {
   type GoalKind,
@@ -18,12 +17,14 @@ import {
   type RingKind,
   ringKinds,
 } from '../../domain/prefs';
+import { useChangePrefs } from '../use-change-prefs';
 
+type Choice<K extends string> = { kind: K; amount: number };
 type Measure = { title: string; unit: string; default: number; step: number };
 
 /** What the daily rings and the weekly targets measure, and how much of it is enough. */
 export function GoalsScreen() {
-  const set = useSetPrefs();
+  const change = useChangePrefs();
   return (
     <HealthPage id="health-goals-edit" title="Rings and targets">
       {({ prefs }) => (
@@ -34,7 +35,7 @@ export function GoalsScreen() {
             kinds={ringKinds}
             value={prefs.rings}
             most={maxRings}
-            onChange={(rings) => set.mutate({ rings })}
+            onChange={(edit) => change(({ rings }) => ({ rings: edit(rings) }))}
             id="ring"
           />
           <Picks<GoalKind>
@@ -43,7 +44,7 @@ export function GoalsScreen() {
             kinds={goalKinds}
             value={prefs.goals}
             most={maxGoals}
-            onChange={(goals) => set.mutate({ goals })}
+            onChange={(edit) => change(({ goals }) => ({ goals: edit(goals) }))}
             id="goal"
           />
         </>
@@ -64,9 +65,10 @@ function Picks<K extends string>({
   title: string;
   about: string;
   kinds: Record<K, Measure>;
-  value: readonly { kind: K; amount: number }[];
+  value: readonly Choice<K>[];
   most: number;
-  onChange: (value: { kind: K; amount: number }[]) => void;
+  /** Gives the list as it is now, which can be newer than the one on the screen. */
+  onChange: (edit: (value: readonly Choice<K>[]) => Choice<K>[]) => void;
   id: string;
 }) {
   const free = (Object.keys(kinds) as K[]).filter(
@@ -78,8 +80,8 @@ function Picks<K extends string>({
     return `${formatExact(count)} ${unit}`;
   };
   const step = (kind: K, by: number) =>
-    onChange(
-      value.map((entry) =>
+    onChange((now) =>
+      now.map((entry) =>
         entry.kind === kind
           ? { ...entry, amount: Math.max(kinds[kind].step, entry.amount + by * kinds[kind].step) }
           : entry,
@@ -111,7 +113,7 @@ function Picks<K extends string>({
           <TextButton
             label="Remove"
             align="start"
-            onPress={() => onChange(value.filter((entry) => entry.kind !== kind))}
+            onPress={() => onChange((now) => now.filter((entry) => entry.kind !== kind))}
             testID={`health-${id}-${kind}-remove`}
           />
         </View>
@@ -123,7 +125,13 @@ function Picks<K extends string>({
             label={`Add to ${title}`}
             options={free.map((kind) => ({ value: kind, label: kinds[kind].title }))}
             value={null}
-            onChange={(kind) => onChange([...value, { kind, amount: kinds[kind].default }])}
+            onChange={(kind) =>
+              onChange((now) =>
+                now.length < most && !now.some((entry) => entry.kind === kind)
+                  ? [...now, { kind, amount: kinds[kind].default }]
+                  : [...now],
+              )
+            }
             idPrefix={`health-${id}-add`}
           />
         </>

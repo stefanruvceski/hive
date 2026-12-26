@@ -3,9 +3,14 @@ import { toIsoDate } from './days';
 import { average, sum } from './numbers';
 import type { Night, SleepStage, SleepStageKind, Weight } from './types';
 
+type ZoneOffset = { totalSeconds: number };
+
 export type PhoneSleep = {
   startTime: string;
   endTime: string;
+  /** Where the night was slept; some apps leave it out. */
+  startZoneOffset?: ZoneOffset | null;
+  endZoneOffset?: ZoneOffset | null;
   stages?: { startTime: string; endTime: string; stage: number }[];
   metadata?: { dataOrigin?: string };
 };
@@ -61,6 +66,12 @@ const stagesOf = (sleep: PhoneSleep): SleepStage[] =>
     })
     .sort((a, b) => a.start - b.start);
 
+/** The day you woke up, on the clock of the place you slept at. */
+const wokeOn = ({ endTime, endZoneOffset }: PhoneSleep) =>
+  endZoneOffset
+    ? new Date(Date.parse(endTime) + endZoneOffset.totalSeconds * 1000).toISOString().slice(0, 10)
+    : dayOf(endTime);
+
 const lengthOf = (sleep: PhoneSleep) => epoch(sleep.endTime) - epoch(sleep.startTime);
 
 /** Seconds asleep: the sleeping stages, or the whole time without stages. */
@@ -69,6 +80,20 @@ function asleepIn(sleep: PhoneSleep): number {
   return stages.length === 0
     ? lengthOf(sleep)
     : sum(stages.filter((s) => s.kind !== 'awake').map((s) => s.end - s.start));
+}
+
+/** The longest first. Two apps may have written the same night: of sleeps that overlap one counts. */
+function apart(sleeps: readonly PhoneSleep[]): PhoneSleep[] {
+  const kept: PhoneSleep[] = [];
+  for (const sleep of [...sleeps].sort((a, b) => lengthOf(b) - lengthOf(a))) {
+    const overlaps = kept.some(
+      (other) =>
+        epoch(sleep.startTime) < epoch(other.endTime) &&
+        epoch(sleep.endTime) > epoch(other.startTime),
+    );
+    if (!overlaps) kept.push(sleep);
+  }
+  return kept;
 }
 
 export function readPhoneHealth(records: PhoneRecords): PhoneHealth {
@@ -82,14 +107,18 @@ export function readPhoneHealth(records: PhoneRecords): PhoneHealth {
   }
   const nights: Night[] = [];
   // A night belongs to the day you wake up.
-  for (const [date, sleeps] of groupBy(records.sleep, (sleep) => dayOf(sleep.endTime))) {
+  for (const [date, all] of groupBy(records.sleep, wokeOn)) {
+    const sleeps = apart(all);
+    const [main] = sleeps;
+    if (!main) continue;
     put(date, { sleepSeconds: sum(sleeps.map(asleepIn)) });
-    const main = sleeps.reduce((best, sleep) => (lengthOf(sleep) > lengthOf(best) ? sleep : best));
     nights.push({
       date,
       start: epoch(main.startTime),
       end: epoch(main.endTime),
-      offsetMinutes: -new Date(main.startTime).getTimezoneOffset(),
+      offsetMinutes: main.startZoneOffset
+        ? main.startZoneOffset.totalSeconds / 60
+        : -new Date(main.startTime).getTimezoneOffset(),
       source: main.metadata?.dataOrigin ?? '',
       stages: stagesOf(main),
     });

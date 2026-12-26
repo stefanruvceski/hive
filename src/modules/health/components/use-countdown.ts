@@ -16,7 +16,8 @@ export function useCountdown(until: number | null, onEnd?: () => void): number |
     if (until === null) return;
     const tick = () => {
       const time = Date.now();
-      setNow(time);
+      // Drawn again only when the whole second changes, not at every look at the clock.
+      setNow((old) => (secondsLeft(until, old) === secondsLeft(until, time) ? old : time));
       if (time < until) return;
       clearInterval(timer);
       end();

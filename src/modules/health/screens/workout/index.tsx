@@ -1,4 +1,3 @@
-import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, View } from 'react-native';
@@ -20,16 +19,15 @@ import { firstParam } from '@/utils/route-params';
 import { FinishSheet } from './components/finish-sheet';
 import { RestBar } from './components/rest-bar';
 import { SetsCard } from './components/sets-card';
+import { useLiveWorkout } from './use-live-workout';
 import { ExerciseInfoRow } from '../../components/exercise-info-row';
 import { ExerciseThumb } from '../../components/exercise-thumb';
 import { useHealthData } from '../../data/health-queries';
-import { hideLiveWorkout, onLiveTick, showLiveWorkout } from '../../data/live-workout';
 import { serviceMessage } from '../../data/service-error';
 import {
   useDeleteSession,
   useRefreshHealth,
   useRestoreExercise,
-  useSaveSession,
   useSession,
 } from '../../data/session-queries';
 import { useSendToWatch } from '../../data/watch-queries';
@@ -39,6 +37,7 @@ import { currentSet } from '../../domain/strength';
 import type { Session } from '../../domain/types';
 import { FigureView } from '../../figure/figure-view';
 import { openDone, openExercise } from '../links';
+import { useEditSession } from '../use-edit-session';
 
 /** Workout mode: one exercise at a time, its sets, the rest between them, and what to lift. */
 export function WorkoutScreen() {
@@ -65,11 +64,11 @@ export function WorkoutScreen() {
       </ModuleScreen>
     );
   }
-  return <Workout session={session.data} data={health.data} />;
+  return <Workout key={id} session={session.data} data={health.data} />;
 }
 
 function Workout({ session, data }: { session: Session; data: HealthData }) {
-  const save = useSaveSession();
+  const { edit, isError } = useEditSession(session.id);
   const remove = useDeleteSession();
   const restore = useRestoreExercise();
   const send = useSendToWatch();
@@ -77,54 +76,58 @@ function Workout({ session, data }: { session: Session; data: HealthData }) {
   const [index, setIndex] = useState(() => currentSet(session.exercises)?.exercise ?? 0);
   const [rest, setRest] = useState<{ until: number; seconds: number } | null>(null);
   const [finishing, setFinishing] = useState(false);
+  // Opened again from its results, to correct the sets: nobody is lifting now.
+  const [reopened] = useState(session.finished);
   const exercise = session.exercises[Math.min(index, session.exercises.length - 1)];
   const { restSeconds, liveWorkout } = data.prefs;
 
-  useEffect(() => {
-    // The screen under this one shows the week: it is read again once, when this one closes.
-    activateKeepAwakeAsync('health-workout').catch(() => undefined);
-    return () => {
-      deactivateKeepAwake('health-workout').catch(() => undefined);
-      hideLiveWorkout();
-      refresh();
-    };
-  }, []);
+  // The screen under this one shows the week: it is read again once, when this one closes.
+  useEffect(() => () => refresh(), []);
 
-  useEffect(() => {
-    // Changing the sets of a finished workout is not a workout.
-    if (liveWorkout && !session.finished) showLiveWorkout(session, rest?.until ?? null);
-  }, [session, rest, liveWorkout]);
-
-  const update = (next: Session) => save.mutate(next);
+  /** Starts the rest after a set, and gives back when it ends. */
+  const restAfter = (next: Session): number | null => {
+    // Nothing to rest for after the last set of the workout.
+    const until = currentSet(next.exercises) && !reopened ? Date.now() + restSeconds * 1000 : null;
+    setRest(until === null ? null : { until, seconds: restSeconds });
+    return until;
+  };
 
   const tick = (set: number, done: boolean) => {
     if (!exercise) return;
-    const next = tickSet(session, exercise.id, set, done);
-    update(next);
+    const next = edit((now) => tickSet(now, exercise.id, set, done));
+    if (!next) return;
     if (!done) {
       setRest(null);
       return;
     }
     tapHaptic();
+    restAfter(next);
     const now = next.exercises.find((entry) => entry.id === exercise.id);
     const position = currentSet(next.exercises);
-    // Nothing to rest for after the last set of the workout.
-    setRest(position ? { until: Date.now() + restSeconds * 1000, seconds: restSeconds } : null);
     if (now?.done && now.timed && position) setIndex(position.exercise);
   };
 
   // "Set done" on the lock screen: the set that is up, whichever exercise is on the screen.
-  const tickCurrent = useEffectEvent(() => {
-    const position = currentSet(session.exercises);
-    const up = position ? session.exercises[position.exercise] : undefined;
-    if (!position || !up) return;
-    const next = tickSet(session, up.id, position.set, true);
-    update(next);
-    const after = currentSet(next.exercises);
-    setIndex(after?.exercise ?? position.exercise);
-    setRest(after ? { until: Date.now() + restSeconds * 1000, seconds: restSeconds } : null);
+  const tickCurrent = () => {
+    let ticked = index;
+    const next = edit((now) => {
+      const position = currentSet(now.exercises);
+      const up = position ? now.exercises[position.exercise] : undefined;
+      if (!position || !up) return now;
+      ticked = position.exercise;
+      return tickSet(now, up.id, position.set, true);
+    });
+    if (!next) return null;
+    setIndex(currentSet(next.exercises)?.exercise ?? ticked);
+    return { session: next, restUntil: restAfter(next) };
+  };
+  useLiveWorkout({
+    session,
+    restUntil: rest?.until ?? null,
+    // Changing the sets of a finished workout is not a workout.
+    shown: liveWorkout && !session.finished,
+    onTick: tickCurrent,
   });
-  useEffect(() => onLiveTick(() => tickCurrent()), []);
 
   const sendToWatch = () =>
     send.mutate(
@@ -161,7 +164,7 @@ function Workout({ session, data }: { session: Session; data: HealthData }) {
       <ModuleScreen
         id="health-workout"
         title={count > 0 ? `Exercise ${Math.min(index + 1, count)} of ${count}` : session.title}
-        error={save.isError ? 'The last change was not saved. Try it again.' : null}
+        error={isError ? 'The last change was not saved. Try it again.' : null}
         trailing={
           <OverflowMenu
             label="Workout actions"
@@ -183,7 +186,7 @@ function Workout({ session, data }: { session: Session; data: HealthData }) {
                         web: 'arrow_upward',
                       } as const,
                       onPress: () => {
-                        update(moveExercise(session, exercise.id, -1));
+                        edit((now) => moveExercise(now, exercise.id, -1));
                         setIndex(index - 1);
                       },
                       testID: 'health-workout-earlier',
@@ -200,7 +203,7 @@ function Workout({ session, data }: { session: Session; data: HealthData }) {
                         web: 'arrow_downward',
                       } as const,
                       onPress: () => {
-                        update(moveExercise(session, exercise.id, 1));
+                        edit((now) => moveExercise(now, exercise.id, 1));
                         setIndex(index + 1);
                       },
                       testID: 'health-workout-later',
@@ -212,7 +215,7 @@ function Workout({ session, data }: { session: Session; data: HealthData }) {
                     {
                       label: `Remove ${exercise.name}`,
                       onPress: () => {
-                        update(removeExercise(session, exercise.id));
+                        edit((now) => removeExercise(now, exercise.id));
                         setIndex(Math.max(0, Math.min(index, count - 2)));
                         showSnackbar({
                           message: `${exercise.name} removed.`,
@@ -246,6 +249,8 @@ function Workout({ session, data }: { session: Session; data: HealthData }) {
             <FigureView
               exerciseId={exercise.exerciseId ?? ''}
               kg={exercise.sets.find((set) => !set.done)?.kg ?? exercise.sets.at(-1)?.kg}
+              // The sheet covers it: nothing is drawn that nobody sees.
+              playing={!finishing}
               label={`${exercise.name}, shown by a 3D figure`}
               style={styles.figure}
               testID="health-workout-figure"
@@ -259,7 +264,7 @@ function Workout({ session, data }: { session: Session; data: HealthData }) {
               exercise={exercise}
               data={data}
               onTick={tick}
-              onChange={update}
+              onEdit={edit}
             />
             {last ? null : (
               <TextButton
@@ -301,11 +306,16 @@ function Workout({ session, data }: { session: Session; data: HealthData }) {
         visible={finishing}
         session={session}
         data={data}
-        onClose={() => setFinishing(false)}
+        onClose={(note) => {
+          setFinishing(false);
+          // Back to tick one more set, or out of the workout: what was written stays with it.
+          if (note !== session.note) edit((now) => ({ ...now, note }));
+        }}
         onFinished={() => {
           setFinishing(false);
           goBack();
-          openDone(session.id);
+          // A reopened workout has its results right under it.
+          if (!reopened) openDone(session.id);
         }}
       />
     </View>

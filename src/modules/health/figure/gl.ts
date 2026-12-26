@@ -3,7 +3,7 @@
 import type { ExpoWebGLRenderingContext } from 'expo-gl';
 import { ExternalTexture, WebGLRenderer } from 'three';
 
-import type { BodyTextures } from './body-mesh';
+import { type BodyTextures, prepareBody } from './body-mesh';
 import { localFile } from './local-file';
 import { type Show, Stage, type View } from './stage';
 import type { BodyData } from './types';
@@ -72,18 +72,24 @@ export class FigureScene {
     private readonly stage: Stage,
   ) {}
 
-  static async open(gl: ExpoWebGLRenderingContext): Promise<FigureScene> {
+  /** Null when it is no longer `wanted` by the time the files are read. */
+  static async open(
+    gl: ExpoWebGLRenderingContext,
+    wanted: () => boolean,
+  ): Promise<FigureScene | null> {
     quiet(gl);
+    // Half a megabyte: read when the first figure is drawn.
+    const data = require('../../../../assets/figure/body.json') as BodyData;
     const [color, relief, lines, muscles] = await Promise.all([
       texture(gl, sources.color, 'color'),
       texture(gl, sources.relief, 'relief'),
       texture(gl, sources.lines, 'lines'),
       texture(gl, sources.muscles, 'muscles'),
+      prepareBody(data),
     ]);
+    if (!wanted()) return null;
     const renderer = new WebGLRenderer({ canvas: canvasFor(gl), context: gl, alpha: true });
     renderer.setSize(gl.drawingBufferWidth, gl.drawingBufferHeight, false);
-    // Half a megabyte: read when the first figure is drawn.
-    const data = require('../../../../assets/figure/body.json') as BodyData;
     return new FigureScene(gl, new Stage(renderer, data, { color, relief, lines, muscles }));
   }
 

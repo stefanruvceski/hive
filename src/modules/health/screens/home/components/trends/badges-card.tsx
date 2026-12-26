@@ -37,8 +37,11 @@ export function BadgesCard({ data, today }: { data: HealthData; today: string })
               key={badge.id}
               accessible
               aria-label={`${badge.title}, ${badge.about}, ${badge.earnedOn ? `earned ${dateShort(badge.earnedOn)}` : 'not earned yet'}`}
-              style={[styles.badge, badge.earnedOn === null && styles.ahead]}>
-              <ThemedText style={styles.emoji}>{badge.emoji}</ThemedText>
+              style={styles.badge}>
+              {/* Only the picture is dimmed: on a light screen dimmed words were 2.7:1. */}
+              <ThemedText style={[styles.emoji, badge.earnedOn === null && styles.ahead]}>
+                {badge.emoji}
+              </ThemedText>
               <ThemedText type="tileLabel" style={styles.center}>
                 {badge.title}
               </ThemedText>

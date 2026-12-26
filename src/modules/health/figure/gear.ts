@@ -145,6 +145,9 @@ function shaded(group: Group) {
 export class GearShelf {
   readonly root = new Group();
   private readonly models = new Map<string, Group>();
+  private readonly up = vec();
+  private readonly across = vec();
+  private readonly basis = new Matrix4();
 
   show(held: readonly HeldGear[]) {
     for (const model of this.models.values()) model.visible = false;
@@ -157,12 +160,11 @@ export class GearShelf {
         this.models.set(key, model);
         this.root.add(model);
       }
-      const up = down.clone().addScaledVector(axis, -down.dot(axis)).normalize().negate();
+      this.up.copy(down).addScaledVector(axis, -down.dot(axis)).normalize().negate();
+      this.across.crossVectors(axis, this.up);
       model.visible = true;
       model.position.copy(at);
-      model.quaternion.setFromRotationMatrix(
-        new Matrix4().makeBasis(axis, up, vec().crossVectors(axis, up)),
-      );
+      model.quaternion.setFromRotationMatrix(this.basis.makeBasis(axis, this.up, this.across));
     });
   }
 }

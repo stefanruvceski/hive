@@ -64,23 +64,35 @@ type Children = {
   itemPeople: readonly (typeof splitItemPeople.$inferSelect)[];
 };
 
-/** Looks up an expense's payers, shares and items. Grouped once: scanning them per expense is quadratic. */
+type ExpenseChildren = {
+  paidBy: Record<string, number>;
+  values: Record<string, number>;
+  items: ExpenseItem[];
+};
+
+/**
+ * Looks up an expense's payers, shares and items. Filled in one pass over the rows: there are
+ * several for every expense, and Home waits for this.
+ */
 function childrenOf({ payers, shares, items, itemPeople }: Children) {
-  const payersOf = groupBy(payers, (p) => p.expenseId);
-  const sharesOf = groupBy(shares, (s) => s.expenseId);
-  const itemsOf = groupBy(items, (i) => i.expenseId);
+  const all = new Map<string, ExpenseChildren>();
+  const of = (expenseId: string): ExpenseChildren => {
+    const known = all.get(expenseId);
+    if (known) return known;
+    const none = { paidBy: {}, values: {}, items: [] };
+    all.set(expenseId, none);
+    return none;
+  };
+  for (const { expenseId, personId, amountMinor } of payers) {
+    of(expenseId).paidBy[personId] = amountMinor;
+  }
+  for (const { expenseId, personId, value } of shares) of(expenseId).values[personId] = value;
   const peopleOf = groupBy(itemPeople, (p) => p.itemId);
-  return (expenseId: string) => ({
-    paidBy: Object.fromEntries(
-      (payersOf.get(expenseId) ?? []).map((p) => [p.personId, p.amountMinor]),
-    ),
-    values: Object.fromEntries((sharesOf.get(expenseId) ?? []).map((s) => [s.personId, s.value])),
-    items: (itemsOf.get(expenseId) ?? []).map((i) => ({
-      name: i.name,
-      amount: i.amountMinor,
-      people: (peopleOf.get(i.id) ?? []).map((p) => p.personId),
-    })),
-  });
+  for (const { id, expenseId, name, amountMinor } of items) {
+    const people = (peopleOf.get(id) ?? []).map((p) => p.personId);
+    of(expenseId).items.push({ name, amount: amountMinor, people });
+  }
+  return of;
 }
 
 function readState(): SplitState {
@@ -152,9 +164,26 @@ function readTotals(): SplitTotals {
     (m) => m.groupId,
   );
   const children = childrenOf({
-    payers: db.select().from(splitPayers).where(inArray(splitPayers.expenseId, expenseIds)).all(),
-    shares: db.select().from(splitShares).where(inArray(splitShares.expenseId, expenseIds)).all(),
-    items: db.select().from(splitItems).where(inArray(splitItems.expenseId, expenseIds)).all(),
+    // As they were entered, like `readState`: a cent that can't be divided goes to the first of
+    // equals, and Home must say the same as Split.
+    payers: db
+      .select()
+      .from(splitPayers)
+      .where(inArray(splitPayers.expenseId, expenseIds))
+      .orderBy(sql`rowid`)
+      .all(),
+    shares: db
+      .select()
+      .from(splitShares)
+      .where(inArray(splitShares.expenseId, expenseIds))
+      .orderBy(sql`rowid`)
+      .all(),
+    items: db
+      .select()
+      .from(splitItems)
+      .where(inArray(splitItems.expenseId, expenseIds))
+      .orderBy(asc(splitItems.position))
+      .all(),
     itemPeople: db
       .select()
       .from(splitItemPeople)
@@ -186,7 +215,14 @@ function readTotals(): SplitTotals {
 }
 
 export const splitTotalsQuery = () =>
-  queryOptions({ queryKey: splitKeys.totals(), queryFn: async () => readTotals() });
+  queryOptions({
+    queryKey: splitKeys.totals(),
+    queryFn: async () => {
+      // The one widget that needs its app's whole history: the others show their numbers first.
+      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      return readTotals();
+    },
+  });
 
 export function useSplitTotals() {
   return useQuery(splitTotalsQuery());

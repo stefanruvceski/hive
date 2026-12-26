@@ -10,7 +10,7 @@ import { StrengthCard } from './strength-card';
 import { recoveryChart, stagesChart, weekChart, weightChart } from './trend-charts';
 import { Card } from '../../../../components/card';
 import type { HealthData } from '../../../../domain/health-data';
-import { formatDuration } from '../../../../domain/numbers';
+import { formatDuration, formatHours } from '../../../../domain/numbers';
 import { type TrendSection, trendSections, visibleSections } from '../../../../domain/prefs';
 import { openYear } from '../../../links';
 import { TabPage } from '../tab-page';
@@ -119,7 +119,7 @@ export function TrendsTab({ data }: { data: HealthData }) {
         field: 'sleepSeconds',
         title: 'Sleep',
         tint: 'drawify',
-        format: (value) => `${Math.floor(value / 3600)}h ${Math.round((value % 3600) / 60)}m`,
+        format: formatHours,
         goal: { value: data.prefs.targets.sleepHours * 3600, label: 'target' },
       }),
     stages: () => stagesChart(base),

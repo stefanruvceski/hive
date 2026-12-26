@@ -10,6 +10,7 @@ import {
   rackR,
   racks,
   stand,
+  straightLegs,
   topR,
   tops,
 } from './poses';
@@ -82,6 +83,29 @@ export const bothSides = (
     rest,
   );
 
+/** Lying on the back: straight legs from the floor to upright and down again. */
+export const legLift = (lying: Pose, rest: Omit<Move, 'keys' | 'duration'>): Move => {
+  const legs = (up: number): Pose => ({
+    ...lying,
+    foot: straightLegs(lying.hip ?? [0, 0.115, 0], up),
+    weight: 0,
+  });
+  return sequence(
+    [
+      [0, legs(91), 0.5],
+      [0.5, legs(122), 0.8],
+      [0.45, legs(152), 0.8],
+      [0.5, legs(174), 0.6],
+      [0.3, legs(174), 0.6],
+      [0.6, legs(152), 0.8],
+      [0.55, legs(122), 1],
+      [0.6, legs(91), 0.6],
+    ],
+    0.25,
+    rest,
+  );
+};
+
 /** A held position, breathing. */
 export const holds = (pose: Pose, rest: Omit<Move, 'keys' | 'duration'> = {}): Move => {
   const y = pose.hip?.[1] ?? 0.935;
@@ -104,7 +128,7 @@ type SwingHands = { back: Pose; low: Pose; mid: Pose; top: Pose };
 export function swingWith(
   { back, low, mid, top }: SwingHands,
   rest: Omit<Move, 'keys' | 'duration'>,
-  footing: Pose = feet(0.2),
+  footing: Pose = feet(0.25, 22),
 ): Move {
   return {
     balance: 0.5,
@@ -117,12 +141,12 @@ export function swingWith(
         t: 0.64,
         hip: [0, 0.845, -0.2],
         pelvis: [42, 0, 0],
-        head: [-16, 0, 0],
+        head: [-8, 0, 0],
         ...low,
         effort: 0.45,
       },
       { t: 0.88, ...hinge, ...back, effort: 0.85 },
-      { t: 1.1, hip: [0, 0.845, -0.18], pelvis: [42, 0, 0], head: [-16, 0, 0], ...low, effort: 1 },
+      { t: 1.1, hip: [0, 0.845, -0.18], pelvis: [42, 0, 0], head: [-8, 0, 0], ...low, effort: 1 },
       {
         t: 1.32,
         hip: [0, 0.935, -0.01],
@@ -136,15 +160,15 @@ export function swingWith(
   };
 }
 
-const hikeR: Pose = { handR: at.reach(-28, 32, 1), palmR: -75, swingR: 14 };
+const hikeR: Pose = { handR: at.reach(-25, 34, 1), palmR: -75, swingR: 14 };
 const passR: Pose = { handR: at.reach(2, -60, 1), palmR: -65, swingR: 0 };
-const hikes: Pose = { hand: at.reach(-28, 26, 1), palm: -70, swing: 14 };
+const hikes: Pose = { hand: at.reach(-26, 14, 1), palm: -70, swing: 14 };
 const passes: Pose = { hand: at.reach(4, -30, 1), palm: -60, swing: 0 };
 const lowBack: Pose = {
   hip: [0, 0.82, -0.25],
   pelvis: [54, 0, 0],
   spine: [3, 0, -8],
-  head: [-24, 0, 0],
+  head: [-12, 0, 0],
 };
 
 type Ballistic = { double?: boolean };
@@ -156,7 +180,7 @@ export const cleanKeys = ({ double }: Ballistic = {}): Key[] => [
     ...lowBack,
     ...(double ? { spine: [3, 0, 0] as const } : { ...freeLeft }),
     ...(double ? hikes : hikeR),
-    ...feet(double ? 0.25 : 0.22),
+    ...feet(double ? 0.32 : 0.25, double ? 22 : 18),
     effort: 0.6,
   },
   { t: 0.26, ...halfHinge, ...(double ? passes : passR), effort: 1 },
@@ -234,15 +258,22 @@ export function snatch({ double }: Ballistic = {}): Move {
 }
 
 /** Knees bend, then the legs send the bell up. */
-export const drive = (from: Pose, to: Pose, rest: Omit<Move, 'keys' | 'duration'> = {}): Move =>
+export const drive = (
+  from: Pose,
+  middle: Pose,
+  to: Pose,
+  rest: Omit<Move, 'keys' | 'duration'> = {},
+): Move =>
   sequence(
     [
       [0, { ...stand, ...from }, 0.4],
       [0.32, { ...dip, ...from }, 0.8],
-      [0.2, { ...stand, ...from }, 1],
-      [0.36, { ...stand, ...to }, 1],
-      [0.6, { ...stand, ...to }, 0.5],
-      [0.8, { ...stand, ...from }, 0.4],
+      [0.22, { ...stand, ...from }, 1],
+      [0.22, { ...stand, ...middle }, 1],
+      [0.28, { ...stand, ...to }, 1],
+      [0.5, { ...stand, ...to }, 0.5],
+      [0.45, { ...stand, ...middle }, 0.4],
+      [0.45, { ...stand, ...from }, 0.4],
     ],
     0.5,
     rest,

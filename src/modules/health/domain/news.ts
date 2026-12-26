@@ -54,7 +54,8 @@ export function newsFor(data: HealthData, today: string): NewsItem[] {
 
   for (const activity of data.activities.filter((a) => a.date >= addDays(today, -1)).slice(-3)) {
     const day = analyzeDay(data, activity.date, today);
-    const verdict = day.matched.includes(activity) ? verdictFor(data, day) : null;
+    // The verdict is about the day's first one; a second recording must not repeat it as its own.
+    const verdict = day.matched[0] === activity ? verdictFor(data, day) : null;
     if (verdict) {
       const title = day.plan?.title ?? activity.name;
       const { headline, lines } = verdict;
@@ -71,7 +72,10 @@ export function newsFor(data: HealthData, today: string): NewsItem[] {
     add('rings-closed', today, 'All rings closed', rings.map((ring) => ring.label).join(' · '));
   }
   const monday = mondayOf(today);
-  for (const goal of goalsOf(data, monday, today)) {
+  // Until it is over, a day without a workout is not a rest day yet.
+  const settled = goalsOf(data, monday, addDays(today, -1));
+  for (const [index, now] of goalsOf(data, monday, today).entries()) {
+    const goal = now.kind === 'rest' ? (settled[index] ?? now) : now;
     if (!goal.reached || isAverage(goal.kind)) continue;
     const title = goal.kind === 'plan' ? 'Week plan done' : `${goal.title}: target reached`;
     add('target-hit', `${monday}:${goal.kind}`, title, `${goal.label} this week.`);

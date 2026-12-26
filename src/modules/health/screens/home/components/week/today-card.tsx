@@ -15,7 +15,7 @@ import { startingExercises } from '../../../../domain/plan';
 import { isRest, isStrength } from '../../../../domain/types';
 import { inCatalog } from '../../../../exercises/catalog';
 import { FigureView } from '../../../../figure/figure-view';
-import { openDay, openDone, openWorkout } from '../../../links';
+import { openDay, openDone } from '../../../links';
 import { useOpenWorkout } from '../../../use-open-workout';
 
 type Props = { data: HealthData; today: string; active: boolean };
@@ -30,10 +30,24 @@ export function TodayCard({ data, today, active }: Props) {
 
   if (day.status === 'done') {
     const verdict = verdictFor(data, day);
-    const waiting = day.sessions.find((entry) => !entry.watchSyncedAt);
+    // The first finished exercise makes the day count, long before the workout is over: who left it
+    // to look at the week must find the way back.
+    const going = day.sessions.find((entry) => !entry.finished);
+    const waiting = going ? undefined : day.sessions.find((entry) => !entry.watchSyncedAt);
     return (
-      <Card title={plan.title} value="Done ✓" onPress={() => openDay(today)} testID="health-today">
-        {verdict ? <VerdictLines verdict={verdict} /> : null}
+      <Card
+        title={plan.title}
+        value={going ? 'Not finished' : 'Done ✓'}
+        onPress={() => openDay(today)}
+        testID="health-today">
+        {going ? (
+          <PrimaryButton
+            label="Continue workout"
+            onPress={() => start.resume(going.id)}
+            testID="health-start"
+          />
+        ) : null}
+        {verdict && !going ? <VerdictLines verdict={verdict} /> : null}
         {waiting ? (
           <TextButton
             label="Copy sets to the watch"
@@ -60,7 +74,7 @@ export function TodayCard({ data, today, active }: Props) {
   ].filter(Boolean);
   const begin = () =>
     session
-      ? openWorkout(session.id)
+      ? start.resume(session.id)
       : start.open({ data, date: today, kind: plan.kind, title: plan.title });
 
   return (
