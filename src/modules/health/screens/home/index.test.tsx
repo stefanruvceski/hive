@@ -1,4 +1,4 @@
-import { screen, userEvent, waitFor, within } from '@testing-library/react-native';
+import { act, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { getDb } from '@/lib/db/client';
@@ -19,6 +19,19 @@ jest.mock('expo-keep-awake', () => jest.requireActual('../testing-mocks').mockKe
 jest.mock('@/lib/secrets', () => jest.requireActual('../testing-mocks').mockSecrets());
 jest.mock('../../data/intervals-client');
 jest.mock('../../figure/figure-view', () => ({ FigureView: () => null }));
+jest.mock('@expo/ui/community/datetime-picker', () => {
+  const { Pressable } = jest.requireActual('react-native');
+  const tomorrow = new Date(2026, 11, 23, 12);
+  return {
+    DateTimePicker: ({
+      testID,
+      onValueChange,
+    }: {
+      testID: string;
+      onValueChange: (event: object, date: Date) => void;
+    }) => <Pressable testID={testID} onPress={() => onValueChange({}, tomorrow)} />,
+  };
+});
 // A Tuesday: legs, then sauna.
 jest.mock('@/hooks/use-today', () => ({ useToday: () => '2026-12-22' }));
 
@@ -192,5 +205,118 @@ describe('HealthHome', () => {
     await waitFor(() =>
       expect(within(screen.getByTestId('health-plan-2026-12-21')).getByText('✓')).toBeOnTheScreen(),
     );
+  });
+
+  describe('today’s numbers', () => {
+    const store = (more: Parameters<typeof wellness>[1]) =>
+      getDb().insert(healthWellness).values(wellness(today, more)).run();
+    const amount = (ring: string) => screen.getByTestId(`health-ring-${ring}-amount`);
+
+    it('says under each ring how much of how much', async () => {
+      store({ steps: 246, sleepSeconds: 21_420, sleepScore: 81.6 });
+      await renderHealth(<HealthHome />);
+      expect(await screen.findByTestId('health-rings')).toBeOnTheScreen();
+      expect(amount('steps')).toHaveTextContent('246 / 8.000');
+      expect(amount('minutes')).toHaveTextContent('0 / 45 min');
+      // As on the cards below, and not "6".
+      expect(amount('sleep')).toHaveTextContent('5h 57m / 7h 30m');
+      expect(screen.getByLabelText('Sleep, 5h 57m / 7h 30m')).toBeOnTheScreen();
+      expect(screen.getByLabelText('Steps, 246 / 8.000 steps')).toBeOnTheScreen();
+      expect(within(screen.getByTestId('health-recovery')).getByText('5h 57m')).toBeOnTheScreen();
+    });
+
+    it('never says an open ring has reached its goal', async () => {
+      store({ steps: 7996 });
+      getDb()
+        .insert(healthActivities)
+        .values(activity(today, 'Run', { seconds: 44.8 * 60 }))
+        .run();
+      await renderHealth(<HealthHome />);
+      expect(await screen.findByTestId('health-ring-steps')).toHaveTextContent(/^7,9k/);
+      expect(amount('minutes')).toHaveTextContent('44 / 45 min');
+    });
+
+    it('shows the watch’s sleep score beside the sleep', async () => {
+      store({ sleepSeconds: 21_420, sleepScore: 81.6 });
+      await renderHealth(<HealthHome />);
+      expect(await screen.findByTestId('health-recovery-score')).toHaveAccessibleName(
+        'Sleep score, 82, of 100, Good',
+      );
+    });
+
+    it('shows the score of the night when there is one, as the sleep card does', async () => {
+      store({ sleepSeconds: 21_420, sleepScore: 12 });
+      getDb()
+        .insert(healthNights)
+        .values(
+          night(today, [
+            ['light', 200],
+            ['deep', 90],
+            ['rem', 100],
+          ]),
+        ) // prettier-ignore
+        .run();
+      await renderHealth(<HealthHome />);
+      const shown = await screen.findByTestId('health-recovery-score');
+      const [, word, score] =
+        /· (\w+) (\d+)/.exec(
+          (within(screen.getByTestId('health-sleep')).getByTestId('health-sleep-value')
+            .children[0] ?? '') as string,
+        ) ?? [];
+      expect(shown).toHaveAccessibleName(`Sleep score, ${score}, of 100, ${word}`);
+    });
+
+    it('shows no score when there is none', async () => {
+      store({ sleepSeconds: 21_420 });
+      await renderHealth(<HealthHome />);
+      expect(await screen.findByTestId('health-recovery')).toBeOnTheScreen();
+      expect(screen.queryByTestId('health-recovery-score')).toBeNull();
+    });
+  });
+
+  it('leads back into a workout that was left after its first exercise', async () => {
+    const rows = [
+      exercise('kb-swing', [[16, 8]]),
+      { ...exercise('kb-row', [[16, 8]]), done: false },
+    ];
+    storeSession(session(today, rows, { id: 'w1', finished: false }));
+    await renderHealth(<HealthHome />);
+    const card = within(await screen.findByTestId('health-today'));
+    expect(card.queryByText('Done ✓')).toBeNull();
+    await user.press(card.getByText('Continue workout'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/health/workout/[id]',
+      params: { id: 'w1' },
+    });
+  });
+
+  it('opens the workout once for two quick taps', async () => {
+    storeSession(session(today, [exercise('kb-swing', [[16, 8]])], { finished: false }));
+    await renderHealth(<HealthHome />);
+    const start = await screen.findByTestId('health-start');
+    await act(async () => {
+      for (let tap = 0; tap < 2; tap += 1) (start.props as { onClick: (e: object) => void }).onClick({ stopPropagation: () => undefined }); // prettier-ignore
+    });
+    expect(router.push).toHaveBeenCalledTimes(1);
+  });
+
+  it('never writes sixty minutes on the sleep chart', async () => {
+    getDb()
+      .insert(healthWellness)
+      .values(wellness(today, { sleepSeconds: 28_770 }))
+      .run();
+    jest.mocked(useLocalSearchParams).mockReturnValue({ tab: 'trends' });
+    await renderHealth(<HealthHome />);
+    expect(await screen.findByTestId('health-chart-sleepSeconds-shown')).toHaveTextContent('8h 0m');
+  });
+
+  it('says why a weight of tomorrow can’t be saved', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({ tab: 'body' });
+    await renderHealth(<HealthHome />);
+    await user.press(await screen.findByTestId('health-weight-add'));
+    await user.type(screen.getByTestId('health-weight-kg'), '81,5');
+    await user.press(screen.getByTestId('health-weight-date'));
+    await user.press(screen.getByTestId('health-weight-date-picker'));
+    expect(screen.getByTestId('health-weight-future')).toBeOnTheScreen();
   });
 });

@@ -1,5 +1,5 @@
 import { screen, userEvent, waitFor } from '@testing-library/react-native';
-import { useLocalSearchParams, usePreventRemove } from 'expo-router';
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router';
 
 import { openTestDatabase } from '@/lib/db/testing';
 
@@ -50,4 +50,32 @@ describe('TimerScreen', () => {
     expect(logged?.exercises.map((entry) => entry.sets.length)).toEqual([2, 1, 1]);
     expect(logged?.exercises[1]?.sets[0]?.kg).toBe(24);
   }, 15_000);
+
+  it('can be ended before anything is done, and then saves nothing', async () => {
+    params({ id: 'push-pull-12' });
+    await renderHealth(<TimerScreen />);
+    await user.press(await screen.findByTestId('health-timer-start'));
+    expect(screen.getByTestId('health-clock-end')).toBeEnabled();
+    await user.press(screen.getByTestId('health-clock-end'));
+    expect(router.back).toHaveBeenCalledTimes(1);
+    expect(readSessions()).toHaveLength(0);
+  });
+
+  it('does not log a set that was only going on when the time ran out', async () => {
+    params({ id: 'push-pull-12' });
+    await renderHealth(<TimerScreen />);
+    await user.press(await screen.findByTestId('health-timer-start'));
+    const start = Date.now();
+    const now = jest.spyOn(Date, 'now');
+    now.mockReturnValue(start + 6_000);
+    await screen.findByTestId('health-clock-lap');
+    now.mockReturnValue(start + 14 * 60_000);
+    expect(await screen.findByTestId('health-clock-finished')).toHaveTextContent(
+      /No set was finished/,
+    );
+    now.mockRestore();
+    await user.press(screen.getByTestId('health-clock-save'));
+    expect(router.back).toHaveBeenCalled();
+    expect(readSessions()).toHaveLength(0);
+  });
 });

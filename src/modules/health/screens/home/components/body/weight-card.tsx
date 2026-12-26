@@ -123,6 +123,11 @@ function WeightForm({ data, today, onSaved }: WeightFormProps) {
         testID="health-weight-kg"
       />
       <DateField label="Day" value={date} onChange={setDate} testID="health-weight-date" />
+      {date > today ? (
+        <ThemedText type="hint" role="alert" testID="health-weight-future">
+          That day has not come yet. Pick today or an earlier one.
+        </ThemedText>
+      ) : null}
       {save.isError ? (
         <FormError message="Could not be saved. Try again." testID="health-weight-error" />
       ) : null}

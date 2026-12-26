@@ -97,6 +97,7 @@ function DayForm({ day, onSave }: { day: PlanDay; onSave: (day: PlanDay) => void
         value={title}
         onChangeText={setTitle}
         maxLength={60}
+        error={title.trim() === '' ? 'The day needs a name.' : undefined}
         testID="health-day-title"
       />
       <Field

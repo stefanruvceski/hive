@@ -1,6 +1,7 @@
 import { act, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
+import { getDb } from '@/lib/db/client';
 import { openTestDatabase } from '@/lib/db/testing';
 
 import { AddExerciseScreen } from './index';
@@ -55,5 +56,21 @@ describe('AddExerciseScreen', () => {
     params({ session: 'nope' });
     await renderHealth(<AddExerciseScreen />);
     expect(await screen.findByTestId('health-add-gone')).toBeOnTheScreen();
+  });
+
+  it('stays open when the exercise could not be stored', async () => {
+    storeSession({ ...legs, finished: false });
+    params({ session: 'w1' });
+    await renderHealth(<AddExerciseScreen />);
+    await user.type(await screen.findByTestId('health-search'), 'halo');
+    const halo = await screen.findByTestId('health-exercise-kb-halo');
+    jest.spyOn(getDb(), 'transaction').mockImplementationOnce(() => {
+      throw new Error('disk');
+    });
+    await user.press(halo);
+    expect(router.back).not.toHaveBeenCalled();
+    await user.press(halo);
+    await waitFor(() => expect(router.back).toHaveBeenCalledTimes(1));
+    expect(readSession('w1')?.exercises).toHaveLength(2);
   });
 });

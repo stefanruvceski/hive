@@ -1,21 +1,40 @@
+import { useIsFocused } from 'expo-router';
+import { useEffect, useRef } from 'react';
+
 import { showSnackbar } from '@/components/ui/snackbar';
-import { useSubmitGuard } from '@/hooks/use-submit-guard';
 
 import { openWorkout } from './links';
 import { type StartWorkout, useStartWorkout } from '../data/session-queries';
 
-/** Opens the day's workout, started now if there is none; two quick taps open it once. */
+/**
+ * Opens the day's workout: `open` starts one if there is none, `resume` goes back to one. Two quick
+ * taps open it once, also when the second comes while the workout is still on its way in.
+ */
 export function useOpenWorkout() {
   const start = useStartWorkout();
-  const guard = useSubmitGuard();
+  const focused = useIsFocused();
+  const busy = useRef(false);
+
+  useEffect(() => {
+    // The card stays under the workout, and opens the next one too.
+    if (focused) busy.current = false;
+  }, [focused]);
+
+  const once = (go: () => void) => {
+    if (busy.current) return;
+    busy.current = true;
+    go();
+  };
   const open = (workout: StartWorkout) =>
-    guard((release) =>
+    once(() =>
       start.mutate(workout, {
         onSuccess: openWorkout,
-        onError: () => showSnackbar({ message: 'The workout could not be opened.', tone: 'error' }),
-        // The card stays under the workout, and starts the next one too.
-        onSettled: release,
+        onError: () => {
+          busy.current = false;
+          showSnackbar({ message: 'The workout could not be opened.', tone: 'error' });
+        },
       }),
     );
-  return { open, isPending: start.isPending };
+  const resume = (id: string) => once(() => openWorkout(id));
+  return { open, resume, isPending: start.isPending };
 }

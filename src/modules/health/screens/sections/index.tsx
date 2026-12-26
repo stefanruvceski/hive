@@ -9,12 +9,12 @@ import { Spacing } from '@/constants/theme';
 
 import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
-import { useSetPrefs } from '../../data/health-queries';
 import { type Layout, orderedSections, trendSections, weekSections } from '../../domain/prefs';
+import { useChangePrefs } from '../use-change-prefs';
 
 /** Which cards the Week and Trends tabs show, and in what order. */
 export function SectionsScreen() {
-  const set = useSetPrefs();
+  const change = useChangePrefs();
   const [tab, setTab] = useState<'week' | 'trends'>('week');
   return (
     <HealthPage id="health-sections" title="Sections">
@@ -34,13 +34,13 @@ export function SectionsScreen() {
             <Sections
               all={weekSections}
               layout={prefs.week}
-              onChange={(week) => set.mutate({ week })}
+              onChange={(edit) => change(({ week }) => ({ week: edit(week) }))}
             />
           ) : (
             <Sections
               all={trendSections}
               layout={prefs.trends}
-              onChange={(trends) => set.mutate({ trends })}
+              onChange={(edit) => change(({ trends }) => ({ trends: edit(trends) }))}
             />
           )}
         </>
@@ -56,21 +56,26 @@ function Sections<T extends string>({
 }: {
   all: Record<T, string>;
   layout: Layout<T>;
-  onChange: (layout: Layout<T>) => void;
+  /** Gives the layout as it is now, which can be newer than the one on the screen. */
+  onChange: (edit: (layout: Layout<T>) => Layout<T>) => void;
 }) {
   const order = orderedSections(layout, all);
-  const move = (section: T, by: -1 | 1) => {
-    const from = order.indexOf(section);
-    const next = order.filter((entry) => entry !== section);
-    next.splice(from + by, 0, section);
-    onChange({ ...layout, order: next });
-  };
+  const move = (section: T, by: -1 | 1) =>
+    onChange((now) => {
+      const sections = orderedSections(now, all);
+      const to = sections.indexOf(section) + by;
+      if (to < 0) return now;
+      const next = sections.filter((entry) => entry !== section);
+      next.splice(to, 0, section);
+      return { ...now, order: next };
+    });
   const show = (section: T, visible: boolean) =>
-    onChange({
-      order,
-      hidden: visible
-        ? layout.hidden.filter((entry) => entry !== section)
-        : [...layout.hidden, section],
+    onChange((now) => {
+      const hidden = now.hidden.filter((entry) => entry !== section);
+      return {
+        order: orderedSections(now, all),
+        hidden: visible ? hidden : [...hidden, section],
+      };
     });
   return (
     <Card testID="health-sections-list">

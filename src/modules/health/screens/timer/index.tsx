@@ -21,6 +21,7 @@ import { ExerciseThumb } from '../../components/exercise-thumb';
 import { HealthPage } from '../../components/health-page';
 import { useLogReady } from '../../data/session-queries';
 import type { HealthData } from '../../domain/health-data';
+import { formatKg } from '../../domain/numbers';
 import { inCatalog, muscleList } from '../../exercises/catalog';
 import {
   bellFor,
@@ -121,7 +122,7 @@ function Ready({ workout, data }: { workout: ReadyWorkout; data: HealthData }) {
             {exercise && exercise.weights > 0 ? (
               <Chips
                 label={`Bell for ${exercise.name}`}
-                options={bells.map((bell) => ({ value: String(bell), label: String(bell) }))}
+                options={bells.map((bell) => ({ value: String(bell), label: formatKg(bell) }))}
                 value={String(kg[index] ?? 0)}
                 onChange={(value) =>
                   setKg(kg.map((old, at) => (at === index ? Number(value) : old)))

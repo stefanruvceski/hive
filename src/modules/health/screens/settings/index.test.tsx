@@ -1,4 +1,4 @@
-import { screen, userEvent, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { Alert } from 'react-native';
 
 import { openTestDatabase } from '@/lib/db/testing';
@@ -14,6 +14,14 @@ jest.mock('@/hooks/use-today', () => ({ useToday: () => '2026-12-22' }));
 
 const user = userEvent.setup();
 const data = storedHealth;
+
+/** One tap as the phone delivers it; the promises of the change run, the screen is not drawn yet. */
+const quickTap = async (button: { props: object }) => {
+  (button.props as { onClick: (event: object) => void }).onClick({
+    stopPropagation: () => undefined,
+  });
+  for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
+};
 
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -51,5 +59,27 @@ describe('HealthSettingsScreen', () => {
     await user.press(await screen.findByTestId('health-import'));
     alert.mock.lastCall?.[2]?.[1]?.onPress?.();
     await waitFor(async () => expect((await data()).weights).toHaveLength(1));
+  });
+
+  it('counts every quick tap, and stops at the end', async () => {
+    await renderHealth(<HealthSettingsScreen />);
+    const more = await screen.findByTestId('health-target-swim-more');
+    const less = screen.getByTestId('health-rest-seconds-less');
+    await act(async () => {
+      for (let tap = 0; tap < 3; tap += 1) await quickTap(more);
+      for (let tap = 0; tap < 9; tap += 1) await quickTap(less);
+    });
+    await waitFor(async () => {
+      const { prefs } = await data();
+      expect(prefs.targets.easySwimMeters).toBe(2300);
+      expect(prefs.restSeconds).toBe(15);
+    });
+  });
+
+  it('keeps the weight goal when Back closes the screen with the keyboard still up', async () => {
+    await renderHealth(<HealthSettingsScreen />);
+    await fireEvent.changeText(await screen.findByTestId('health-weight-goal'), '78,5');
+    await screen.unmount();
+    await waitFor(async () => expect((await data()).prefs.targets.weightGoalKg).toBe(78.5));
   });
 });

@@ -9,7 +9,7 @@ import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 import { Card } from '../../../components/card';
-import type { HealthData } from '../../../domain/health-data';
+import { type HealthData, ordinarySessions } from '../../../domain/health-data';
 import { formatDuration, formatShort } from '../../../domain/numbers';
 import {
   addSet,
@@ -27,20 +27,34 @@ type Props = {
   exercise: SessionExercise;
   data: HealthData;
   onTick: (set: number, done: boolean) => void;
-  onChange: (session: Session) => void;
+  /** Gives the workout as it is now, which can be newer than the one on the screen. */
+  onEdit: (change: (session: Session) => Session) => void;
 };
 
 /** From this text size on, weight and reps go one above the other. */
 const STACK_FONT_SCALE = 1.3;
+/** On a narrower phone two side by side leave "16 kg" 29 dp, and the text shrinks to 8. */
+const STACK_WIDTH = 390;
 
 /** The sets of one exercise: weight, reps, and a check for each. */
-export function SetsCard({ session, exercise, data, onTick, onChange }: Props) {
+export function SetsCard({ session, exercise, data, onTick, onEdit }: Props) {
   const theme = useTheme();
   const ripple = useRipple();
-  const stacked = useWindowDimensions().fontScale >= STACK_FONT_SCALE;
+  const { fontScale, width } = useWindowDimensions();
+  // One amount has the row to itself on any phone.
+  const stacked = fontScale >= STACK_FONT_SCALE || (width < STACK_WIDTH && exercise.weights > 0);
   const { bells } = data.prefs;
-  const hint = hintFor(lastTime(data.sessions, session, exercise), bells);
+  // As the sets were filled in: not from the light bells of a lighter week, unless it knows no other.
+  const last =
+    lastTime(ordinarySessions(data), session, exercise) ??
+    lastTime(data.sessions, session, exercise);
+  const hint = hintFor(last, bells);
   const work = exercise.sets.filter((set) => !set.warmup);
+  const step = (index: number, change: (now: Session, kg: number, reps: number) => Session) =>
+    onEdit((now) => {
+      const set = now.exercises.find((entry) => entry.id === exercise.id)?.sets[index];
+      return set ? change(now, set.kg, set.reps) : now;
+    });
   const askFailure = !exercise.timed && exercise.done && work.length > 0;
 
   return (
@@ -53,7 +67,7 @@ export function SetsCard({ session, exercise, data, onTick, onChange }: Props) {
       {exercise.sets.map((set, index) => {
         const number = exercise.sets.slice(0, index + 1).filter((entry) => !entry.warmup).length;
         const name = set.warmup ? 'Warm-up' : `Set ${number}`;
-        const step = exercise.timed ? 5 : 1;
+        const amount = exercise.timed ? 5 : 1;
         return (
           <View key={index} style={styles.set} testID={`health-set-${index}`}>
             <ThemedText type="label" themeColor="textTertiary" style={styles.number} aria-hidden>
@@ -66,8 +80,8 @@ export function SetsCard({ session, exercise, data, onTick, onChange }: Props) {
                   stacked={stacked}
                   name={`${name}, weight`}
                   onStep={(up) =>
-                    onChange(
-                      setKg(session, exercise.id, index, stepKg(exercise, set.kg, up, bells)),
+                    step(index, (now, kg) =>
+                      setKg(now, exercise.id, index, stepKg(exercise, kg, up, bells)),
                     )
                   }
                   testID={`health-set-${index}-kg`}
@@ -78,7 +92,9 @@ export function SetsCard({ session, exercise, data, onTick, onChange }: Props) {
                 stacked={stacked}
                 name={`${name}, ${exercise.timed ? 'time' : 'reps'}`}
                 onStep={(up) =>
-                  onChange(setReps(session, exercise.id, index, set.reps + (up ? step : -step)))
+                  step(index, (now, _kg, reps) =>
+                    setReps(now, exercise.id, index, reps + (up ? amount : -amount)),
+                  )
                 }
                 testID={`health-set-${index}-reps`}
               />
@@ -111,14 +127,14 @@ export function SetsCard({ session, exercise, data, onTick, onChange }: Props) {
         <TextButton
           label="Add set"
           align="start"
-          onPress={() => onChange(addSet(session, exercise.id))}
+          onPress={() => onEdit((now) => addSet(now, exercise.id))}
           testID="health-set-add"
         />
         <TextButton
           label="Remove set"
           align="start"
           disabled={exercise.sets.length < 2}
-          onPress={() => onChange(dropSet(session, exercise.id))}
+          onPress={() => onEdit((now) => dropSet(now, exercise.id))}
           testID="health-set-drop"
         />
       </View>
@@ -132,7 +148,7 @@ export function SetsCard({ session, exercise, data, onTick, onChange }: Props) {
               { value: 'yes', label: 'Yes, a few more' },
             ]}
             value={exercise.toFailure === null ? null : exercise.toFailure ? 'no' : 'yes'}
-            onChange={(answer) => onChange(setToFailure(session, exercise.id, answer === 'no'))}
+            onChange={(answer) => onEdit((now) => setToFailure(now, exercise.id, answer === 'no'))}
             idPrefix="health-failure"
           />
         </View>
@@ -140,6 +156,10 @@ export function SetsCard({ session, exercise, data, onTick, onChange }: Props) {
     </Card>
   );
 }
+
+const { set } = Layout.health;
+const STEP_WIDTH = Spacing.five + Spacing.half;
+const STEP_SLOP = Layout.minTouchAndroid - STEP_WIDTH;
 
 /** − 16 kg + in one box, made for a sweaty thumb. */
 function Amount({
@@ -163,6 +183,8 @@ function Amount({
       aria-label={`${up ? 'More' : 'Less'}, ${name}`}
       onPress={() => onStep(up)}
       android_ripple={ripple}
+      // Towards the number, up to 48 dp.
+      hitSlop={up ? { left: STEP_SLOP } : { right: STEP_SLOP }}
       testID={`${testID}-${up ? 'more' : 'less'}`}
       style={styles.step}>
       <ThemedText type="headline" aria-hidden>
@@ -187,7 +209,6 @@ function Amount({
   );
 }
 
-const { set } = Layout.health;
 const styles = StyleSheet.create({
   set: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   number: { width: set.number, textAlign: 'center' },
@@ -203,7 +224,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   step: {
-    width: Spacing.five + Spacing.half,
+    width: STEP_WIDTH,
     minHeight: set.check,
     alignItems: 'center',
     justifyContent: 'center',

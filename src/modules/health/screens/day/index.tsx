@@ -21,7 +21,7 @@ import { dayName, mondayOf } from '../../domain/days';
 import type { HealthData } from '../../domain/health-data';
 import { isStrength } from '../../domain/types';
 import type { Verdict } from '../../domain/verdicts';
-import { openDone, openPlan, openShare, openWorkout } from '../links';
+import { openDone, openPlan, openShare } from '../links';
 import { useOpenWorkout } from '../use-open-workout';
 
 /** One day: the plan, what the watch and the phone recorded, how it went, and the night before. */
@@ -113,7 +113,7 @@ function PlanOfDay({ data, day, verdict, today }: PlanOfDayProps) {
           disabled={start.isPending}
           onPress={() =>
             session
-              ? openWorkout(session.id)
+              ? start.resume(session.id)
               : start.open({ data, date, kind: plan.kind, title: plan.title })
           }
           testID="health-day-start"

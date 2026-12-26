@@ -17,30 +17,46 @@ import { finishedSession } from '../../../domain/session-edit';
 import type { Session } from '../../../domain/types';
 
 const SAUNA_STEP = 5;
+const PLANNED_SAUNA = 20;
 
 type Props = {
   visible: boolean;
   session: Session;
   data: HealthData;
-  onClose: () => void;
+  /** Closed without finishing, with the note as it was left. */
+  onClose: (note: string) => void;
   onFinished: () => void;
 };
 
+type Draft = { sauna: number; note: string };
+
 /** The last questions of a workout: the sauna, and anything worth remembering. */
 export function FinishSheet({ visible, onClose, ...rest }: Props) {
+  const { session, data } = rest;
+  // Kept here and not in the form: closing the sheet to tick one more set must not lose it.
+  const [draft, setDraft] = useState<Draft>(() => ({
+    // A finished workout was asked already, and "None" was an answer.
+    sauna:
+      session.saunaMinutes ||
+      (!session.finished && planFor(data, session.date)?.sauna ? PLANNED_SAUNA : 0),
+    note: session.note,
+  }));
   return (
-    <BottomSheet visible={visible} onClose={onClose} id="health-finish">
-      {visible ? <FinishForm {...rest} /> : null}
+    <BottomSheet visible={visible} onClose={() => onClose(draft.note)} id="health-finish">
+      {visible ? <FinishForm {...rest} draft={draft} onDraft={setDraft} /> : null}
     </BottomSheet>
   );
 }
 
-function FinishForm({ session, data, onFinished }: Omit<Props, 'visible' | 'onClose'>) {
+function FinishForm({
+  session,
+  draft: { sauna, note },
+  onDraft,
+  onFinished,
+}: Pick<Props, 'session' | 'onFinished'> & { draft: Draft; onDraft: (draft: Draft) => void }) {
   const finish = useFinishSession();
   const guard = useSubmitGuard();
-  const planned = planFor(data, session.date)?.sauna ?? false;
-  const [sauna, setSauna] = useState(session.saunaMinutes || (planned ? 20 : 0));
-  const [note, setNote] = useState(session.note);
+  const setSauna = (minutes: number) => onDraft({ sauna: minutes, note });
   const sets = session.exercises.flatMap((exercise) => exercise.sets);
   const left = sets.filter((set) => !set.done).length;
   const none = left === sets.length;
@@ -69,7 +85,7 @@ function FinishForm({ session, data, onFinished }: Omit<Props, 'visible' | 'onCl
       <Field
         label="Note"
         value={note}
-        onChangeText={setNote}
+        onChangeText={(text) => onDraft({ sauna, note: text })}
         placeholder="How did it feel?"
         multiline
         maxLength={1000}

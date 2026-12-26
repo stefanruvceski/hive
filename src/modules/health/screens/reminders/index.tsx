@@ -9,7 +9,6 @@ import { logAppError } from '@/lib/error-log';
 import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
 import { SwitchRow } from '../../components/switch-row';
-import { useSetPrefs } from '../../data/health-queries';
 import { hasNoticePermission, requestNoticePermission } from '../../data/notice-notifications';
 import {
   type NewsKind,
@@ -19,12 +18,13 @@ import {
   noticeKinds,
   noticeOn,
 } from '../../domain/prefs';
+import { useChangePrefs } from '../use-change-prefs';
 
 const keysOf = <K extends string>(value: Record<K, unknown>) => Object.keys(value) as K[];
 
 /** What Health may remind about, and what it shows as news on the Week tab. */
 export function RemindersScreen() {
-  const set = useSetPrefs();
+  const change = useChangePrefs();
   const { allowed, setAllowed } = usePermission(hasNoticePermission);
 
   const ask = async () => {
@@ -65,7 +65,7 @@ export function RemindersScreen() {
                 value={noticeOn(prefs, kind)}
                 onChange={(on) => {
                   if (on && allowed === false) void ask();
-                  set.mutate({ notices: { ...prefs.notices, [kind]: on } });
+                  change(({ notices }) => ({ notices: { ...notices, [kind]: on } }));
                 }}
                 testID={`health-notice-${kind}`}
               />
@@ -80,7 +80,7 @@ export function RemindersScreen() {
                 key={kind}
                 title={newsKinds[kind]}
                 value={newsOn(prefs, kind)}
-                onChange={(on) => set.mutate({ news: { ...prefs.news, [kind]: on } })}
+                onChange={(on) => change(({ news }) => ({ news: { ...news, [kind]: on } }))}
                 testID={`health-news-${kind}`}
               />
             ))}
