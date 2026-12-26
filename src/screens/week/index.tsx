@@ -16,7 +16,7 @@ import { useToday } from '@/hooks/use-today';
 import { hiveModules } from '@/modules/registry';
 import { addDays, findPatterns, mondayOf, type WeekLine, weekName } from '@/utils/week-report';
 
-import { SendWeek } from './components/send-week';
+import { type Picked, SendWeek } from './components/send-week';
 import { useWeekReports, type WeekApp } from './use-week-reports';
 
 const reporting = hiveModules.filter((app): app is WeekApp => app.weekReport !== undefined);
@@ -25,6 +25,9 @@ const reporting = hiveModules.filter((app): app is WeekApp => app.weekReport !==
 export function YourWeek() {
   const today = useToday();
   const [weeksBack, setWeeksBack] = useState(0);
+  // Each week has its own note; which apps are sent is one choice for all of them.
+  const [notes, setNotes] = useState<Readonly<Record<string, string>>>({});
+  const [picked, setPicked] = useState<Picked>({});
   const monday = addDays(mondayOf(today), -7 * weeksBack);
   const { open, shut, ready } = useOpenApps(reporting);
   const apps = ready ? open : [];
@@ -100,7 +103,15 @@ export function YourWeek() {
         </Group>
       ) : null}
       {parts.length > 0 ? (
-        <SendWeek week={weekName(monday)} open={weeksBack === 0} parts={parts} />
+        <SendWeek
+          week={weekName(monday)}
+          open={weeksBack === 0}
+          parts={parts}
+          picked={picked}
+          onPick={setPicked}
+          note={notes[monday] ?? ''}
+          onNote={(note) => setNotes((now) => ({ ...now, [monday]: note }))}
+        />
       ) : loading ? (
         <LoadingState testID="week-loading" />
       ) : failed ? null : (

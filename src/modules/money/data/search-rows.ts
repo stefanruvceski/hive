@@ -30,20 +30,24 @@ export function moneySearchRows(): SearchRow[] {
       ),
     )
     .all()
-    .map((entry): SearchRow => ({
-      id: entry.id,
-      title: entry.note || entry.category || kindNames[entry.kind],
-      detail: `${entry.kind === 'income' ? '+' : ''}${formatExact(entry.amountMinor, entry.currency)}`,
-      date: entry.date,
-      href: { pathname: '/money/entry', params: { id: entry.id } },
-      text: searchableText([
-        entry.note,
-        entry.category,
-        kindNames[entry.kind],
-        minorToText(Math.abs(entry.amountMinor)),
-        formatExact(Math.abs(entry.amountMinor), entry.currency),
-      ]),
-    }));
+    .map((entry): SearchRow => {
+      const amount = formatExact(entry.amountMinor, entry.currency);
+      return {
+        id: entry.id,
+        title: entry.note || entry.category || kindNames[entry.kind],
+        detail: entry.kind === 'income' ? `+${amount}` : amount,
+        date: entry.date,
+        href: { pathname: '/money/entry', params: { id: entry.id } },
+        text: searchableText([
+          entry.note,
+          entry.category,
+          kindNames[entry.kind],
+          minorToText(Math.abs(entry.amountMinor)),
+          // Without the minus sign, which nobody types.
+          entry.amountMinor < 0 ? formatExact(-entry.amountMinor, entry.currency) : amount,
+        ]),
+      };
+    });
 }
 
 const kindNames = { expense: 'Expense', income: 'Income', payout: 'Payout' } as const;
