@@ -23,6 +23,7 @@ it('reads what was stored, and leaves out what makes no sense', () => {
     dailyLimit: 8,
     paused,
     refill: { portions: 60, filledOn: '2026-12-20' },
+    backgroundChecks: false,
   });
   expect(
     readSettings([
