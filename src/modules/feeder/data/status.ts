@@ -55,7 +55,7 @@ export async function readFeeder(): Promise<FeederStatus> {
     throw error;
   }
   const before = storedStatus();
-  const row: FeederStatus = {
+  const row: Omit<FeederStatus, 'backgroundAt'> = {
     id: ONLY,
     ...answer,
     // A text Hive can't read counts as no answer about the schedule, never as an empty one.
@@ -72,5 +72,9 @@ export async function readFeeder(): Promise<FeederStatus> {
   if (before && before.report !== null && row.report !== null && row.report !== before.report) {
     noteReport(row.report);
   }
-  return row;
+  return { ...row, backgroundAt: before?.backgroundAt ?? null };
 }
+
+export const noteBackgroundCheck = (at: Date): void => {
+  getDb().update(feederStatus).set({ backgroundAt: at.toISOString() }).run();
+};

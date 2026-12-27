@@ -61,6 +61,7 @@ it('keeps the user’s own numbers, and suggests none', async () => {
     dailyLimit: 6,
     paused: null,
     refill: { portions: 30, filledOn: '2026-12-28' },
+    backgroundChecks: false,
   });
   expect(tuya.commands).toEqual([]);
 });

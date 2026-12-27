@@ -31,6 +31,8 @@ export const feederStatus = sqliteTable('feeder_status', {
   readAt: text('read_at').notNull(),
   /** The login stopped working after this was read. */
   signIn: integer('sign_in', { mode: 'boolean' }).notNull().default(false),
+  /** When Hive last checked while it was closed; null when it never did. */
+  backgroundAt: text('background_at'),
 });
 
 /** What the user set, one row per key of `Settings`; no row = the default. */

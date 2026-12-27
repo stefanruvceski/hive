@@ -62,6 +62,14 @@ it('asks to be opened once a one-day change is over, and again before it matters
   expect(planned[0]?.body).toContain('18:00');
 });
 
+it('gives background checks three hours to put it back before it asks to be opened', () => {
+  const planned = notices({ backgroundChecks: true }, { overrides: [skip] });
+  expect(planned.map(({ at }) => at)).toEqual([
+    new Date('2026-12-28T21:10:00'),
+    new Date('2027-01-02T09:00:00'),
+  ]);
+});
+
 it('reminds a day before the feeder is empty by the user’s own estimate', () => {
   const refill = { portions: 30, filledOn: '2026-12-25' };
   expect(emptyOn(refill, plan, 0)).toBe('2027-01-04');

@@ -1,5 +1,5 @@
-// Which notifications Hive plans for the feeder. Pure. They are set while the app is open and only
-// say what is known now: Hive can't know in the background whether the cat was fed.
+// Which notifications Hive plans for the feeder. Pure. They are set whenever Hive runs and only say
+// what is known then: Hive never knows whether the cat was fed.
 import { toIsoDate } from '@/utils/format-date';
 
 import type { Known } from './home-summary';
@@ -12,6 +12,8 @@ import type { Settings } from './settings';
 export type Notice = { id: string; at: Date; title: string; body: string };
 
 const MORNING = { hour: 9, minute: 0 };
+/** What background checks get to put a meal back by themselves before Hive asks to be opened. */
+const BACKGROUND_MS = 3 * 60 * 60_000;
 /** Days ahead the "paused" reminder is planned; opening Hive renews it. */
 const PAUSE_DAYS = 14;
 
@@ -59,7 +61,8 @@ export function planNotices(input: {
   }
 
   for (const override of overrides) {
-    const end = endOf(override);
+    const wait = settings.backgroundChecks ? BACKGROUND_MS : 0;
+    const end = new Date(endOf(override).getTime() + wait);
     // Right after it, and once more a few days later: a skipped meal is missed again in a week.
     const moments = [end, momentOf(dayAfter(override.date, 5), MORNING)];
     moments.forEach((at, index) =>

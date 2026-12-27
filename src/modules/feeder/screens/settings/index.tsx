@@ -10,6 +10,7 @@ import { useFormatDate } from '@/hooks/use-format-date';
 import { toIsoDate } from '@/utils/format-date';
 import { goBack } from '@/utils/navigation';
 
+import { BackgroundGroup } from './components/background-group';
 import { ResetGroup } from './components/reset-group';
 import { ask } from '../../components/ask';
 import { FeederScreen, type FeederView } from '../../components/feeder-screen';
@@ -32,6 +33,7 @@ export function FeederSettings() {
       {(view) => (
         <>
           <Numbers view={view} />
+          <BackgroundGroup view={view} />
           <Details view={view} />
           <SignOut view={view} />
           <ResetGroup status={view.feeder.status} />

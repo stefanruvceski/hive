@@ -7,18 +7,29 @@ import { enableForeignKeys, getDb, withoutForeignKeys } from './client';
 import migrations from './migrations/migrations';
 import { loadSnapshot, pruneSnapshots, takeSnapshot } from './snapshots';
 
-/** Whether this database has data (it was migrated before) and an app update changes its tables. */
-function hasPendingMigrations(): boolean {
+/** `new`: never migrated. `old`: it has data, and an app update changes its tables. */
+function tablesAre(): 'new' | 'old' | 'current' {
   const db = getDb();
   const [table] = db.all<{ name: string }>(
     sql`SELECT name FROM sqlite_master WHERE type = 'table' AND name = '__drizzle_migrations'`,
   );
-  if (!table) return false;
+  if (!table) return 'new';
   const [last] = db.all<{ at: number | null }>(
     sql`SELECT max(created_at) AS at FROM __drizzle_migrations`,
   );
   const newest = migrations.journal.entries.at(-1)?.when ?? 0;
-  return typeof last?.at === 'number' && last.at < newest;
+  if (typeof last?.at !== 'number') return 'new';
+  return last.at < newest ? 'old' : 'current';
+}
+
+/**
+ * For work without a screen (`src/modules/background.ts`): whether the tables are the ones this
+ * version of Hive knows. Nothing is updated here: an update belongs to a start the user sees.
+ */
+export function readyWithoutScreens(): boolean {
+  if (tablesAre() !== 'current') return false;
+  enableForeignKeys();
+  return true;
 }
 
 /**
@@ -30,7 +41,7 @@ function hasPendingMigrations(): boolean {
 export async function upgradeDb(): Promise<void> {
   let copied = false;
   try {
-    if (hasPendingMigrations()) {
+    if (tablesAre() === 'old') {
       takeSnapshot('before-update');
       copied = true;
     }
