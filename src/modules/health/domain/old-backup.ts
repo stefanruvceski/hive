@@ -2,9 +2,9 @@
 // store. Anything damaged or unknown in it is skipped, never guessed.
 import { newId } from '@/utils/ids';
 import { isIsoDate } from '@/utils/iso-date';
+import { type Json, number, object, objects } from '@/utils/json';
 
 import { parseActivities } from './intervals-parse';
-import { type Json, number, object, objects } from './json';
 import { exerciseFromOld } from './old-names';
 import { type ExerciseInfo, exerciseInfo } from './plan';
 import {

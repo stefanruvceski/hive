@@ -2,6 +2,8 @@
 // reminders.test.ts. One reminder per part of the day, listing what is still waiting then, plus one
 // for each habit with its own time.
 
+import { parseTime } from '@/utils/time';
+
 import { addDays, isDue, scheduleOf } from './schedule';
 import type { ScheduleType, TimeOfDay } from '../data/schema';
 
@@ -63,17 +65,6 @@ export function reminderMessage(
     title,
     body: avoid.length === 0 ? waiting : `${waiting} Keep avoiding ${naturalList(avoid)}.`,
   };
-}
-
-export const formatTime = (hour: number, minute: number) =>
-  `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-
-/** A stored `HH:MM`; null for anything else. */
-export function parseTime(
-  text: string | null | undefined,
-): { hour: number; minute: number } | null {
-  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text ?? '');
-  return match ? { hour: Number(match[1]), minute: Number(match[2]) } : null;
 }
 
 /** Moves a time by `steps` quarters of an hour, stopping at the ends of the day. */

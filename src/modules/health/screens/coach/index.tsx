@@ -13,6 +13,7 @@ import { Spacing } from '@/constants/theme';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
+import { serviceMessage } from '@/lib/service-error';
 import { isIsoDate } from '@/utils/iso-date';
 import { firstParam } from '@/utils/route-params';
 
@@ -27,7 +28,6 @@ import {
   useKeepCoachAnswer,
 } from '../../data/coach-queries';
 import { type CoachNote, useCoachNotes } from '../../data/health-queries';
-import { serviceMessage } from '../../data/service-error';
 import { chatMessage, type CoachKind } from '../../domain/coach';
 import { dayName, mondayOf, weekRange } from '../../domain/days';
 import { openConnections } from '../links';

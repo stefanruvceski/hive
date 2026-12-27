@@ -7,10 +7,10 @@ import { QueryGate } from '@/components/ui/query-gate';
 import { TextButton } from '@/components/ui/text-button';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { doneHaptic } from '@/lib/haptics';
+import { ServiceError, serviceMessage } from '@/lib/service-error';
 
 import { Card } from '../../../components/card';
 import { useAccounts } from '../../../data/account-queries';
-import { ServiceError, serviceMessage } from '../../../data/service-error';
 import { useCopyToWatch } from '../../../data/watch-queries';
 import { mergeSummary } from '../../../domain/garmin-sets';
 import { restLine } from '../../../domain/strength';

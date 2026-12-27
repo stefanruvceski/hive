@@ -3,10 +3,10 @@ import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { pressFade } from '@/components/ui/press-feedback';
+import { TimePicker } from '@/components/ui/time-picker';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Layout, Spacing } from '@/constants/theme';
 
-import { TimePicker } from '../../../components/time-picker';
 import { requestReminderPermission } from '../../../data/reminder-notifications';
 import { TextButton } from '../../home/components/text-button';
 

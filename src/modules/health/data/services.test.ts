@@ -1,6 +1,8 @@
 import { getItemAsync } from 'expo-secure-store';
 
 import { writeSecret } from '@/lib/secrets';
+import { serviceMessage } from '@/lib/service-error';
+import { hmac as hmacSha1 } from '@/utils/hmac';
 
 import { askCoach, pickModel } from './coach-client';
 import {
@@ -13,8 +15,7 @@ import {
 } from './garmin-client';
 import { fetchIntensity } from './garmin-personal';
 import { checkIntervalsKey, fetchIntervals, sendWeight } from './intervals-client';
-import { serviceMessage } from './service-error';
-import { hmacSha1, oauthHeader } from '../domain/oauth1';
+import { oauthHeader } from '../domain/oauth1';
 import { exercise, session } from '../domain/test-data';
 
 type NodeCrypto = {

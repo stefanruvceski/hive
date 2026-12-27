@@ -2,10 +2,10 @@ import { screen, userEvent } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { openTestDatabase } from '@/lib/db/testing';
+import { ServiceError } from '@/lib/service-error';
 
 import { DoneScreen } from './index';
 import { copySetsToWatch, garminAccount } from '../../data/garmin-client';
-import { ServiceError } from '../../data/service-error';
 import { readSession } from '../../data/session-store';
 import { exercise, session } from '../../domain/test-data';
 import { renderHealth, storeSession } from '../testing';

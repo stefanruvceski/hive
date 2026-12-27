@@ -9,17 +9,18 @@ import { LoadingState } from '@/components/ui/loading-state';
 import { pressFade } from '@/components/ui/press-feedback';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { StepButton } from '@/components/ui/step-button';
+import { TimePicker } from '@/components/ui/time-picker';
 import { ToggleSwitch } from '@/components/ui/toggle-switch';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { goBack } from '@/utils/navigation';
+import { formatTime, parseTime } from '@/utils/time';
 
 import { useReminderPermission } from './use-reminder-permission';
-import { TimePicker } from '../../components/time-picker';
 import { requestReminderPermission } from '../../data/reminder-notifications';
 import { useReminderSettings, useSaveReminder } from '../../data/reminder-queries';
 import { timeOfDayOptions } from '../../domain/habits';
-import { formatTime, parseTime, type ReminderSetting, shiftTime } from '../../domain/reminders';
+import { type ReminderSetting, shiftTime } from '../../domain/reminders';
 import { TextButton } from '../home/components/text-button';
 
 const labelOf = (part: ReminderSetting['timeOfDay']) =>

@@ -1,5 +1,6 @@
 // Garmin's intensity minutes, from its daily summary and its list of workouts.
-import { isObject, number, objects } from './json';
+import { isObject, number, objects } from '@/utils/json';
+
 import { sum } from './numbers';
 import type { IntensityDay } from './types';
 

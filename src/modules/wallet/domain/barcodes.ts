@@ -1,5 +1,6 @@
 import JsBarcode from 'jsbarcode';
-import { create } from 'qrcode/lib/core/qrcode';
+
+import { qrGrid } from '@/utils/qr';
 
 import { type CardFormat, formatLabel, fromScanner, isDrawable, isSquare } from './card-format';
 
@@ -69,8 +70,8 @@ export function encode(number: string, format: CardFormat): BarcodeModules | nul
   if (n.length === 0 || !isDrawable(format)) return null;
   try {
     if (format === 'QR_CODE') {
-      const { size, data } = create(n, { errorCorrectionLevel: 'M' }).modules;
-      return { kind: 'grid', size, cells: Array.from(data, (cell) => cell === 1) };
+      const grid = qrGrid(n);
+      return grid && { kind: 'grid', ...grid };
     }
     const jsFormat = barFormat[format];
     if (!jsFormat) return null;

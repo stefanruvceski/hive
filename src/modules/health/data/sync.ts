@@ -6,6 +6,7 @@ import { and, eq, gte, inArray, isNull, lt } from 'drizzle-orm';
 import { getDb } from '@/lib/db/client';
 import { logAppError } from '@/lib/error-log';
 import { readSecret } from '@/lib/secrets';
+import { serviceMessage } from '@/lib/service-error';
 
 import { fetchIntensity } from './garmin-personal';
 import { readPhoneHealthDays, requestPhoneHealth, writePhoneWorkouts } from './health-connect';
@@ -23,7 +24,6 @@ import {
   healthWeights,
   healthWellness,
 } from './schema';
-import { serviceMessage } from './service-error';
 import { addDays, momentOf, toIsoDate } from '../domain/days';
 import { isDeletedWeight } from '../domain/deleted-weight';
 import { activitiesOn, type HealthData } from '../domain/health-data';

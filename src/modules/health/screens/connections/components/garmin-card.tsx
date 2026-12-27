@@ -8,10 +8,10 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { showSnackbar } from '@/components/ui/snackbar';
 import { TextButton } from '@/components/ui/text-button';
 import { Spacing } from '@/constants/theme';
+import { serviceMessage } from '@/lib/service-error';
 
 import { Card } from '../../../components/card';
 import { useGarminCode, useGarminSignIn, useSignOutOfGarmin } from '../../../data/account-queries';
-import { serviceMessage } from '../../../data/service-error';
 
 /** The Garmin sign-in: what puts the ticked sets on the watch. */
 export function GarminCard({ account }: { account: string | null }) {

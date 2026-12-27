@@ -1,8 +1,9 @@
+import { parseTime } from '@/utils/time';
+
 import {
   defaultReminders,
   fallbackDays,
   maxReminders,
-  parseTime,
   planAllReminders,
   planReminders,
   reminderChanges,

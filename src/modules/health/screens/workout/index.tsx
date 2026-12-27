@@ -13,6 +13,7 @@ import { TextButton } from '@/components/ui/text-button';
 import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { doneHaptic, tapHaptic } from '@/lib/haptics';
+import { serviceMessage } from '@/lib/service-error';
 import { goBack } from '@/utils/navigation';
 import { firstParam } from '@/utils/route-params';
 
@@ -23,7 +24,6 @@ import { useLiveWorkout } from './use-live-workout';
 import { ExerciseInfoRow } from '../../components/exercise-info-row';
 import { ExerciseThumb } from '../../components/exercise-thumb';
 import { useHealthData } from '../../data/health-queries';
-import { serviceMessage } from '../../data/service-error';
 import {
   useDeleteSession,
   useRefreshHealth,
