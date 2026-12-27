@@ -1,7 +1,8 @@
-import { screen, userEvent, waitFor, within } from '@testing-library/react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { act, screen, userEvent, waitFor, within } from '@testing-library/react-native';
+import { useLocalSearchParams, usePreventRemove } from 'expo-router';
 import { Share } from 'react-native';
 
+import { getDb } from '@/lib/db/client';
 import { openTestDatabase } from '@/lib/db/testing';
 import { readSecret } from '@/lib/secrets';
 
@@ -50,5 +51,35 @@ describe('CoachScreen', () => {
         within(screen.getByTestId('health-coach-note')).getByText('Keep going'),
       ).toBeOnTheScreen(),
     );
+  });
+
+  it('keeps a pasted answer while the other review is looked at, and asks before Back', async () => {
+    await renderHealth(<CoachScreen />);
+    await user.type(await screen.findByTestId('health-coach-answer'), 'Sleep more');
+    expect(jest.mocked(usePreventRemove).mock.lastCall?.[0]).toBe(true);
+    await user.press(screen.getByTestId('health-coach-kind-week'));
+    expect(screen.getByTestId('health-coach-answer')).toHaveDisplayValue('');
+    await user.press(screen.getByTestId('health-coach-kind-day'));
+    expect(screen.getByTestId('health-coach-answer')).toHaveDisplayValue('Sleep more');
+    jest.spyOn(getDb(), 'insert').mockImplementationOnce(() => {
+      throw new Error('disk');
+    });
+    await user.press(screen.getByTestId('health-coach-keep'));
+    expect(await screen.findByTestId('health-coach-keep-error')).toBeOnTheScreen();
+    expect(screen.getByTestId('health-coach-answer')).toHaveDisplayValue('Sleep more');
+    await user.press(screen.getByTestId('health-coach-keep'));
+    await waitFor(() => expect(jest.mocked(usePreventRemove).mock.lastCall?.[0]).toBe(false));
+  });
+
+  it('asks once for two quick taps', async () => {
+    jest.mocked(readSecret).mockResolvedValue('key');
+    jest.mocked(askCoach).mockResolvedValue('Rest');
+    await renderHealth(<CoachScreen />);
+    const ask = await screen.findByTestId('health-coach-ask');
+    await act(async () => {
+      for (let tap = 0; tap < 2; tap += 1) (ask.props as { onClick: (e: object) => void }).onClick({ stopPropagation: () => undefined }); // prettier-ignore
+    });
+    expect(await screen.findByText('Rest')).toBeOnTheScreen();
+    expect(askCoach).toHaveBeenCalledTimes(1);
   });
 });

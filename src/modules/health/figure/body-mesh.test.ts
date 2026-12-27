@@ -1,4 +1,4 @@
-import { rounded } from './body-mesh';
+import { rounded, rounding } from './body-mesh';
 
 it('rounds a shape without tearing it: shared edges get one shared point', () => {
   // Two triangles over one edge, bent like a roof; the first two points hang on different bones.
@@ -22,4 +22,20 @@ it('rounds a shape without tearing it: shared edges get one shared point', () =>
   // It follows both bones: three had 1 and 0.25, five had 0.75.
   expect([...shape.bones.slice(16, 18)]).toEqual([3, 5]);
   expect([...shape.weights.slice(16, 18)]).toEqual([0.625, 0.375]);
+});
+
+it('rounds a big shape in pieces, so that the screen can move in between', () => {
+  const corners = 90;
+  const flat = (size: number) => new Float32Array(corners * size).fill(0.5);
+  const work = rounding({
+    positions: Float32Array.from({ length: corners * 3 }, (_, i) => Math.sin(i)),
+    normals: flat(3),
+    uvs: flat(2),
+    bones: new Uint8Array(corners * 4),
+    weights: flat(4),
+    faces: Uint16Array.from({ length: 3000 * 3 }, (_, i) => (i * 7 + (i % 3)) % corners),
+  });
+  let pauses = 0;
+  while (!work.next().done) pauses++;
+  expect(pauses).toBeGreaterThanOrEqual(3);
 });

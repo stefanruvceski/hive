@@ -8,7 +8,7 @@ import { healthKeys, healthMutations, refreshHealth } from './keys';
 import { healthCustomExercises, healthSessions } from './schema';
 import { openSessionOn, putSession, readSession } from './session-store';
 import { mondayOf } from '../domain/days';
-import { type HealthData, planFor } from '../domain/health-data';
+import { type HealthData, ordinarySessions, planFor } from '../domain/health-data';
 import type { ListedExercise } from '../domain/library-search';
 import {
   exerciseInfo,
@@ -18,6 +18,7 @@ import {
   startingSets,
 } from '../domain/plan';
 import { addExercise, restoreExercise, roundsToSets } from '../domain/session-edit';
+import { lastTime } from '../domain/strength';
 import {
   type DayKind,
   isStrength,
@@ -43,12 +44,15 @@ export function newSessionExercise(
   planned?: PlannedExercise,
 ): SessionExercise {
   const deload = data.deloadWeeks.has(mondayOf(session.date));
+  const ordinary = ordinarySessions(data);
+  // Only ever done in lighter weeks: that is still better to go by than nothing.
+  const sessions = lastTime(ordinary, session, info) ? ordinary : data.sessions;
   return {
     id: newId(),
     ...info,
     done: false,
     toFailure: null,
-    sets: startingSets(data, session, info, deload, planned),
+    sets: startingSets({ ...data, sessions }, session, info, deload, planned),
   };
 }
 

@@ -5,7 +5,7 @@ export type Point = readonly [number, number, number];
  * Where a hand goes.
  * `chest`: from the point between the shoulders, moving with the trunk (x = outward for one hand).
  * `reach`: a direction in the room from the shoulder: [degrees up from hanging, degrees outward,
- * share of the arm's length]. `room`: a fixed point in the room.
+ * share of the arm's length]; 0.98 and more (0.93 under a weight) locks the elbow. `room`: a fixed point in the room.
  */
 export type Place =
   | { chest: Point }
@@ -30,12 +30,16 @@ export type Key = {
   head?: Point;
   /** Both hands on one thing. */
   both?: Place;
+  /** Where the handle of a weight is that the hands pass on or let go of; else it stays in the hand. */
+  passed?: Point;
   /** How hard the muscles work, 0–1; they light up with it. */
   effort?: number;
 } & Sided<'hand', Place> &
   /** Forearm: 0 = palms facing each other, + = palms up, − = palms down. */
   Sided<'palm', number> &
   Sided<'wrist', number> &
+  /** The shoulder pulled up toward the ear, degrees at the collarbone. */
+  Sided<'shrug', number> &
   /** 0 = open hand, 1 = closed around a handle. */
   Sided<'grip', number> &
   /** How far the weight has swung around the handle: 0 in line with the arm, 150 on the forearm. */
@@ -71,12 +75,20 @@ export type Move = {
   hands?: 'L' | 'R' | 'LR' | '';
   /** Half the distance between the hands on a long bar. */
   width?: number;
+  /** The elbows are held up in front of a bar on the shoulders. */
+  elbowsUp?: boolean;
   /** Palms up on the bar. */
   under?: boolean;
+  /** Held by the horns with the ball above the hands, as in a halo. */
+  upsideDown?: boolean;
+  /** Held by the horns overhead: the ball is behind the forearms, not in front of them. */
+  behind?: boolean;
   /** Hands flat on the floor or a bench. */
   planted?: boolean;
   /** The weight always hangs straight down (rows, carries). */
   hangs?: boolean;
+  /** The elbow leads and the hand hangs from it, while the weight still swings (high pull). */
+  pulls?: boolean;
   /** How much the body balances over its feet; 0 for lying, hanging and kneeling work. */
   balance?: number;
   /** Knees stay straight: the hips follow the feet (planks, push-ups). */
@@ -84,7 +96,10 @@ export type Move = {
   props?: readonly Prop[];
 };
 
-/** Worked out once per movement: elbow swivel per arm and the hip shift that keeps the balance. */
+/**
+ * Worked out once per movement: elbow swivel per arm, evenly spaced through the repetition, and the
+ * hip shift that keeps the balance, one for every key.
+ */
 export type Tracks = {
   swivelL: readonly number[];
   swivelR: readonly number[];

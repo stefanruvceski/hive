@@ -34,14 +34,20 @@ const CYRILLIC: Readonly<Record<string, string>> = {
   ш: 's',
 };
 
+/** Letters `normalizeSearch` has to look at; most text (and every number) has none. */
+const OTHER_THAN_ASCII = /[^\u0000-\u007f]/;
+const CYRILLIC_LETTERS = /[\u0400-\u04ff]/g;
+
 /**
  * Lower case, Cyrillic in Latin letters and the diacritics folded ("Ћевапи", "ćevapi" and
  * "cevapi" all give "cevapi"; "đ" gives "dj"), so a query matches whatever the data uses.
  */
 export function normalizeSearch(text: string): string {
-  let out = '';
-  for (const c of text.toLowerCase()) out += CYRILLIC[c] ?? c;
-  return out
+  const lower = text.toLowerCase();
+  // Search runs this over the whole history: plain text is done here.
+  if (!OTHER_THAN_ASCII.test(lower)) return lower.trim();
+  return lower
+    .replace(CYRILLIC_LETTERS, (c) => CYRILLIC[c] ?? c)
     .replace(/đ/g, 'dj')
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')

@@ -162,7 +162,11 @@ const MIN_NIGHTS = 4;
 
 /** Nights after a habit against nights without it, the strongest differences first. */
 export function insights(data: HealthData, today: string, days = 120): Insight[] {
-  const nights = between(data.wellness, addDays(today, -days), today);
+  // The watch's recovery goes back further than its workouts: a day before the first known one was
+  // not a rest day, it is unknown.
+  const first = addDays(data.startedOn ?? today, 1);
+  const from = addDays(today, -days);
+  const nights = between(data.wellness, first > from ? first : from, today);
   const found: Insight[] = [];
   for (const habit of habitsOf(data)) {
     const after = new Set(

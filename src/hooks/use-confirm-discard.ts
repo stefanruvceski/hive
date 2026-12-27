@@ -5,12 +5,13 @@ import { Alert } from 'react-native';
 /**
  * Asks before a form with unsaved changes is left by Back, a swipe or the hardware back button.
  * `fields` is what the form edits; it counts as changed once it differs from its first value.
+ * `unsaved` says that it starts with something to lose, before anything is changed.
  * Returns `leave`: run the navigation of a save or a delete through it, so that one is not asked.
  */
-export function useConfirmDiscard(fields: unknown) {
+export function useConfirmDiscard(fields: unknown, unsaved = false) {
   const [initial] = useState(() => JSON.stringify(fields));
   const [leaving, setLeaving] = useState(false);
-  const dirty = JSON.stringify(fields) !== initial;
+  const dirty = unsaved || JSON.stringify(fields) !== initial;
 
   // The blocked navigation must be let go first, with `repeat` or `stopAsking`: dispatching it
   // again while the form is still protected only blocks it again, for ever.

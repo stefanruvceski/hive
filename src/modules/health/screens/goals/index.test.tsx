@@ -1,4 +1,4 @@
-import { screen, userEvent, waitFor } from '@testing-library/react-native';
+import { act, screen, userEvent, waitFor } from '@testing-library/react-native';
 
 import { openTestDatabase } from '@/lib/db/testing';
 
@@ -11,6 +11,14 @@ jest.mock('@/hooks/use-today', () => ({ useToday: () => '2026-12-22' }));
 
 const user = userEvent.setup();
 const data = storedHealth;
+
+/** One tap as the phone delivers it; the promises of the change run, the screen is not drawn yet. */
+const quickTap = async (button: { props: object }) => {
+  (button.props as { onClick: (event: object) => void }).onClick({
+    stopPropagation: () => undefined,
+  });
+  for (let turn = 0; turn < 50; turn += 1) await Promise.resolve();
+};
 
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -33,5 +41,16 @@ describe('GoalsScreen', () => {
       ]);
       expect(prefs.goals[1]).toEqual({ kind: 'zone2', amount: 140 });
     });
+  });
+
+  it('counts every quick tap', async () => {
+    await renderHealth(<GoalsScreen />);
+    const more = await screen.findByTestId('health-ring-steps-more');
+    await act(async () => {
+      for (let tap = 0; tap < 4; tap += 1) await quickTap(more);
+    });
+    await waitFor(async () =>
+      expect((await data()).prefs.rings[0]).toEqual({ kind: 'steps', amount: 10_000 }),
+    );
   });
 });

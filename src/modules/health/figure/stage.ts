@@ -17,6 +17,7 @@ import { FigureColors } from '@/constants/theme';
 import { BodyMesh, type BodyTextures } from './body-mesh';
 import { GearShelf, prop } from './gear';
 import { DEG } from './math';
+import { Reel, type ShownPose } from './reel';
 import { Rig } from './rig';
 import type { BodyData, Move, Tracks } from './types';
 
@@ -51,6 +52,7 @@ export class Stage {
   private props = new Group();
   private readonly rig: Rig;
   private current: Show | null = null;
+  private reel: { played: Reel; kg: number } | null = null;
   private frame: Frame = { middle: 0.95, radius: 1 };
 
   constructor(
@@ -86,18 +88,18 @@ export class Stage {
   show(next: Show) {
     if (this.current === next) return;
     this.current = next;
+    this.reel = null;
     this.body.light(next.main, next.helping);
     this.scene.remove(this.props);
     release(this.props);
     this.props = new Group();
     for (const item of next.move.props ?? []) this.props.add(prop(item));
     this.scene.add(this.props);
-    this.frame = frameOf(this.rig, next);
   }
 
   render(time: number, kg: number, view: View, width: number, height: number) {
     if (!this.current) return;
-    const pose = this.rig.pose(this.current.move, time, this.current.tracks, kg);
+    const pose = this.play(this.current, kg).at(time);
     this.body.apply(pose);
     this.gear.show(pose.gear);
     const aspect = width / height;
@@ -121,6 +123,16 @@ export class Stage {
     this.renderer.render(this.scene, camera);
   }
 
+  /** The movement with this weight in the hand. */
+  private play({ move, tracks }: Show, kg: number): Reel {
+    if (this.reel?.kg === kg) return this.reel.played;
+    const played = new Reel(this.rig, move, tracks, kg);
+    // Another weight does not move the camera.
+    if (!this.reel) this.frame = frameOf(move, (time) => played.at(time));
+    this.reel = { played, kg };
+    return played;
+  }
+
   dispose() {
     this.body.dispose();
     release(this.props);
@@ -139,12 +151,12 @@ function release(group: Group) {
 }
 
 /** Looks at the whole repetition once and finds the space it takes. */
-export function frameOf(rig: Rig, { move, tracks }: Pick<Show, 'move' | 'tracks'>): Frame {
+export function frameOf(move: Move, poseAt: (time: number) => ShownPose): Frame {
   let low = 0;
   let high = 0;
   let wide = 0;
   for (let i = 0; i < 12; i++) {
-    const pose = rig.pose(move, (move.duration * i) / 12, tracks);
+    const pose = poseAt((move.duration * i) / 12);
     const points = [
       ...['headTop', 'toeL', 'toeR', 'footL', 'footR', 'handL', 'handR', 'shinL', 'shinR'].map(
         (name) => pose.bones.get(name)?.at,

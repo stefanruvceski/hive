@@ -168,12 +168,14 @@ async function finishSignIn(html: string, account: string): Promise<void> {
     mfaToken: fields.get('mfa_token') ?? null,
   };
   access = null;
+  unscheduled.clear();
   await newAccess(entry);
   await writeSecret('health.garmin', JSON.stringify(entry));
 }
 
 export async function signOutOfGarmin(): Promise<void> {
   access = null;
+  unscheduled.clear();
   await writeSecret('health.garmin', null);
   // The sign-in page keeps cookies of its own; offline, the next sign-in clears them.
   await browse(`${SSO}/logout`).catch(() => '');
@@ -305,14 +307,37 @@ export async function copySetsToWatch(session: Session): Promise<MergedSets | nu
   return value;
 }
 
+/** Workouts Garmin has made but not put on a day yet, by what is in them: a retry goes on there. */
+const unscheduled = new Map<string, number>();
+/** The ones being sent right now: a second tap waits for the first instead of making another. */
+const sending = new Map<string, Promise<void>>();
+
 /** Puts a planned workout on the watch's calendar for its day. */
-export async function sendWorkoutToWatch(session: Session, restSeconds: number): Promise<void> {
+export function sendWorkoutToWatch(session: Session, restSeconds: number): Promise<void> {
+  const key = JSON.stringify([session.date, garminWorkout(session, restSeconds)]);
+  const going = sending.get(key);
+  if (going) return going;
+  const sent = schedule(key, session, restSeconds).finally(() => sending.delete(key));
+  sending.set(key, sent);
+  return sent;
+}
+
+async function schedule(key: string, session: Session, restSeconds: number): Promise<void> {
+  const id = unscheduled.get(key) ?? (await createWorkout(session, restSeconds));
+  unscheduled.set(key, id);
+  const answer = await call('POST', `/workout-service/schedule/${id}`, { date: session.date });
+  // Deleted in Garmin Connect meanwhile: the next try makes a new one.
+  if (answer.status === 404) unscheduled.delete(key);
+  read(answer, 'the workout a day');
+  unscheduled.delete(key);
+}
+
+async function createWorkout(session: Session, restSeconds: number): Promise<number> {
   const created = await withNames(async (trust) => ({
     ...(await call('POST', '/workout-service/workout', garminWorkout(session, restSeconds, trust))),
     value: null,
   }));
   const id = number(object(JSON.parse(created.text))['workoutId']);
   if (id === null) throw new ServiceError('Garmin didn’t confirm the workout.');
-  const answer = await call('POST', `/workout-service/schedule/${id}`, { date: session.date });
-  read(answer, 'the workout a day');
+  return id;
 }

@@ -113,6 +113,24 @@ describe('Your week', () => {
     expect(sent()).toContain('Spent: 4.000 RSD');
   });
 
+  it('keeps the note and what is left out while other weeks are looked at', async () => {
+    const share = jest
+      .spyOn(Share, 'share')
+      .mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+    const user = await renderWeek();
+    await user.type(await screen.findByTestId('week-note'), 'Umoran sam');
+    await user.press(screen.getByTestId('week-send-money'));
+    await user.press(screen.getByTestId('week-send-habits'));
+
+    await user.press(screen.getByTestId('week-previous'));
+    expect(await screen.findByTestId('week-note')).toHaveDisplayValue('');
+    await user.press(screen.getByTestId('week-send'));
+    expect((share.mock.lastCall?.[0] as { message: string }).message).not.toContain('Habits done');
+
+    await user.press(screen.getByTestId('week-next'));
+    expect(await screen.findByTestId('week-note')).toHaveDisplayValue('Umoran sam');
+  });
+
   it('does not read a locked app until it is unlocked', async () => {
     settings(['money']);
     jest.mocked(useAppLock).mockReturnValue({ locked: true, covered: false });

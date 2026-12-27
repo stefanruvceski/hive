@@ -50,4 +50,15 @@ describe('ExerciseScreen', () => {
     expect(open).toMatchObject({ date: today, title: 'Legs' });
     expect(open?.exercises[0]?.exerciseId).toBe('kb-goblet-squat');
   }, 15_000);
+
+  it('says what the best and the bells are counted in', async () => {
+    const plank = exercise('kb-goblet-squat', [[0, 12]], { name: 'Goblet squat' });
+    storeSession({ ...legs, date: '2026-12-15', exercises: [plank] });
+    params({ id: 'kb-goblet-squat' });
+    await renderHealth(<ExerciseScreen />);
+    expect(await screen.findByTestId('health-exercise-history-value')).toHaveTextContent(
+      'best 12 reps',
+    );
+    expect(screen.getByLabelText('16 kg')).toBeOnTheScreen();
+  }, 15_000);
 });

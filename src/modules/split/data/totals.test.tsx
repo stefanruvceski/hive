@@ -10,6 +10,7 @@ import {
   useSplitState,
   useSplitTotals,
 } from './queries';
+import { splitGroups, splitMembers, splitPeople } from './schema';
 import { myTotals } from '../domain/overview';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
@@ -96,5 +97,39 @@ describe('useSplitTotals', () => {
     const whole = myTotals(live, s.expenses, s.payments, me!.id);
     expect(Object.fromEntries(whole.owed)).toEqual({ EUR: 2500 });
     expect(Object.fromEntries(whole.owe)).toEqual({ RSD: 29_300 });
+  });
+
+  it('gives the cent that cannot be divided to the same person as Split', async () => {
+    const db = await openTestDatabase();
+    const createdAt = '2026-12-01T10:00:00.000Z';
+    // My id sorts last, while I come first on the expense.
+    db.insert(splitPeople)
+      .values([
+        { id: 'z-me', name: 'You', isMe: true, createdAt },
+        { id: 'a-ana', name: 'Ana', createdAt },
+      ])
+      .run();
+    db.insert(splitGroups)
+      .values({ id: 'g', name: 'Trip', kind: 'trip', currency: 'EUR', createdAt })
+      .run();
+    db.insert(splitMembers)
+      .values([
+        { groupId: 'g', personId: 'z-me', position: 0 },
+        { groupId: 'g', personId: 'a-ana', position: 1 },
+      ])
+      .run();
+    await runMutation(useSaveExpense, {
+      ...expense,
+      groupId: 'g',
+      method: 'percent',
+      amount: 101,
+      paidBy: { 'a-ana': 101 },
+      values: { 'z-me': 50, 'a-ana': 50 },
+    });
+
+    const s = await readQuery(useSplitState);
+    const whole = myTotals(s.groups, s.expenses, s.payments, 'z-me');
+    expect(Object.fromEntries(whole.owe)).toEqual({ EUR: 51 });
+    expect(await totals()).toEqual({ groups: 1, owed: {}, owe: { EUR: 51 } });
   });
 });

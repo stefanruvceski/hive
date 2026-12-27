@@ -8,6 +8,7 @@ import { closeDb, getDb } from '@/lib/db/client';
 import * as snapshots from '@/lib/db/snapshots';
 import { openTestDatabase } from '@/lib/db/testing';
 import { testDatabases } from '@/lib/db/testing/node-expo-sqlite';
+import { healthWeights } from '@/modules/health/data/schema';
 import { splitPeople } from '@/modules/split/data/schema';
 
 import * as files from './backup-files';
@@ -94,6 +95,14 @@ describe('restoring a backup', () => {
 
     expect(people()).toEqual(['Bora']);
     await waitFor(() => expect(hook.current.busy).toBe(false));
+  });
+
+  it('says which app an older backup knows nothing about, before it is emptied', async () => {
+    const hook = await backedUp();
+    getDb().insert(healthWeights).values({ date: '2026-12-20', kg: 82, source: 'manual' }).run();
+    await act(() => hook.current.restoreFromFile());
+    expect(alert.mock.lastCall?.[1]).toContain('It has nothing for Health,');
+    expect(alert.mock.lastCall?.[1]).toMatch(/Health, Habits, Money .* are replaced/);
   });
 
   it('warns about a backup without any data', async () => {

@@ -33,10 +33,15 @@ export function AddExerciseScreen() {
     const info = { exerciseId, name, perSide, timed, weights };
     guard((release) => {
       save.mutate(addExercise(session, newSessionExercise(data, session, info)), {
-        onError: release,
+        onSuccess: () => {
+          showSnackbar({ message: `${name} added.` });
+          goBack();
+        },
+        onError: () => {
+          release();
+          showSnackbar({ message: `${name} could not be added. Try again.`, tone: 'error' });
+        },
       });
-      showSnackbar({ message: `${name} added.` });
-      goBack();
     });
   };
 

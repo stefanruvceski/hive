@@ -47,10 +47,11 @@ export function walletSearchRows(): SearchRow[] {
     })),
     ...receipts.map((receipt): SearchRow => {
       const title = shopTitle(receipt);
+      const total = receipt.total === null ? null : formatPrinted(receipt.total);
       return {
         id: receipt.id,
         title,
-        detail: receipt.total === null ? 'Receipt' : `${formatPrinted(receipt.total)} RSD`,
+        detail: total === null ? 'Receipt' : `${total} RSD`,
         date: receiptDate(receipt),
         href: { pathname: '/wallet/receipt/[id]', params: { id: receipt.id } },
         text: searchableText([
@@ -59,7 +60,7 @@ export function walletSearchRows(): SearchRow[] {
           receipt.shop,
           receipt.note,
           receipt.total === null ? null : minorToText(receipt.total),
-          receipt.total === null ? null : formatPrinted(receipt.total),
+          total,
           ...(items.get(receipt.id) ?? []),
         ]),
       };

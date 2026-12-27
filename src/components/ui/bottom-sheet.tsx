@@ -73,6 +73,8 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: MaxContentWidth,
+    // Taller than what the keyboard leaves: it scrolls, instead of its first field going off the top.
+    flexShrink: 1,
     alignSelf: 'center',
     marginBottom: Spacing.two,
     overflow: 'hidden',

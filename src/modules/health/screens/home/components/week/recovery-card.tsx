@@ -7,6 +7,7 @@ import { Spacing } from '@/constants/theme';
 
 import { Card } from '../../../../components/card';
 import { type Level, useLevelColor } from '../../../../components/level-dot';
+import { sleepScoreOn } from '../../../../components/sleep-score';
 import { Stat, Stats } from '../../../../components/stat';
 import { useSavePlan } from '../../../../data/health-queries';
 import { analyzeDay } from '../../../../domain/analysis';
@@ -15,6 +16,7 @@ import { type HealthData, planOfWeek } from '../../../../domain/health-data';
 import { formatHours } from '../../../../domain/numbers';
 import { swapDays } from '../../../../domain/plan';
 import { type Readiness, recoveryOn, restDayToSwap } from '../../../../domain/recovery';
+import { scoreWord } from '../../../../domain/sleep';
 
 const words: Record<Readiness, string> = { good: 'Good', normal: 'Normal', low: 'Low' };
 
@@ -33,6 +35,7 @@ export function RecoveryCard({ data, today, canSwap = false }: Props) {
   const open = analyzeDay(data, today, today).status === 'open';
   const other = canSwap && open && readiness === 'low' ? restDayToSwap(plan, weekday) : null;
   const level: Level = readiness;
+  const score = sleepScoreOn(data, today);
   const usual = (value: number | null) => (value === null ? null : `usually ${Math.round(value)}`);
 
   return (
@@ -66,6 +69,15 @@ export function RecoveryCard({ data, today, canSwap = false }: Props) {
         {day.sleepSeconds !== null ? (
           <Stat label="Sleep" value={formatHours(day.sleepSeconds)} />
         ) : null}
+        {score === null ? null : (
+          <Stat
+            label="Sleep score"
+            value={String(score)}
+            unit="of 100"
+            note={scoreWord(score)}
+            testID="health-recovery-score"
+          />
+        )}
       </Stats>
       {other ? (
         <TextButton

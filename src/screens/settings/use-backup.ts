@@ -15,6 +15,7 @@ import { nativeDigest } from '@/lib/backup/digest';
 import { schemaVersion } from '@/lib/db/schema-version';
 import { pruneSnapshots, takeSnapshot } from '@/lib/db/snapshots';
 import { logAppError } from '@/lib/error-log';
+import { appsLeftEmpty } from '@/modules/backup-gaps';
 import { backupTables, tablesInEveryBackup } from '@/modules/backup-tables';
 import { republishReceipts } from '@/modules/wallet/data/republish';
 
@@ -167,9 +168,20 @@ export function useBackup(folder: string | null) {
       : `This backup was made on ${formatDate(localMinute(madeAt))}.`;
     const empty =
       backupRowCount(backup) === 0 ? ' It is empty: every app will be left without data.' : '';
+    let lost: string[] = [];
+    try {
+      lost = appsLeftEmpty(backup);
+    } catch (error) {
+      // Data that can't be read is no reason to refuse the backup that would replace it.
+      logAppError('restore-check', error);
+    }
+    const gone =
+      empty === '' && lost.length > 0
+        ? ` It has nothing for ${lost.join(' and ')}, so what you have there now will be gone.`
+        : '';
     Alert.alert(
       'Replace everything in Hive?',
-      `${made}${empty} Habits, Money (with its businesses), Split, Wallet and the Home layout are replaced by what is in it. Settings stay as they are. What you have now is copied on this phone first, so you can undo this.`,
+      `${made}${empty}${gone} Health, Habits, Money (with its businesses), Split, Wallet and the Home layout are replaced by what is in it. Settings stay as they are. What you have now is copied on this phone first, so you can undo this.`,
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Replace', style: 'destructive', onPress: () => void copyAndReplace(backup) },

@@ -1,5 +1,6 @@
 import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
+import type { ClockState } from '../domain/clock';
 import { type ActivityDetails, dayKinds, type SleepStage, weightSources } from '../domain/types';
 
 // Health tables. Every table name starts with `health_` so modules never collide in hive.db.
@@ -53,14 +54,17 @@ export const healthWorkoutExercises = sqliteTable(
   (table) => [primaryKey({ columns: [table.startsOn, table.kind, table.position] })],
 );
 
-export const markKinds = ['done', 'deload', 'news'] as const;
+export const markKinds = ['done', 'deload', 'news', 'weight-deleted'] as const;
 
-/** Small facts: a day checked off by hand, a lighter week (its Monday), news already dismissed. */
+/**
+ * Small facts: a day checked off by hand, a lighter week (its Monday), news already dismissed, a
+ * weight the user deleted, which a service would otherwise bring back.
+ */
 export const healthMarks = sqliteTable(
   'health_marks',
   {
     kind: text('kind', { enum: markKinds }).notNull(),
-    /** The day, the Monday, or the news id. */
+    /** The day, the Monday, the news id, or a day and its weight (domain/deleted-weight.ts). */
     key: text('key').notNull(),
     /** The day it was marked, so old news can be cleared out. */
     date: text('date').notNull(),
@@ -216,6 +220,20 @@ export const healthCoachNotes = sqliteTable(
   },
   (table) => [primaryKey({ columns: [table.kind, table.date] })],
 );
+
+/**
+ * A ready workout against the clock that is going on, written at every step, so it survives when the
+ * phone closes the app. Gone once it is saved, ended or left.
+ */
+export const healthTimers = sqliteTable('health_timers', {
+  /** The ready workout. */
+  workoutId: text('workout_id').primaryKey(),
+  /** The bell of each station. */
+  kg: text('kg', { mode: 'json' }).$type<readonly number[]>().notNull(),
+  clock: text('clock', { mode: 'json' }).$type<ClockState>().notNull(),
+  startedAt: text('started_at').notNull(),
+  savedAt: text('saved_at').notNull(),
+});
 
 /** When each source was last read. */
 export const healthSyncs = sqliteTable('health_syncs', {

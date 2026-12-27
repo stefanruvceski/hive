@@ -115,6 +115,13 @@ describe('Garmin', () => {
     expect(mergeSets({ exerciseSets: null }, 7, mine).paired).toBe(0);
   });
 
+  it('gives the same when copied twice, also the times', () => {
+    const first = mergeSets({ exerciseSets: [active(20), rest] }, 7, mine);
+    const again = mergeSets(first.body, 7, mine);
+    expect(again.body).toEqual(first.body);
+    expect([again.workSeconds, again.restSeconds]).toEqual([20, 90]);
+  });
+
   it('copies only what was ticked', () => {
     const [first] = mine.exercises;
     if (!first) throw new Error('missing');

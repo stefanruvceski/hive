@@ -16,6 +16,7 @@ import { dateShort, dayLong, mondayOf } from '../../../../domain/days';
 import { planFor, type HealthData } from '../../../../domain/health-data';
 import { visibleSections, type WeekSection, weekSections } from '../../../../domain/prefs';
 import { TabPage } from '../tab-page';
+import { UnfinishedTimer } from '../unfinished-timer';
 
 /** Today first, then the week around it, in the order the user chose. */
 export function WeekTab({ data, active }: { data: HealthData; active: boolean }) {
@@ -40,6 +41,7 @@ export function WeekTab({ data, active }: { data: HealthData; active: boolean })
       title={planFor(data, today)?.title ?? 'Rest'}
       testID="health-week">
       <WeekStrip {...props} />
+      <UnfinishedTimer />
       {data.startedOn === null ? <WelcomeCard /> : null}
       {visibleSections(data.prefs.week, weekSections).map((section) => sections[section])}
     </TabPage>

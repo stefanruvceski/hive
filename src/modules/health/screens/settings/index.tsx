@@ -1,5 +1,5 @@
 import { type Href, router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { Alert, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -11,15 +11,47 @@ import { countLabel } from '@/utils/plural';
 import { HealthPage } from '../../components/health-page';
 import { Stepper } from '../../components/stepper';
 import { SwitchRow } from '../../components/switch-row';
-import { useSetPrefs } from '../../data/health-queries';
 import { pickOldBackup } from '../../data/old-backup-file';
 import { useImportOldBackup } from '../../data/old-import';
 import type { HealthData } from '../../domain/health-data';
-import { formatDuration, formatShort, readKg } from '../../domain/numbers';
+import { clamp, formatDuration, formatShort, readKg } from '../../domain/numbers';
 import { NotAnOldBackupError } from '../../domain/old-backup';
 import { type Targets } from '../../domain/prefs';
+import { useChangePrefs } from '../use-change-prefs';
 
 const gymBells = [4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 44, 48];
+
+const REST = { low: 15, high: 600 } as const;
+
+type StepKey = Exclude<keyof Targets, 'weightGoalKg'>;
+const steps: readonly { key: StepKey; title: string; unit: string; by: number; id: string }[] = [
+  { key: 'easySwimMeters', title: 'Easy swim', unit: 'm', by: 100, id: 'swim' },
+  {
+    key: 'easySwimMaxHr',
+    title: 'Easy swim, average HR up to',
+    unit: 'bpm',
+    by: 1,
+    id: 'swim-hr',
+  },
+  { key: 'runMinMinutes', title: 'Run, at least', unit: 'min', by: 5, id: 'run-min' },
+  { key: 'runMaxMinutes', title: 'Run, at most', unit: 'min', by: 5, id: 'run-max' },
+  { key: 'runHrLow', title: 'Run, average HR from', unit: 'bpm', by: 1, id: 'run-low' },
+  { key: 'runHrHigh', title: 'Run, average HR to', unit: 'bpm', by: 1, id: 'run-high' },
+  { key: 'runHrCeiling', title: 'Run, never over', unit: 'bpm', by: 1, id: 'run-ceiling' },
+  { key: 'sleepHours', title: 'Sleep a night', unit: 'h', by: 0.5, id: 'sleep' },
+];
+
+/** The lowest and the highest each target can be, next to the others. */
+const limitsOf = (targets: Targets): Record<StepKey, readonly [number, number]> => ({
+  easySwimMeters: [200, Infinity],
+  easySwimMaxHr: [1, Infinity],
+  runMinMinutes: [5, targets.runMaxMinutes],
+  runMaxMinutes: [targets.runMinMinutes, Infinity],
+  runHrLow: [1, targets.runHrHigh - 1],
+  runHrHigh: [targets.runHrLow + 1, Infinity],
+  runHrCeiling: [targets.runHrHigh, Infinity],
+  sleepHours: [5, 11],
+});
 
 const pages: readonly { title: string; about: string; href: Href; id: string }[] = [
   {
@@ -43,18 +75,26 @@ export function HealthSettingsScreen() {
 }
 
 function Settings({ data }: { data: HealthData }) {
-  const set = useSetPrefs();
+  const set = useChangePrefs();
   const { prefs } = data;
   const { targets } = prefs;
-  const change = (part: Partial<Targets>) => set.mutate({ targets: { ...targets, ...part } });
+  // From what it is now, and never past its end: quick taps can come before the button is off.
+  const step = (key: StepKey, by: number) =>
+    set(({ targets: now }) => ({
+      targets: { ...now, [key]: clamp(now[key] + by, ...limitsOf(now)[key]) },
+    }));
+  const rest = (by: number) =>
+    set((now) => ({ restSeconds: clamp(now.restSeconds + by, REST.low, REST.high) }));
 
   const toggleBell = (value: string) => {
     const kg = Number(value);
-    const bells = prefs.bells.includes(kg)
-      ? prefs.bells.filter((bell) => bell !== kg)
-      : [...prefs.bells, kg].sort((a, b) => a - b);
-    // Without a single bell there would be nothing to suggest.
-    if (bells.length > 0) set.mutate({ bells });
+    set((now) => {
+      const bells = now.bells.includes(kg)
+        ? now.bells.filter((bell) => bell !== kg)
+        : [...now.bells, kg].sort((a, b) => a - b);
+      // Without a single bell there would be nothing to suggest.
+      return bells.length > 0 ? { bells } : {};
+    });
   };
 
   return (
@@ -90,24 +130,24 @@ function Settings({ data }: { data: HealthData }) {
           <Stepper
             title="Rest between sets"
             value={formatDuration(prefs.restSeconds)}
-            canLess={prefs.restSeconds > 15}
-            canMore={prefs.restSeconds < 600}
-            onLess={() => set.mutate({ restSeconds: prefs.restSeconds - 15 })}
-            onMore={() => set.mutate({ restSeconds: prefs.restSeconds + 15 })}
+            canLess={prefs.restSeconds > REST.low}
+            canMore={prefs.restSeconds < REST.high}
+            onLess={() => rest(-15)}
+            onMore={() => rest(15)}
             testID="health-rest-seconds"
           />
           <SwitchRow
             title="Warm-up sets"
             about="At about 40% and 70% of the working weight"
             value={prefs.warmups}
-            onChange={(warmups) => set.mutate({ warmups })}
+            onChange={(warmups) => set(() => ({ warmups }))}
             testID="health-warmups"
           />
           <SwitchRow
             title="Workout on the lock screen"
             about="The current set and the rest, as a notification"
             value={prefs.liveWorkout}
-            onChange={(liveWorkout) => set.mutate({ liveWorkout })}
+            onChange={(liveWorkout) => set(() => ({ liveWorkout }))}
             testID="health-live"
           />
         </View>
@@ -115,77 +155,27 @@ function Settings({ data }: { data: HealthData }) {
 
       <Group title="What good looks like">
         <View style={styles.rows}>
-          <Stepper
-            title="Easy swim"
-            value={`${targets.easySwimMeters} m`}
-            canLess={targets.easySwimMeters > 200}
-            onLess={() => change({ easySwimMeters: targets.easySwimMeters - 100 })}
-            onMore={() => change({ easySwimMeters: targets.easySwimMeters + 100 })}
-            testID="health-target-swim"
-          />
-          <Stepper
-            title="Easy swim, average HR up to"
-            value={`${targets.easySwimMaxHr} bpm`}
-            onLess={() => change({ easySwimMaxHr: targets.easySwimMaxHr - 1 })}
-            onMore={() => change({ easySwimMaxHr: targets.easySwimMaxHr + 1 })}
-            testID="health-target-swim-hr"
-          />
-          <Stepper
-            title="Run, at least"
-            value={`${targets.runMinMinutes} min`}
-            canLess={targets.runMinMinutes > 5}
-            canMore={targets.runMinMinutes < targets.runMaxMinutes}
-            onLess={() => change({ runMinMinutes: targets.runMinMinutes - 5 })}
-            onMore={() => change({ runMinMinutes: targets.runMinMinutes + 5 })}
-            testID="health-target-run-min"
-          />
-          <Stepper
-            title="Run, at most"
-            value={`${targets.runMaxMinutes} min`}
-            canLess={targets.runMaxMinutes > targets.runMinMinutes}
-            onLess={() => change({ runMaxMinutes: targets.runMaxMinutes - 5 })}
-            onMore={() => change({ runMaxMinutes: targets.runMaxMinutes + 5 })}
-            testID="health-target-run-max"
-          />
-          <Stepper
-            title="Run, average HR from"
-            value={`${targets.runHrLow} bpm`}
-            canMore={targets.runHrLow < targets.runHrHigh - 1}
-            onLess={() => change({ runHrLow: targets.runHrLow - 1 })}
-            onMore={() => change({ runHrLow: targets.runHrLow + 1 })}
-            testID="health-target-run-low"
-          />
-          <Stepper
-            title="Run, average HR to"
-            value={`${targets.runHrHigh} bpm`}
-            canLess={targets.runHrHigh > targets.runHrLow + 1}
-            onLess={() => change({ runHrHigh: targets.runHrHigh - 1 })}
-            onMore={() => change({ runHrHigh: targets.runHrHigh + 1 })}
-            testID="health-target-run-high"
-          />
-          <Stepper
-            title="Run, never over"
-            value={`${targets.runHrCeiling} bpm`}
-            canLess={targets.runHrCeiling > targets.runHrHigh}
-            onLess={() => change({ runHrCeiling: targets.runHrCeiling - 1 })}
-            onMore={() => change({ runHrCeiling: targets.runHrCeiling + 1 })}
-            testID="health-target-run-ceiling"
-          />
-          <Stepper
-            title="Sleep a night"
-            value={`${formatShort(targets.sleepHours)} h`}
-            canLess={targets.sleepHours > 5}
-            canMore={targets.sleepHours < 11}
-            onLess={() => change({ sleepHours: targets.sleepHours - 0.5 })}
-            onMore={() => change({ sleepHours: targets.sleepHours + 0.5 })}
-            testID="health-target-sleep"
-          />
+          {steps.map(({ key, title, unit, by, id }) => {
+            const [low, high] = limitsOf(targets)[key];
+            return (
+              <Stepper
+                key={key}
+                title={title}
+                value={`${formatShort(targets[key])} ${unit}`}
+                canLess={targets[key] > low}
+                canMore={targets[key] < high}
+                onLess={() => step(key, -by)}
+                onMore={() => step(key, by)}
+                testID={`health-target-${id}`}
+              />
+            );
+          })}
         </View>
       </Group>
 
       <WeightGoal
         goal={targets.weightGoalKg}
-        onChange={(weightGoalKg) => change({ weightGoalKg })}
+        onChange={(weightGoalKg) => set((now) => ({ targets: { ...now.targets, weightGoalKg } }))}
       />
       <OldBackup />
     </>
@@ -203,15 +193,19 @@ function WeightGoal({
   const kg = readKg(text);
   const empty = text.trim() === '';
   const valid = empty || kg !== null;
+  const store = () => {
+    if (valid && kg !== goal) onChange(kg);
+  };
+  // Back takes the field away without a word about its end.
+  const flush = useEffectEvent(store);
+  useEffect(() => () => flush(), []);
   return (
     <Group title="Weight goal">
       <Field
         label="In kg, empty for none"
         value={text}
         onChangeText={setText}
-        onEndEditing={() => {
-          if (valid) onChange(kg);
-        }}
+        onEndEditing={store}
         keyboardType="decimal-pad"
         placeholder="None"
         error={valid ? undefined : 'Between 20 and 400 kg.'}

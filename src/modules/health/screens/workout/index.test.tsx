@@ -1,4 +1,4 @@
-import { screen, userEvent, waitFor } from '@testing-library/react-native';
+import { act, screen, userEvent, waitFor } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, Platform } from 'react-native';
 
@@ -40,6 +40,11 @@ const before = session('2026-12-15', [
 ]);
 
 const user = userEvent.setup();
+/** One tap as the phone delivers it, without waiting for the screen to be drawn. */
+const tap = (button: { props: object }) =>
+  (button.props as { onClick: (event: object) => void }).onClick({
+    stopPropagation: () => undefined,
+  });
 const kg = (set: number) => screen.getByTestId(`health-set-${set}-kg`);
 
 beforeEach(async () => {
@@ -149,5 +154,51 @@ describe('WorkoutScreen', () => {
     await renderHealth(<WorkoutScreen />);
     expect(await screen.findByTestId('health-workout-gone')).toBeOnTheScreen();
     expect(hideLiveWorkout).not.toHaveBeenCalled();
+  });
+
+  // The figure keeps the phone busy: both taps wait, and come before the screen is drawn again.
+  it('keeps every one of two quick taps', async () => {
+    await renderHealth(<WorkoutScreen />);
+    const more = await screen.findByTestId('health-set-0-reps-more');
+    const checks = [0, 1].map((set) => screen.getByTestId(`health-set-${set}-done`));
+    await act(async () => {
+      for (const button of [more, more, ...checks]) tap(button);
+    });
+    await waitFor(() =>
+      expect(readSession('w1')?.exercises[0]?.sets).toMatchObject([
+        { reps: 10, done: true },
+        { reps: 8, done: true },
+      ]),
+    );
+    expect(screen.getByTestId('health-set-0-reps')).toHaveTextContent('10 reps');
+  });
+
+  it('keeps the note when the sheet is closed to tick one more set', async () => {
+    await renderHealth(<WorkoutScreen />);
+    await user.press(await screen.findByTestId('health-workout-finish'));
+    await user.type(screen.getByTestId('health-finish-note'), 'Left knee');
+    await user.press(screen.getByTestId('health-finish-sauna-less'));
+    await user.press(screen.getByTestId('health-finish-backdrop'));
+    // Leaving the workout now would not lose it either.
+    await waitFor(() => expect(readSession('w1')?.note).toBe('Left knee'));
+    await user.press(screen.getByTestId('health-set-0-done'));
+    await user.press(screen.getByTestId('health-workout-finish'));
+    expect(screen.getByTestId('health-finish-note')).toHaveDisplayValue('Left knee');
+    expect(screen.getByTestId('health-finish-sauna-value')).toHaveTextContent('15 min');
+  });
+
+  it('corrects a finished workout without a rest, a sauna nobody took, or a second result', async () => {
+    storeSession({ ...going, id: 'w2', finished: true, finishedAt: new Date().toISOString() });
+    jest.mocked(useLocalSearchParams).mockReturnValue({ id: 'w2' });
+    await renderHealth(<WorkoutScreen />);
+    await user.press(await screen.findByTestId('health-set-0-done'));
+    expect(screen.queryByTestId('health-rest')).toBeNull();
+    await user.press(screen.getByTestId('health-workout-finish'));
+    expect(screen.getByTestId('health-finish-sauna-value')).toHaveTextContent('None');
+    await user.press(screen.getByTestId('health-finish-save'));
+    // Its results are right under this screen.
+    await waitFor(() => expect(router.back).toHaveBeenCalled());
+    expect(router.push).not.toHaveBeenCalled();
+    expect(readSession('w2')?.saunaMinutes).toBe(0);
   });
 });

@@ -24,6 +24,11 @@ describe('BottomSheet', () => {
     });
   });
 
+  it('gives way to the keyboard, so its first field never leaves the screen', async () => {
+    await sheet();
+    expect(screen.getByTestId('thing-sheet')).toHaveStyle({ flexShrink: 1 });
+  });
+
   it('stays glass on iOS', async () => {
     await sheet();
     expect(screen.getByTestId('thing-sheet')).not.toHaveStyle({

@@ -30,23 +30,38 @@ export function splitSearchRows(): SearchRow[] {
       text: searchableText([person.name]),
     })),
     ...db
-      .select()
+      .select({
+        id: splitExpenses.id,
+        groupId: splitExpenses.groupId,
+        title: splitExpenses.title,
+        note: splitExpenses.note,
+        category: splitExpenses.category,
+        amountMinor: splitExpenses.amountMinor,
+        currency: splitExpenses.currency,
+        date: splitExpenses.date,
+      })
       .from(splitExpenses)
       .all()
-      .map((expense): SearchRow => ({
-        id: expense.id,
-        title: expense.title,
-        detail: formatExact(expense.amountMinor, expense.currency),
-        date: expense.date,
-        href: { pathname: '/split/expense', params: { groupId: expense.groupId, id: expense.id } },
-        text: searchableText([
-          expense.title,
-          expense.note,
-          expense.category,
-          groupNames.get(expense.groupId),
-          minorToText(expense.amountMinor),
-          formatExact(expense.amountMinor, expense.currency),
-        ]),
-      })),
+      .map((expense): SearchRow => {
+        const amount = formatExact(expense.amountMinor, expense.currency);
+        return {
+          id: expense.id,
+          title: expense.title,
+          detail: amount,
+          date: expense.date,
+          href: {
+            pathname: '/split/expense',
+            params: { groupId: expense.groupId, id: expense.id },
+          },
+          text: searchableText([
+            expense.title,
+            expense.note,
+            expense.category,
+            groupNames.get(expense.groupId),
+            minorToText(expense.amountMinor),
+            amount,
+          ]),
+        };
+      }),
   ];
 }

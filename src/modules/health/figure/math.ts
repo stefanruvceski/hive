@@ -9,6 +9,13 @@ export const clamp = (value: number, low: number, high: number) =>
 
 export const lerp = (from: number, to: number, share: number) => from + (to - from) * share;
 
+/**
+ * A limb's length on its way to `longest`. Close to straight, a hair of length is centimetres of
+ * elbow or knee: without this the joint snaps shut in one frame.
+ */
+export const eased = (length: number, longest: number, soft: number) =>
+  length <= longest - soft ? length : longest - soft * Math.exp(-(length - longest + soft) / soft);
+
 /** Right-handed frame with x along `direction` and y toward `side`. */
 function frame(direction: Vector3, side: Vector3): Matrix4 {
   const x = direction.clone().normalize();

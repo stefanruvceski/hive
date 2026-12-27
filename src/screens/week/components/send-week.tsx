@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -15,15 +14,24 @@ type Props = {
   /** The week still runs. */
   open: boolean;
   parts: readonly { app: WeekApp; report: WeekReport }[];
+  /**
+   * Kept by the screen: this group is gone while another week is read, and an app the user took out
+   * must not be back in the message after that.
+   */
+  picked: Picked;
+  onPick: (picked: Picked) => void;
+  note: string;
+  onNote: (note: string) => void;
 };
+
+/** Whether an app goes along, by its id, where the user said so. */
+export type Picked = Readonly<Record<string, boolean>>;
 
 /**
  * The week as a message for the Claude app. An app that can be locked (money, documents) goes
  * along only when the user picks it.
  */
-export function SendWeek({ week, open, parts }: Props) {
-  const [note, setNote] = useState('');
-  const [picked, setPicked] = useState<Readonly<Record<string, boolean>>>({});
+export function SendWeek({ week, open, parts, picked, onPick, note, onNote }: Props) {
   const sends = (app: WeekApp) => picked[app.id] ?? app.lockable !== true;
   const chosen = parts.filter(({ app }) => sends(app));
 
@@ -46,14 +54,14 @@ export function SendWeek({ week, open, parts }: Props) {
         value={chosen.map(({ app }) => app.id)}
         onToggle={(id) => {
           const part = parts.find(({ app }) => app.id === id);
-          if (part) setPicked((now) => ({ ...now, [id]: !sends(part.app) }));
+          if (part) onPick({ ...picked, [id]: !sends(part.app) });
         }}
         idPrefix="week-send"
       />
       <Field
         label="How was it for you?"
         value={note}
-        onChangeText={setNote}
+        onChangeText={onNote}
         placeholder="Optional, in any language"
         multiline
         maxLength={2000}

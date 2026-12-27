@@ -10,6 +10,8 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { shareText } from '@/components/ui/share-text';
 import { TextButton } from '@/components/ui/text-button';
 import { Spacing } from '@/constants/theme';
+import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { isIsoDate } from '@/utils/iso-date';
 import { firstParam } from '@/utils/route-params';
@@ -18,22 +20,31 @@ import { Card } from '../../components/card';
 import { CoachText } from '../../components/coach-text';
 import { HealthPage } from '../../components/health-page';
 import { useAccounts } from '../../data/account-queries';
-import { coachPrompt, useAskCoach, useKeepCoachAnswer } from '../../data/coach-queries';
+import {
+  coachPrompt,
+  type CoachQuestion,
+  useAskCoach,
+  useKeepCoachAnswer,
+} from '../../data/coach-queries';
 import { type CoachNote, useCoachNotes } from '../../data/health-queries';
 import { serviceMessage } from '../../data/service-error';
 import { chatMessage, type CoachKind } from '../../domain/coach';
 import { dayName, mondayOf, weekRange } from '../../domain/days';
-import type { HealthData } from '../../domain/health-data';
 import { openConnections } from '../links';
 
 /** The coach: with a key it answers here, without one through the Claude app and back. */
 export function CoachScreen() {
   const params = useLocalSearchParams();
   const today = useToday();
+  // Pasted answers that are not kept yet, for the day and for the week: looking at the other one
+  // loses neither.
+  const [answers, setAnswers] = useState<Readonly<Record<string, string>>>({});
+  useConfirmDiscard(Object.values(answers).filter((answer) => answer.trim() !== ''));
   const [kind, setKind] = useState<CoachKind>(firstParam(params.kind) === 'week' ? 'week' : 'day');
   const asked = firstParam(params.date);
   const day = asked && isIsoDate(asked) && asked <= today ? asked : today;
   const date = kind === 'week' ? mondayOf(day) : day;
+  const id = `${kind}/${date}`;
   return (
     <HealthPage id="health-coach" title="Coach">
       {(data) => (
@@ -48,7 +59,12 @@ export function CoachScreen() {
             onChange={setKind}
             testID="health-coach-kind"
           />
-          <Conversation key={`${kind}/${date}`} data={data} kind={kind} date={date} today={today} />
+          <Conversation
+            key={id}
+            question={{ data, kind, date, today }}
+            answer={answers[id] ?? ''}
+            onAnswer={(answer) => setAnswers((old) => ({ ...old, [id]: answer }))}
+          />
         </>
       )}
     </HealthPage>
@@ -58,17 +74,25 @@ export function CoachScreen() {
 const nameOf = (note: Pick<CoachNote, 'kind' | 'date'>, today: string) =>
   note.kind === 'week' ? weekRange(note.date) : dayName(note.date, today);
 
-function Conversation(props: { data: HealthData; kind: CoachKind; date: string; today: string }) {
-  const { kind, date, today } = props;
+function Conversation({
+  question,
+  answer,
+  onAnswer,
+}: {
+  question: CoachQuestion;
+  answer: string;
+  onAnswer: (answer: string) => void;
+}) {
+  const { kind, date, today } = question;
   const notes = useCoachNotes().data ?? [];
   const accounts = useAccounts().data;
   const ask = useAskCoach();
   const keep = useKeepCoachAnswer();
-  const [answer, setAnswer] = useState('');
+  const guard = useSubmitGuard();
   const mine = notes.filter((note) => note.kind === kind);
   const note = mine.find((entry) => entry.date === date);
   const older = mine.filter((entry) => entry.date !== date).slice(0, 10);
-  const message = () => chatMessage(kind, coachPrompt(props));
+  const message = () => chatMessage(kind, coachPrompt(question));
 
   return (
     <>
@@ -86,7 +110,8 @@ function Conversation(props: { data: HealthData; kind: CoachKind; date: string; 
           <PrimaryButton
             label={ask.isPending ? 'Thinking…' : note ? 'Ask again' : 'Ask the coach'}
             disabled={ask.isPending}
-            onPress={() => ask.mutate(props)}
+            // Each question costs money: two quick taps are one.
+            onPress={() => guard((release) => ask.mutate(question, { onSettled: release }))}
             testID="health-coach-ask"
           />
         ) : null}
@@ -107,17 +132,23 @@ function Conversation(props: { data: HealthData; kind: CoachKind; date: string; 
           <Field
             label="Answer"
             value={answer}
-            onChangeText={setAnswer}
+            onChangeText={onAnswer}
             multiline
             maxLength={8000}
             placeholder="Paste it here"
             testID="health-coach-answer"
           />
+          {keep.isError ? (
+            <FormError
+              message="The answer could not be kept. Try again."
+              testID="health-coach-keep-error"
+            />
+          ) : null}
           <TextButton
             label="Keep this answer"
             align="start"
             disabled={answer.trim() === '' || keep.isPending}
-            onPress={() => keep.mutate({ kind, date, answer }, { onSuccess: () => setAnswer('') })}
+            onPress={() => keep.mutate({ kind, date, answer }, { onSuccess: () => onAnswer('') })}
             testID="health-coach-keep"
           />
           <TextButton

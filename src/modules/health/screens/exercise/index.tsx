@@ -22,7 +22,7 @@ import { useExercise } from '../../data/exercise-queries';
 import { useCustomExercises } from '../../data/health-queries';
 import { useAddToToday } from '../../data/session-queries';
 import { dateShort } from '../../domain/days';
-import type { HealthData } from '../../domain/health-data';
+import { type HealthData, ordinarySessions } from '../../domain/health-data';
 import { listExercises, type ListedExercise } from '../../domain/library-search';
 import { formatDuration, formatKg } from '../../domain/numbers';
 import { exerciseHistory, hintFor, hintText, lastTime } from '../../domain/strength';
@@ -91,7 +91,9 @@ function Details({
   const add = useAddToToday();
   const guard = useSubmitGuard();
   const entry = { exerciseId: exercise.id, name: exercise.name, timed: exercise.timed };
-  const last = lastTime(data.sessions, { id: '', date: today }, entry);
+  const now = { id: '', date: today };
+  // What a lighter week was done with says nothing about the next bell.
+  const last = lastTime(ordinarySessions(data), now, entry) ?? lastTime(data.sessions, now, entry);
   const hint = hintFor(last, data.prefs.bells);
   const usual = hint && hint.kind !== 'reps' ? hint.kg : (hint?.lastKg ?? data.prefs.bells[2]);
   const [playing, setPlaying] = useState(true);
@@ -162,7 +164,10 @@ function Details({
         <Card title="Bell" about={hint ? hintText(hint) : undefined} testID="health-exercise-bell">
           <Chips
             label="Bell"
-            options={data.prefs.bells.map((bell) => ({ value: String(bell), label: String(bell) }))}
+            options={data.prefs.bells.map((bell) => ({
+              value: String(bell),
+              label: formatKg(bell),
+            }))}
             value={String(kg)}
             onChange={(value) => setKg(Number(value))}
             idPrefix="health-bell"
@@ -241,7 +246,7 @@ function History({ data, exercise }: { data: HealthData; exercise: ListedExercis
   return (
     <Card
       title="Your progress"
-      value={`best ${loaded ? `${formatKg(best.kg)} × ` : ''}${exercise.timed ? formatDuration(best.reps) : best.reps}`}
+      value={`best ${loaded ? `${formatKg(best.kg)} × ` : ''}${loaded && !exercise.timed ? best.reps : amount(best.reps)}`}
       testID="health-exercise-history">
       <Chart
         kind="line"

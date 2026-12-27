@@ -35,6 +35,10 @@ export type FigureViewProps = {
 };
 
 const DEGREES_PER_POINT = 0.5;
+/** A fast screen asks for 120 pictures a second; half of them look the same and cost half the battery. */
+const SHORTEST_FRAME = 13;
+/** Out of sight this long, the figure gives its graphics memory back (some 40 MB). */
+const KEEP_HIDDEN = 15_000;
 
 /** What the drawing loop reads on every frame; written from effects, never during render. */
 type Live = {
@@ -48,6 +52,8 @@ type Live = {
   goal: number | null;
   spin: number;
   dirty: boolean;
+  /** Starts the drawing loop again after it stopped because nothing moved. */
+  wake: () => void;
 };
 
 /**
@@ -71,7 +77,9 @@ export function FigureView({
   const still = useReducedMotion();
   const [ready, setReady] = useState(false);
   const [scene, setScene] = useState<FigureScene | null>(null);
-  const mounted = useRef(true);
+  const [released, setReleased] = useState(false);
+  // Goes up when a scene that is still opening is no longer wanted.
+  const opening = useRef(0);
   const live = useRef<Live>({
     show: null,
     kg,
@@ -83,6 +91,7 @@ export function FigureView({
     goal: null,
     spin: 0,
     dirty: true,
+    wake: () => undefined,
   });
 
   useEffect(() => {
@@ -96,26 +105,46 @@ export function FigureView({
       goal: best.turn,
       dirty: true,
     });
+    live.current.wake();
   }, [exercise, muscles, still]);
 
   useEffect(() => {
     Object.assign(live.current, { kg, playing: playing && !still, speed, dirty: true });
+    live.current.wake();
   }, [kg, playing, speed, still]);
 
   useEffect(() => {
     live.current.spin = still ? 0 : spin;
+    live.current.wake();
   }, [spin, still]);
 
   useEffect(() => {
-    if (look) live.current.goal = look.turn;
+    if (!look) return;
+    live.current.goal = look.turn;
+    live.current.wake();
   }, [look]);
 
+  useEffect(
+    () => () => {
+      opening.current += 1;
+    },
+    [],
+  );
+
+  // Screens stay in the stack under the one on top, each with a figure of its own.
   useEffect(() => {
-    mounted.current = true;
+    if (focused) return;
+    const timer = setTimeout(() => {
+      opening.current += 1;
+      setReleased(true);
+      setReady(false);
+      setScene(null);
+    }, KEEP_HIDDEN);
     return () => {
-      mounted.current = false;
+      clearTimeout(timer);
+      setReleased(false);
     };
-  }, []);
+  }, [focused]);
 
   useEffect(() => () => scene?.close(), [scene]);
 
@@ -124,8 +153,13 @@ export function FigureView({
     let frame = 0;
     let last = 0;
     let drawn = false;
+    const state = live.current;
     const step = (now: number) => {
-      const state = live.current;
+      if (last && now - last < SHORTEST_FRAME) {
+        frame = requestAnimationFrame(step);
+        return;
+      }
+      frame = 0;
       const seconds = last ? Math.min(0.05, (now - last) / 1000) : 0;
       last = now;
       if (state.playing) state.time += seconds * state.speed;
@@ -156,18 +190,30 @@ export function FigureView({
         if (!drawn) setReady(true);
         drawn = true;
       }
+      // Nothing to show yet, or a still picture: `wake` starts the loop again.
+      const moves = state.playing || state.goal !== null || state.spin !== 0 || state.dirty;
+      if (state.show && moves) frame = requestAnimationFrame(step);
+    };
+    state.wake = () => {
+      if (frame) return;
+      last = 0;
       frame = requestAnimationFrame(step);
     };
-    frame = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(frame);
+    state.wake();
+    return () => {
+      cancelAnimationFrame(frame);
+      state.wake = () => undefined;
+    };
   }, [scene, focused, still]);
 
   const open = (gl: ExpoWebGLRenderingContext) => {
-    FigureScene.open(gl).then(
+    const turn = ++opening.current;
+    // The screen may be gone by the time the textures are read.
+    const wanted = () => turn === opening.current;
+    FigureScene.open(gl, wanted).then(
       (opened) => {
-        // The screen may be gone by the time the textures are read.
-        if (mounted.current) setScene(opened);
-        else opened.close();
+        if (wanted()) setScene(opened);
+        else opened?.close();
       },
       (error: unknown) => logAppError('figure', error),
     );
@@ -179,6 +225,7 @@ export function FigureView({
     state.turn -= across * DEGREES_PER_POINT;
     state.tilt = Math.min(50, Math.max(-6, state.tilt + up * 0.25));
     state.dirty = true;
+    state.wake();
   };
   const pan = usePanGesture({
     // Sideways turns the figure; up and down still scrolls the screen until the drag has begun.
@@ -193,7 +240,7 @@ export function FigureView({
   return (
     <GestureDetector gesture={pan}>
       <View role="img" aria-label={label} accessible style={style} testID={testID}>
-        <GLView onContextCreate={open} style={styles.fill} />
+        {released && !focused ? null : <GLView onContextCreate={open} style={styles.fill} />}
         {ready ? null : (
           <Image source={thumbs[exerciseId]} contentFit="contain" style={styles.still} />
         )}

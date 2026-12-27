@@ -1,6 +1,7 @@
-import { createElement, type ReactNode, useEffect, useState } from 'react';
+import { createElement, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
+import { readerFor } from '@/components/hook-reader';
 import { ThemedText } from '@/components/themed-text';
 import { GlassCard } from '@/components/ui/glass-card';
 import { Icon } from '@/components/ui/icon';
@@ -22,21 +23,6 @@ type Props = {
   onOpen: (module: TodayModule) => void;
 };
 
-type ReaderProps = { render: (result: HomeSummaryResult) => ReactNode };
-const readers = new WeakMap<TodayModule['useHomeSummary'], (props: ReaderProps) => ReactNode>();
-
-/**
- * A component that calls one module's summary hook, made once per hook. The widget itself then
- * calls no hook it was handed, which React Compiler can't compile.
- */
-function readerFor(useHomeSummary: TodayModule['useHomeSummary']) {
-  const known = readers.get(useHomeSummary);
-  if (known) return known;
-  const SummaryReader = ({ render }: ReaderProps) => render(useHomeSummary());
-  readers.set(useHomeSummary, SummaryReader);
-  return SummaryReader;
-}
-
 /** What a screen reader says after the app's name. */
 function spoken(result: HomeSummaryResult): string {
   if (result.status === 'pending') return 'loading';
@@ -53,8 +39,8 @@ function spoken(result: HomeSummaryResult): string {
  */
 export function TodayWidget({ module, width, locked, onOpen }: Props) {
   if (locked) return <WidgetCard module={module} width={width} result={null} onOpen={onOpen} />;
-  // Not JSX: the lint can't see that the same hook always gets the same component back.
   return createElement(readerFor(module.useHomeSummary), {
+    input: undefined,
     render: (result) => (
       <WidgetCard module={module} width={width} result={result} onOpen={onOpen} />
     ),

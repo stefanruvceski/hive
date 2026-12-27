@@ -13,14 +13,16 @@ type Props = {
   /** Written in the middle. */
   value: string;
   title: string;
+  /** Under the title, how much of how much: "6.412 / 8.000", "0 / 45 min". */
+  amount: string;
   /** What a screen reader says after the title: "6.412 of 8.000 steps". */
   label: string;
   tint: AppTint;
   testID: string;
 };
 
-/** A daily ring: how much of today's amount is done, with the number in it and its name under it. */
-export function Ring({ share, value, title, label, tint, testID }: Props) {
+/** A daily ring: how much of today's amount is done, with the number in it, its name and its goal under it. */
+export function Ring({ share, value, title, amount, label, tint, testID }: Props) {
   const scheme = useThemeName();
   const { ringTrackAlpha } = useThemeEffects();
   const color = AppTints[tint][scheme];
@@ -61,12 +63,16 @@ export function Ring({ share, value, title, label, tint, testID }: Props) {
       <ThemedText type="tileLabel" style={styles.title}>
         {title}
       </ThemedText>
+      <ThemedText type="footnote" style={styles.title} testID={`${testID}-amount`}>
+        {amount}
+      </ThemedText>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  ring: { alignItems: 'center', gap: Spacing.one, flexBasis: size, flexGrow: 1 },
+  // `flexShrink`: a long amount goes on two lines, and three rings stay in one row.
+  ring: { alignItems: 'center', gap: Spacing.half, flexBasis: size, flexGrow: 1, flexShrink: 1 },
   dial: { width: size, height: size },
   // The circle starts at the top.
   turned: { transform: [{ rotate: '-90deg' }] },

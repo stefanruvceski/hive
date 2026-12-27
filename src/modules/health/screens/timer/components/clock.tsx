@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { showSnackbar } from '@/components/ui/snackbar';
 import { TextButton } from '@/components/ui/text-button';
 import { Layout, Spacing } from '@/constants/theme';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { announce } from '@/lib/announce';
 import { doneHaptic, tapHaptic } from '@/lib/haptics';
+import { goBack } from '@/utils/navigation';
+import { countLabel } from '@/utils/plural';
 
 import { Card } from '../../../components/card';
 import { useCountdown } from '../../../components/use-countdown';
@@ -24,11 +27,18 @@ import { inCatalog } from '../../../exercises/catalog';
 import type { ReadyWorkout } from '../../../exercises/ready';
 import { FigureView } from '../../../figure/figure-view';
 
+/** Where the clock is, and when the workout began. */
+export type Progress = { clock: ClockState; startedAt: string };
+
 type Props = {
   workout: ReadyWorkout;
   /** The bell of each station. */
   kg: readonly number[];
   saving: boolean;
+  /** Where an interrupted workout goes on. */
+  from: Progress | null;
+  /** Called at every step, so nothing is lost when the phone closes the app. */
+  onStep: (progress: Progress) => void;
   /**
    * How many times each station was done, and when the clock started. The screen is left through
    * `leave`: any other way asks first, because what was done is saved only at the end.
@@ -37,9 +47,14 @@ type Props = {
 };
 
 /** The clock: what to do now, for how long, and what comes next. */
-export function Clock({ workout, kg, saving, onDone }: Props) {
-  const [startedAt] = useState(() => new Date().toISOString());
-  const [state, setState] = useState<ClockState>(() => startClock(workout, Date.now()));
+export function Clock({ workout, kg, saving, from, onStep, onDone }: Props) {
+  const [startedAt] = useState(() => from?.startedAt ?? new Date().toISOString());
+  const [state, setState] = useState<ClockState>(
+    () => from?.clock ?? startClock(workout, Date.now()),
+  );
+  const step = useEffectEvent((clock: ClockState) => onStep({ clock, startedAt }));
+  useEffect(() => step(state), [state]);
+  const amrap = workout.style === 'amrap';
   const advance = (counted = true) => {
     const next = nextStretch(state, Date.now(), counted);
     setState(next);
@@ -47,10 +62,13 @@ export function Clock({ workout, kg, saving, onDone }: Props) {
     const name = nameAt(workout, next);
     announce(next.finished ? 'Done' : name);
   };
-  const left = useCountdown(state.until, () => advance());
+  const left = useCountdown(
+    state.until,
+    // What an AMRAP was in the middle of when the time ran out was not finished.
+    () => advance(!amrap),
+  );
   const stretch = state.stretches[state.at];
   const ready = state.at === -1;
-  const amrap = workout.style === 'amrap';
   const station = stretch?.station ?? 0;
   const id = workout.stations[station]?.exerciseId ?? '';
   const exercise = inCatalog(id);
@@ -62,14 +80,24 @@ export function Clock({ workout, kg, saving, onDone }: Props) {
   const upcoming = state.stretches.slice(state.at + 1).find((entry) => entry.kind === 'work');
   const next = upcoming ? inCatalog(workout.stations[upcoming.station]?.exerciseId ?? '') : null;
 
-  const leave = useConfirmDiscard(state.done);
-  const finish = () => onDone(state.done, startedAt, leave);
+  const leave = useConfirmDiscard(state.done, from !== null && total > 0);
+  const finish = () => {
+    if (total > 0) onDone(state.done, startedAt, leave);
+    else leave(goBack);
+  };
 
   if (state.finished) {
     return (
-      <Card title="Done" about={`${total} sets in the bag.`} testID="health-clock-finished">
+      <Card
+        title="Done"
+        about={
+          total > 0
+            ? `${countLabel(total, 'set')} in the bag.`
+            : 'Time is up. No set was finished, so there is nothing to save.'
+        }
+        testID="health-clock-finished">
         <PrimaryButton
-          label="Save workout"
+          label={total > 0 ? 'Save workout' : 'Close'}
           onPress={finish}
           disabled={saving}
           testID="health-clock-save"
@@ -145,8 +173,13 @@ export function Clock({ workout, kg, saving, onDone }: Props) {
         <TextButton
           label="End workout"
           destructive
-          disabled={saving || total === 0}
-          onPress={finish}
+          disabled={saving}
+          onPress={() => {
+            finish();
+            if (total === 0) {
+              showSnackbar({ message: 'No set was finished yet, so nothing was saved.' });
+            }
+          }}
           testID="health-clock-end"
         />
       </View>

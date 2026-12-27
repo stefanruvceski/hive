@@ -41,10 +41,10 @@ const bent: Pose = {
   hip: [0, 0.82, -0.26],
   pelvis: [58, 0, 0],
   spine: [3, 0, 0],
-  head: [-24, 0, 0],
+  head: [-12, 0, 0],
 };
 const wideLow: Pose = { hand: at.chest(0.38, -0.08, 0.2), palm: -75 };
-const wideTop: Pose = { hand: at.chest(0.2, -0.02, 0.62), palm: -75 };
+const wideTop: Pose = { hand: at.chest(0.2, -0.02, 0.585), palm: -75 };
 
 const dumbbells: readonly Exercise[] = [
   {
@@ -171,21 +171,21 @@ const dumbbells: readonly Exercise[] = [
         hip: [0, 0.8, -0.2],
         pelvis: [58, 0, 0],
         spine: [4, 0, -4],
-        head: [-22, 0, 0],
-        handR: at.hang,
-        handL: at.chest(0.03, -0.37, 0.33),
+        head: [-11, 0, 0],
+        handR: at.reach(8, 60, 1),
+        handL: at.room(0.15, 0.68, 0.0),
         palmR: 0,
         palmL: -20,
         gripL: 0.4,
         footL: [0.15, 0.1, 8],
-        footR: [-0.17, -0.38, -12, 0, 12],
+        footR: [-0.15, -0.5, -4, 0, 30],
       },
       {
         hip: [0, 0.8, -0.2],
         pelvis: [58, 0, 0],
         spine: [2, 0, 6],
-        head: [-22, 0, 0],
-        handR: at.chest(0.2, -0.33, 0.02),
+        head: [-11, 0, 0],
+        handR: at.chest(0.29, -0.2, 0.08),
       },
       {},
       { gear: 'dumbbell' },
@@ -204,7 +204,7 @@ const dumbbells: readonly Exercise[] = [
       'Lower until the arms are straight.',
     ],
     move: lifts(
-      { ...stand, hand: at.chest(0.25, -0.58, 0.04), palm: 65, ...feet(0.15) },
+      { ...stand, hand: at.chest(0.3, -0.55, 0.14), palm: 65, ...feet(0.15) },
       { ...stand, hand: at.chest(0.22, -0.07, 0.25), palm: 80 },
       {},
       pair,
@@ -244,13 +244,13 @@ const dumbbells: readonly Exercise[] = [
       'Stand up when the hamstrings are tight.',
     ],
     move: reps(
-      { ...stand, hand: at.reach(6, 60, 1), palm: -75, ...feet(0.13, 6) },
+      { ...stand, hand: at.reach(14, 25, 1), palm: -75, ...feet(0.13, 6) },
       {
         hip: [0, 0.86, -0.27],
         pelvis: [66, 0, 0],
         spine: [2, 0, 0],
-        head: [-20, 0, 0],
-        hand: at.reach(3, 20, 1),
+        head: [-10, 0, 0],
+        hand: at.reach(5, 10, 1),
         palm: -80,
       },
       {},
@@ -283,7 +283,7 @@ const bb = { equipment: 'barbell', weights: 1 } as const;
 const long = (width: number, rest: object = {}) =>
   ({ gear: 'barbell', hold: 'wide', width, ...rest }) as const;
 const onBack: Pose = { both: at.chest(0, 0.08, -0.06) };
-const inFront: Pose = { both: at.chest(0, 0.03, 0.17) };
+const inFront: Pose = { both: at.chest(0, 0.1, 0.085) };
 
 const barbells: readonly Exercise[] = [
   {
@@ -321,7 +321,7 @@ const barbells: readonly Exercise[] = [
       { ...stand, ...inFront, ...feet(0.19, 20), knee: 0 },
       { ...squat, pelvis: [20, 0, 0], ...inFront, knee: 6 },
       {},
-      long(0.24),
+      long(0.36, { elbowsUp: true }),
     ),
   },
   {
@@ -341,11 +341,11 @@ const barbells: readonly Exercise[] = [
         hip: [0, 0.62, -0.28],
         pelvis: [60, 0, 0],
         spine: [2, 0, 0],
-        head: [-24, 0, 0],
+        head: [-12, 0, 0],
         both: at.reach(3, 0, 0.94),
         ...feet(0.14, 8),
       },
-      { ...stand, both: at.reach(8, 0, 0.94) },
+      { ...stand, both: at.reach(11, 0, 0.94) },
       {},
       long(0.25, { hangs: true }),
     ),
@@ -363,12 +363,12 @@ const barbells: readonly Exercise[] = [
       'Stand up by squeezing the glutes.',
     ],
     move: reps(
-      { ...stand, both: at.reach(8, 0, 0.94), ...feet(0.13, 6) },
+      { ...stand, both: at.reach(11, 0, 0.94), ...feet(0.13, 6) },
       {
         hip: [0, 0.86, -0.27],
         pelvis: [64, 0, 0],
         spine: [2, 0, 0],
-        head: [-20, 0, 0],
+        head: [-10, 0, 0],
         both: at.reach(3, 0, 0.94),
       },
       {},
@@ -427,7 +427,7 @@ const barbells: readonly Exercise[] = [
     ],
     move: lifts(
       { ...bent, both: at.reach(2, 0, 0.94), ...feet(0.16, 10) },
-      { ...bent, both: at.chest(0, -0.34, 0.18) },
+      { ...bent, both: at.chest(0, -0.32, 0.215) },
       {},
       long(0.27, { hangs: true }),
     ),
@@ -451,14 +451,14 @@ const barbells: readonly Exercise[] = [
         spine: [6, 0, 0],
         head: [16, 0, 0],
         foot: [0.17, 0.42, 8],
-        both: at.chest(0, -0.47, 0.18),
+        both: at.chest(0, -0.46, 0.2),
       },
       {
         hip: [0, 0.45, 0.02],
         pelvis: [-88, 0, 0],
         spine: [4, 0, 0],
         head: [34, 0, 0],
-        both: at.chest(0, -0.48, 0.17),
+        both: at.chest(0, -0.47, 0.185),
       },
       { hold: 0.7 },
       long(0.3, {
