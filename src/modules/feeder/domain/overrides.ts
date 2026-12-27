@@ -2,8 +2,9 @@
 //
 // Hive runs when it is opened, and in the background only if the user wants that and Android agrees.
 // So a change has to be safe if Hive never runs again. A skipped meal is therefore not turned off:
-// it only loses that one weekday, and at worst the cat misses it once a week. The feeder keeps no trace of what was changed, so Hive does, and puts the meal back only
-// when the feeder still has exactly what Hive left there.
+// it only loses that one weekday, and at worst the cat misses it once a week. The feeder keeps no
+// trace of what was changed, so Hive does, and puts the meal back only when the feeder still has
+// exactly what Hive left there.
 import { isoToDate } from '@/utils/iso-date';
 
 import { bitOf, type DayOrder, weekdayOf } from './day-order';
