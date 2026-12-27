@@ -30,4 +30,5 @@ The maintainer has a Tuya Wi-Fi pet feeder (category `cwwsq`). It keeps its own 
 - Meal times are the feeder's clock; the countdown compares them with the phone's, so it is off while the phone is in another time zone.
 - A phone that is lost or reset while a meal is skipped leaves that meal without that weekday; the schedule screen shows which days it runs.
 - The last meal can only be turned off, not deleted, because whether the feeder takes an empty schedule is not known.
+- Read on the maintainer's feeder (`ydh1rntzefr5jath`) on 2026-12-27: Monday is `0x40` and Tuesday `0x20`, so bit 0 is Sunday; meals added in the Tuya app come back sorted by time, which is why Hive compares schedules without their order; a login is renewed after its two hours.
 - Unknown until seen on the real feeder: how long an unused login lives, what Tuya answers for an unplugged feeder, and what the feeder does with its schedule when the clocks change.

@@ -11,10 +11,15 @@ export type DayOrder = readonly Weekday[];
 const mondayFirst: DayOrder = [0, 1, 2, 3, 4, 5, 6];
 const sundayFirst: DayOrder = [6, 5, 4, 3, 2, 1, 0];
 
-/** By product ID. The first two are from Home Assistant's tuya-device-handlers. */
+/**
+ * By product ID. The first two are from Home Assistant's tuya-device-handlers. The third was read on
+ * the feeder itself (2026-12-27): Monday 0x40 and Tuesday 0x20; the other days follow from the same
+ * order as the second one's.
+ */
 const orders: Readonly<Record<string, DayOrder>> = {
   wfkzyy0evslzsmoi: mondayFirst,
   xprj7uglkr2bfrab: sundayFirst,
+  ydh1rntzefr5jath: sundayFirst,
 };
 
 export const dayOrderOf = (productId: string): DayOrder | null =>
