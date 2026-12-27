@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useBusinesses } from '@/hooks/use-businesses';
 
 import { ReceiptsTab } from './receipts-tab';
+import { scanPhoto } from '../../data/photo-scan';
 import { useShopGroups } from '../../data/price-queries';
 import {
   useAddReceipt,
@@ -18,6 +19,7 @@ import { loaded, receipt } from '../test-data';
 
 jest.mock('../../data/receipt-queries');
 jest.mock('../../data/price-queries');
+jest.mock('../../data/photo-scan');
 jest.mock('@/hooks/use-businesses');
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
@@ -292,5 +294,31 @@ describe('ReceiptsTab', () => {
     expect(leaveOut).not.toHaveBeenCalled();
     await userEvent.setup().press(screen.getByTestId('wallet-miscounted-leave-out'));
     expect(leaveOut).toHaveBeenCalledWith(['r1']);
+  });
+
+  it('adds a receipt from a photo of its QR code, without the camera', async () => {
+    jest.mocked(useReceipts).mockReturnValue(loaded([receipt('r1')]));
+    const data = 'https://suf.purs.gov.rs/v/?vl=Q3';
+    jest.mocked(scanPhoto).mockResolvedValue({ code: { type: 'qr', data } });
+    await renderTab();
+    await userEvent.setup().press(screen.getByRole('button', { name: 'Add from a photo' }));
+
+    expect(scanPhoto).toHaveBeenCalledWith(['qr']);
+    expect(add).toHaveBeenCalledWith(data, expect.anything());
+    expect(screen.queryByTestId('fake-camera')).not.toBeOnTheScreen();
+  });
+
+  it('says when the photo shows no code, and nothing when the picker is cancelled', async () => {
+    jest.mocked(useReceipts).mockReturnValue(loaded([]));
+    jest.mocked(scanPhoto).mockResolvedValueOnce({ code: null });
+    await renderTab();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-receipt-photo'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/No QR code found/);
+
+    jest.mocked(scanPhoto).mockResolvedValueOnce(null);
+    await user.press(screen.getByTestId('wallet-receipt-photo'));
+    expect(screen.queryByTestId('wallet-receipt-message')).not.toBeOnTheScreen();
+    expect(add).not.toHaveBeenCalled();
   });
 });

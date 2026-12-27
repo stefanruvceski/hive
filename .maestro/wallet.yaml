@@ -10,7 +10,10 @@ tags:
     id: 'wallet-screen'
 - tapOn:
     id: 'wallet-empty-add|wallet-add'
-# The camera opens first; "Type it in" brings the number and name fields.
+# The camera opens first, with a button to read a photo instead (a system screen: not opened here).
+- assertVisible:
+    id: 'wallet-scanner-photo'
+# "Type it in" brings the number and name fields.
 - tapOn:
     id: 'wallet-scanner-close'
 - tapOn:

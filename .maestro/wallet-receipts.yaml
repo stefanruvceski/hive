@@ -25,6 +25,9 @@ tags:
     id: 'wallet-receipt-paste'
 - assertVisible:
     id: 'wallet-receipt-link-add'
+# A photo can be read instead; the picker is a system screen, so the flow does not open it.
+- assertVisible:
+    id: 'wallet-receipt-photo'
 - tapOn:
     id: 'wallet-receipts-filter'
 - assertVisible:
