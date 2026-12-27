@@ -8,11 +8,13 @@ import { ThemedText } from '@/components/themed-text';
 import { GlassButton } from '@/components/ui/glass-button';
 import { GlassSurface } from '@/components/ui/glass-surface';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { TextButton } from '@/components/ui/text-button';
 import { Wallpaper } from '@/components/ui/wallpaper';
 import { BarcodeColors, Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { tapHaptic } from '@/lib/haptics';
 
 import { CARD_ASPECT } from './card-face';
+import { usePhotoScan } from './use-photo-scan';
 import { scannedCard } from '../../domain/barcodes';
 import { type CardFormat, scannerTypes } from '../../domain/card-format';
 
@@ -39,9 +41,10 @@ const appIsActive = () =>
   AppState.currentState !== 'background' && AppState.currentState !== 'inactive';
 
 /**
- * The camera over the whole screen, for a card or a receipt. Without permission the user can
- * still close it and type. The camera runs only while the screen is focused and the app is in
- * front, and a code is reported once even though the scanner reads it on every frame.
+ * The camera over the whole screen, for a card or a receipt; a picture on the phone can be read
+ * instead. Without permission the user can still do that, or close it and type. The camera runs only
+ * while the screen is focused, the app is in front and no picture is being read, and a code is
+ * reported once even though the scanner reads it on every frame.
  */
 export function CardScanner(props: Props) {
   return (
@@ -69,6 +72,7 @@ function Scanner({
   const insets = useSafeAreaInsets();
   const [torch, setTorch] = useState(false);
   const last = useRef<{ data: string; at: number } | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
 
   const report = (data: string, type: string) => {
     const now = Date.now();
@@ -78,6 +82,18 @@ function Scanner({
     const card = scannedCard(type, data);
     onScanned(card?.number ?? data, card?.format ?? null);
   };
+
+  const photo = usePhotoScan({
+    barcodeTypes,
+    onScanned: ({ data, type }) => report(data, type),
+    onProblem: setProblem,
+  });
+  const pickPhoto = () => {
+    setProblem(null);
+    photo.pick();
+  };
+  const reading = photo.busy ? 'Reading the photo…' : null;
+  const note = { role: problem ? 'alert' : 'status', text: problem ?? reading } as const;
 
   const edges = {
     paddingTop: insets.top + Spacing.three,
@@ -104,6 +120,17 @@ function Scanner({
             onPress={() => (canAsk ? void requestPermission() : void Linking.openSettings())}
             testID={canAsk ? 'wallet-scanner-allow' : 'wallet-scanner-settings'}
           />
+          <TextButton
+            label="Choose a photo"
+            disabled={photo.busy}
+            onPress={pickPhoto}
+            testID="wallet-scanner-photo"
+          />
+          {note.text ? (
+            <ThemedText role={note.role} style={styles.text} testID="wallet-scanner-note">
+              {note.text}
+            </ThemedText>
+          ) : null}
           {close}
         </View>
       </Wallpaper>
@@ -112,7 +139,7 @@ function Scanner({
 
   return (
     <View style={styles.camera} testID="wallet-scanner">
-      {focused && active ? (
+      {focused && active && !photo.busy ? (
         <CameraView
           style={StyleSheet.absoluteFill}
           facing="back"
@@ -127,6 +154,13 @@ function Scanner({
       <View style={[styles.controls, edges]} pointerEvents="box-none">
         <View style={styles.top}>
           <GlassButton
+            icon={{ ios: 'photo', android: 'image', web: 'image' }}
+            label="Choose a photo"
+            disabled={photo.busy}
+            onPress={pickPhoto}
+            testID="wallet-scanner-photo"
+          />
+          <GlassButton
             icon={
               torch
                 ? { ios: 'flashlight.on.fill', android: 'flashlight_on', web: 'flashlight_on' }
@@ -140,7 +174,12 @@ function Scanner({
         <View style={styles.window} pointerEvents="none" />
         <View style={styles.bottom}>
           <GlassSurface kind="bar" radius={Layout.radius.row} style={styles.hint}>
-            <ThemedText style={styles.text}>{hint}</ThemedText>
+            <ThemedText
+              role={note.text ? note.role : undefined}
+              style={styles.text}
+              testID="wallet-scanner-note">
+              {note.text ?? hint}
+            </ThemedText>
           </GlassSurface>
           {close}
         </View>
@@ -169,7 +208,7 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
   },
-  top: { flexDirection: 'row', justifyContent: 'flex-end' },
+  top: { flexDirection: 'row', justifyContent: 'space-between' },
   window: {
     width: '100%',
     aspectRatio: CARD_ASPECT,

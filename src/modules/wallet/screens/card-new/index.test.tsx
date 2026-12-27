@@ -1,13 +1,15 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { act, render, screen, userEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { WalletCardNew } from './index';
+import { scanPhoto } from '../../data/photo-scan';
 import { useCards, useCreateCard } from '../../data/queries';
 import { card, loaded } from '../test-data';
 
 jest.mock('../../data/queries');
+jest.mock('../../data/photo-scan');
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
   // The unsaved-changes guard (useConfirmDiscard) has its own test.
@@ -279,5 +281,81 @@ describe('WalletCardNew', () => {
     await renderScreen();
     await userEvent.setup().press(screen.getByTestId('wallet-scanner-torch'));
     expect(screen.getByRole('button', { name: 'Turn the light off' })).toBeOnTheScreen();
+  });
+
+  it('adds a card from a photo: closes the camera, knows the program, saves its QR code', async () => {
+    const data = 'https://www.lidl.rs/plus?c=3e3c9a';
+    jest.mocked(scanPhoto).mockResolvedValue({ code: { type: 'qr', data } });
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByRole('button', { name: 'Choose a photo' }));
+
+    expect(await screen.findByTestId('wallet-card-recognised')).toHaveTextContent(/Lidl Plus/);
+    expect(screen.queryByTestId('wallet-scanner')).not.toBeOnTheScreen();
+    await user.press(screen.getByTestId('wallet-card-save'));
+    expect(mutate).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Lidl Plus', number: data, format: 'QR_CODE' }),
+      expect.anything(),
+    );
+  });
+
+  it('keeps the camera open and says why when a photo gives no card, then forgets it', async () => {
+    jest.mocked(scanPhoto).mockResolvedValueOnce({ code: null });
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-scanner-photo'));
+
+    // Jest runs as iOS, which reads only QR codes from a picture.
+    expect(await screen.findByRole('alert')).toHaveTextContent(/No QR code found/);
+    expect(screen.getByTestId('fake-camera')).toBeOnTheScreen();
+
+    jest.mocked(scanPhoto).mockRejectedValueOnce(new Error('decode failed'));
+    await user.press(screen.getByTestId('wallet-scanner-photo'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/could not be opened/);
+
+    jest.mocked(scanPhoto).mockResolvedValueOnce(null);
+    await user.press(screen.getByTestId('wallet-scanner-photo'));
+    expect(screen.queryByRole('alert')).not.toBeOnTheScreen();
+    expect(screen.getByTestId('wallet-scanner-note')).toHaveTextContent('Point the camera', {
+      exact: false,
+    });
+  });
+
+  it('says on Android that any barcode was looked for', async () => {
+    jest.replaceProperty(Platform, 'OS', 'android');
+    jest.mocked(scanPhoto).mockResolvedValue({ code: null });
+    await renderScreen();
+    await userEvent.setup().press(screen.getByTestId('wallet-scanner-photo'));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/No barcode or QR code found/);
+    jest.restoreAllMocks();
+  });
+
+  it('opens one picker for two taps, rests the camera, and drops a photo read too late', async () => {
+    let finish = (_: Awaited<ReturnType<typeof scanPhoto>>) => {};
+    jest.mocked(scanPhoto).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    await renderScreen();
+    const photo = screen.getByTestId('wallet-scanner-photo');
+    await act(async () => {
+      photo.props.onClick?.();
+      photo.props.onClick?.();
+    });
+    expect(scanPhoto).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('fake-camera')).not.toBeOnTheScreen();
+    expect(screen.getByTestId('wallet-scanner-note')).toHaveTextContent('Reading the photo…');
+
+    await userEvent.setup().press(screen.getByTestId('wallet-scanner-close'));
+    await act(async () => finish({ code: { type: 'ean13', data: '4006381333931' } }));
+    expect(screen.getByTestId('wallet-card-number').props.value).toBe('');
+  });
+
+  it('reads a photo without the camera permission', async () => {
+    mockPermission.mockReturnValue([{ granted: false, canAskAgain: false }, jest.fn()]);
+    jest.mocked(scanPhoto).mockResolvedValue({ code: { type: 'ean13', data: '4006381333931' } });
+    await renderScreen();
+    await userEvent.setup().press(screen.getByTestId('wallet-scanner-photo'));
+
+    expect(await screen.findByTestId('wallet-card-preview')).toBeOnTheScreen();
+    expect(screen.queryByTestId('wallet-scanner-denied')).not.toBeOnTheScreen();
   });
 });

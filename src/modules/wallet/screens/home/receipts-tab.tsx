@@ -44,6 +44,7 @@ import {
 import { syncMessage } from '../../domain/receipt-sync';
 import { shopOf } from '../../domain/shop-brands';
 import { CardScanner } from '../components/card-scanner';
+import { usePhotoScan } from '../components/use-photo-scan';
 import { rowLines, useStackedRow } from '../components/use-stacked-row';
 
 type Row =
@@ -142,6 +143,12 @@ export function ReceiptsTab({
     });
   };
 
+  const photo = usePhotoScan({
+    barcodeTypes: receiptQr,
+    onScanned: ({ data: text }) => addText(text),
+    onProblem: (text) => say(text, true),
+  });
+
   const pull = async () => {
     setMessage(null);
     const done = await refresh();
@@ -204,6 +211,15 @@ export function ReceiptsTab({
           label="Paste a link"
           onPress={() => setLink((text) => (text === null ? '' : null))}
           testID="wallet-receipt-paste"
+        />
+        <TextButton
+          label="Add from a photo"
+          disabled={photo.busy}
+          onPress={() => {
+            setMessage(null);
+            photo.pick();
+          }}
+          testID="wallet-receipt-photo"
         />
         <TextButton
           label="Prices by shop"
@@ -322,7 +338,7 @@ export function ReceiptsTab({
         />
       ) : null}
       {/* Above the list, not in it: it must be seen wherever the list is scrolled to. */}
-      {message || add.isPending ? (
+      {message || add.isPending || photo.busy ? (
         <ThemedText
           role={message?.failed ? 'alert' : 'status'}
           themeColor={message?.failed ? 'danger' : 'textSecondary'}
