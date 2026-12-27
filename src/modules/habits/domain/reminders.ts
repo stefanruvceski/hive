@@ -2,6 +2,7 @@
 // reminders.test.ts. One reminder per part of the day, listing what is still waiting then, plus one
 // for each habit with its own time.
 
+import { naturalList } from '@/utils/natural-list';
 import { parseTime } from '@/utils/time';
 
 import { addDays, isDue, scheduleOf } from './schedule';
@@ -33,7 +34,6 @@ export const fallbackDays = 30;
  * for the other apps in Hive.
  */
 export const maxReminders = 50;
-const listLimit = 3;
 const stepMinutes = 15;
 
 const greetings: Record<ReminderPart, { title: string; when: string }> = {
@@ -41,16 +41,6 @@ const greetings: Record<ReminderPart, { title: string; when: string }> = {
   afternoon: { title: 'Good afternoon 🌤️', when: 'This afternoon' },
   evening: { title: 'Good evening 🌙', when: 'This evening' },
 };
-
-/** "Run", "Run and Read", "Run, Read and Stretch", "Run, Read, Stretch and 3 more". */
-function naturalList(names: readonly string[]): string {
-  if (names.length <= listLimit) {
-    return names.length < 2
-      ? (names[0] ?? '')
-      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  }
-  return `${names.slice(0, listLimit).join(', ')} and ${names.length - listLimit} more`;
-}
 
 export function reminderMessage(
   part: ReminderPart,
