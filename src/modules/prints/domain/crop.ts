@@ -12,7 +12,7 @@ export const MAX_ZOOM = 8;
 export const centered: CropView = { zoom: 1, x: 0.5, y: 0.5 };
 
 /** Photo pixels for one pixel of the page. */
-const photoPerPage = (photo: Photo, page: Page, zoom: number) => {
+export const photoPerPage = (photo: Photo, page: Page, zoom: number) => {
   'worklet';
   return Math.min(photo.width / page.width, photo.height / page.height) / zoom;
 };

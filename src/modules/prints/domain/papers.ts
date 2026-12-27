@@ -82,6 +82,25 @@ export function pageFor(id: PaperId, finish: Finish): Page {
       };
 }
 
+/** What stays on the paper, in pixels of the page. */
+export const visibleOf = ({ width, height, lost }: Page) => ({
+  x: lost.x,
+  y: lost.y,
+  width: width - 2 * lost.x,
+  height: height - 2 * lost.y,
+});
+
+/**
+ * Pixels of the page for one millimetre on the paper. Not the 11.8 of 300 dpi: a borderless print is
+ * enlarged, and an ID photo has to come out at its real size.
+ */
+export function pixelsPerMillimetre(id: PaperId, finish: Finish): number {
+  const { width, height } = visibleOf(pageFor(id, finish));
+  const { size } = papers[id];
+  const { x, y } = pageMargins(id, finish);
+  return (width / (size.width - 2 * x) + height / (size.height - 2 * y)) * 50;
+}
+
 /** The same page lying on its side, for a wide photo. */
 export const turned = ({ width, height, lost }: Page): Page => ({
   width: height,
