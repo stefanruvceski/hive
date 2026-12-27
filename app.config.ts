@@ -157,6 +157,8 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
     // Health reads sleep, steps, HRV and weight from Health Connect, and writes strength workouts.
     'react-native-health-connect',
     ['./plugins/with-android-widgets.js', homeWidgets],
+    // expo-blur's Android library: only JitPack has it.
+    ['./plugins/with-jitpack-libraries.js', ['com.github.Dimezis']],
     [
       'expo-splash-screen',
       {
