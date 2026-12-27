@@ -16,7 +16,7 @@ Health is the port of the training app in hive-poc. The old app showed two downl
 4. **Services are reached from the phone with the user's own key or account.** Hive has no server ([ADR 0005](0005-no-server-api-routes.md)). `remote()` in `src/lib/api.ts` is the only way out for them; keys and tokens are in `expo-secure-store` through `src/lib/secrets.ts`, never in SQLite, a backup, a log or the query cache.
 5. **Garmin is reached the way its phone app does it**, because there is no official way to write a workout's sets. The password goes to Garmin once and is not kept. Garmin can break this at any time, so nothing else in Health depends on it and every failure says so.
 6. **The coach names no model in the code** (agent): it asks which models the key can use and takes the newest large one, unless the user picks another.
-7. **Reminders are planned while the app is open**, a week ahead, like Habits' (agent). There is no background work: what the old app found out in the background (a workout analysed, a badge) shows as news on the Week tab.
+7. **Reminders are planned while the app is open**, a week ahead, like Habits' (agent). Health does no background work ([ADR 0010](0010-background-checks.md) is for Feeder): what the old app found out in the background (a workout analysed, a badge) shows as news on the Week tab.
 8. **Widgets and the workout notification are Android only.** `plugins/with-android-widgets.js` keeps the iOS project as it was, because the library's iOS part needs its own App Group and signing profile.
 
 ## Consequences
