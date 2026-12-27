@@ -174,6 +174,8 @@ function AppsLayout({
   return (
     <>
       <ScrollView
+        // A launcher has no scroll bar: on Android it is a grey strip down the wallpaper's edge.
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.content,
           {
