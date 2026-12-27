@@ -1,5 +1,5 @@
 // Ready kettlebell workouts against the clock, and how the timer goes through them.
-import type { DayKind } from '../domain/types';
+import type { DayKind, Session } from '../domain/types';
 
 export type Station = {
   exerciseId: string;
@@ -213,6 +213,13 @@ export const readyWorkouts: readonly ReadyWorkout[] = [
     stations: [at('kb-turkish-get-up', 1), at('kb-windmill', 3, 'light')],
   },
 ];
+
+/**
+ * Whether a logged session was a ready workout. Sessions keep no id of it, only its title, so a
+ * workout that gets a new title here stops being recognized in the history.
+ */
+export const isReadySession = ({ kind, title }: Pick<Session, 'kind' | 'title'>): boolean =>
+  readyWorkouts.some((workout) => workout.kind === kind && workout.title === title);
 
 export const findReady = (id: string): ReadyWorkout | undefined =>
   readyWorkouts.find((workout) => workout.id === id);

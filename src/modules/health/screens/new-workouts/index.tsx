@@ -9,6 +9,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { shareText } from '@/components/ui/share-text';
 import { showSnackbar } from '@/components/ui/snackbar';
 import { TextButton } from '@/components/ui/text-button';
+import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { goBack } from '@/utils/navigation';
 import { firstParam } from '@/utils/route-params';
@@ -18,7 +19,7 @@ import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
 import { useAccounts } from '../../data/account-queries';
 import { useAskNewWorkouts } from '../../data/coach-queries';
-import { useCustomExercises, useSaveWorkouts } from '../../data/health-queries';
+import { useCustomExercises, useRemoveWorkouts, useSaveWorkouts } from '../../data/health-queries';
 import { serviceMessage } from '../../data/service-error';
 import { addDays, mondayOf, weekRange } from '../../domain/days';
 import type { HealthData } from '../../domain/health-data';
@@ -87,6 +88,7 @@ function Request({ data, startsOn, today, wish, onWish }: RequestProps) {
   const own = useCustomExercises().data;
   const accounts = useAccounts().data;
   const ask = useAskNewWorkouts();
+  const guard = useSubmitGuard();
   const [answer, setAnswer] = useState('');
   const library = listExercises(own ?? []);
   const days = strengthDays(data, startsOn);
@@ -105,7 +107,7 @@ function Request({ data, startsOn, today, wish, onWish }: RequestProps) {
   }
   return (
     <>
-      <Pending data={data} startsOn={startsOn} />
+      <Pending data={data} startsOn={startsOn} today={today} />
       <Card
         title="What should change?"
         about="Write it your own way: what got boring, what you like, what hurts, how much time you have. Claude also gets your plan, your bells, what you did lately and every exercise in Hive."
@@ -124,9 +126,11 @@ function Request({ data, startsOn, today, wish, onWish }: RequestProps) {
             label={ask.isPending ? 'Thinking…' : 'Ask Claude'}
             disabled={ask.isPending || !own}
             onPress={() =>
-              ask.mutate(
-                { prompt: prompt(), model: data.prefs.coachModel },
-                { onSuccess: (text) => setAnswer(text) },
+              guard((release) =>
+                ask.mutate(
+                  { prompt: prompt(), model: data.prefs.coachModel },
+                  { onSuccess: (text) => setAnswer(text), onSettled: release },
+                ),
               )
             }
             testID="health-new-workouts-ask"
@@ -197,10 +201,11 @@ type PreviewProps = {
 
 function Preview({ data, startsOn, library, workouts, notes }: PreviewProps) {
   const save = useSaveWorkouts();
-  const use = () => {
+  const guard = useSubmitGuard();
+  const use = (release: () => void) => {
     const kinds = workouts.map((workout) => workout.kind);
     const before = data.workouts.filter(
-      (workout) => workout.startsOn === startsOn && kinds.includes(workout.kind),
+      (workout) => workout.startsOn >= startsOn && kinds.includes(workout.kind),
     );
     save.mutate(
       { startsOn, workouts },
@@ -218,7 +223,10 @@ function Preview({ data, startsOn, library, workouts, notes }: PreviewProps) {
           });
           goBack();
         },
-        onError: () => showSnackbar({ message: 'The workouts were not saved.', tone: 'error' }),
+        onError: () => {
+          release();
+          showSnackbar({ message: 'The workouts were not saved.', tone: 'error' });
+        },
       },
     );
   };
@@ -239,7 +247,7 @@ function Preview({ data, startsOn, library, workouts, notes }: PreviewProps) {
       <PrimaryButton
         label="Use these workouts"
         disabled={save.isPending}
-        onPress={use}
+        onPress={() => guard(use)}
         testID="health-new-workouts-use"
       />
     </>
@@ -247,11 +255,14 @@ function Preview({ data, startsOn, library, workouts, notes }: PreviewProps) {
 }
 
 /** What was changed before and not trained yet, with the way back. */
-function Pending({ data, startsOn }: { data: HealthData; startsOn: string }) {
-  const save = useSaveWorkouts();
-  const waiting = strengthDays(data, startsOn).filter(
-    ({ kind }) => plannedWorkout(data, startsOn, kind)?.startsOn === startsOn,
-  );
+function Pending({ data, startsOn, today }: { data: HealthData; startsOn: string; today: string }) {
+  const remove = useRemoveWorkouts();
+  // From today on also counts what was changed on an earlier day; next week has only its own.
+  const isHere = (day: string) => (startsOn === today ? day <= today : day === startsOn);
+  const waiting = strengthDays(data, startsOn).filter(({ kind }) => {
+    const workout = plannedWorkout(data, startsOn, kind);
+    return workout !== null && isHere(workout.startsOn);
+  });
   if (waiting.length === 0) return null;
   return (
     <Card
@@ -261,10 +272,13 @@ function Pending({ data, startsOn }: { data: HealthData; startsOn: string }) {
       <TextButton
         label="Put the old exercises back"
         align="start"
-        disabled={save.isPending}
+        disabled={remove.isPending}
         onPress={() =>
-          save.mutate(
-            { startsOn, workouts: waiting.map(({ kind }) => ({ kind, exercises: [] })) },
+          remove.mutate(
+            data.workouts.filter(
+              (workout) =>
+                isHere(workout.startsOn) && waiting.some(({ kind }) => kind === workout.kind),
+            ),
             { onSuccess: () => showSnackbar({ message: 'The old exercises are back.' }) },
           )
         }

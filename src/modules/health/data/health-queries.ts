@@ -209,12 +209,34 @@ export function useSaveWorkouts() {
         tx.delete(healthWorkoutExercises)
           .where(
             and(
-              eq(healthWorkoutExercises.startsOn, startsOn),
+              gte(healthWorkoutExercises.startsOn, startsOn),
               inArray(healthWorkoutExercises.kind, kinds),
             ),
           )
           .run();
         if (rows.length > 0) tx.insert(healthWorkoutExercises).values(rows).run();
+      });
+    },
+    onSettled: () => refreshHealth(queryClient),
+  });
+}
+
+/** Takes new workouts out again, so the days start with what was done before them. */
+export function useRemoveWorkouts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (workouts: readonly Pick<PlannedWorkout, 'startsOn' | 'kind'>[]) => {
+      getDb().transaction((tx) => {
+        for (const { startsOn, kind } of workouts) {
+          tx.delete(healthWorkoutExercises)
+            .where(
+              and(
+                eq(healthWorkoutExercises.startsOn, startsOn),
+                eq(healthWorkoutExercises.kind, kind),
+              ),
+            )
+            .run();
+        }
       });
     },
     onSettled: () => refreshHealth(queryClient),

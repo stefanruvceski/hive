@@ -1,7 +1,8 @@
-import { screen, userEvent, waitFor, within } from '@testing-library/react-native';
+import { fireEvent, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Share } from 'react-native';
 
+import { showSnackbar } from '@/components/ui/snackbar';
 import { getDb } from '@/lib/db/client';
 import { openTestDatabase } from '@/lib/db/testing';
 import { runMutation } from '@/lib/db/testing/hooks';
@@ -20,7 +21,9 @@ jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sq
 jest.mock('expo-router', () => jest.requireActual('../testing-mocks').mockRouter());
 jest.mock('@/lib/secrets', () => jest.requireActual('../testing-mocks').mockSecrets());
 jest.mock('../../data/coach-client');
-jest.mock('@/hooks/use-today', () => ({ useToday: () => '2026-12-22' }));
+jest.mock('@/components/ui/snackbar', () => ({ showSnackbar: jest.fn() }));
+let mockToday = '2026-12-22';
+jest.mock('@/hooks/use-today', () => ({ useToday: () => mockToday }));
 
 const user = userEvent.setup();
 const answer = JSON.stringify({
@@ -35,6 +38,7 @@ const answer = JSON.stringify({
 
 beforeEach(async () => {
   jest.clearAllMocks();
+  mockToday = '2026-12-22';
   await openTestDatabase();
   jest.mocked(readSecret).mockResolvedValue(null);
   jest.mocked(useLocalSearchParams).mockReturnValue({});
@@ -49,6 +53,21 @@ const startLegs = async (date: string) => {
   });
   return readSession(id)?.exercises ?? [];
 };
+
+const legsOf = (id: string) =>
+  JSON.stringify({ workouts: [{ kind: 'strength-legs', exercises: [{ id, sets: 3, reps: 8 }] }] });
+
+/** Pastes an answer and accepts it, from today or for next week. */
+const accept = async (from: 'today' | 'next', text: string) => {
+  jest.mocked(router.back).mockClear();
+  jest.mocked(useLocalSearchParams).mockReturnValue(from === 'today' ? { week: '2026-12-21' } : {});
+  await renderHealth(<NewWorkoutsScreen />);
+  await user.paste(await screen.findByTestId('health-new-workouts-answer'), text);
+  await user.press(screen.getByTestId('health-new-workouts-use'));
+  await waitFor(() => expect(router.back).toHaveBeenCalled());
+};
+
+const undo = () => jest.mocked(showSnackbar).mock.lastCall?.[0].onAction?.();
 
 describe('NewWorkoutsScreen', () => {
   it('goes through the Claude app: send, paste, look, use, and the next workout has them', async () => {
@@ -99,6 +118,38 @@ describe('NewWorkoutsScreen', () => {
     await user.press(await screen.findByTestId('health-new-workouts-restore'));
     await waitFor(() => expect(screen.queryByTestId('health-new-workouts-pending')).toBeNull());
     expect((await storedHealth()).workouts).toEqual([]);
+  });
+
+  it('a second tap while the screen closes neither goes back twice nor breaks Undo', async () => {
+    await accept('next', answer);
+    await fireEvent.press(screen.getByTestId('health-new-workouts-use'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(router.back).toHaveBeenCalledTimes(1);
+
+    undo();
+    await waitFor(async () => expect((await storedHealth()).workouts).toEqual([]));
+  });
+
+  it('new workouts from today replace the ones waiting for next week, and Undo brings them back', async () => {
+    await accept('next', legsOf('kb-swing'));
+    await screen.unmount();
+    const waiting = (await storedHealth()).workouts;
+    await accept('today', legsOf('kb-goblet-squat'));
+    expect((await storedHealth()).workouts).toMatchObject([
+      { startsOn: '2026-12-22', exercises: [{ exerciseId: 'kb-goblet-squat' }] },
+    ]);
+
+    undo();
+    await waitFor(async () => expect((await storedHealth()).workouts).toEqual(waiting));
+  });
+
+  it('puts the old exercises back on a later day too', async () => {
+    await accept('today', answer);
+    await screen.unmount();
+    mockToday = '2026-12-23';
+    await renderHealth(<NewWorkoutsScreen />);
+    await user.press(await screen.findByTestId('health-new-workouts-restore'));
+    await waitFor(async () => expect((await storedHealth()).workouts).toEqual([]));
   });
 
   it('has nothing to change in a week without strength days', async () => {
