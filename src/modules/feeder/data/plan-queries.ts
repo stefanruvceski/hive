@@ -1,7 +1,14 @@
 // The one path by which Hive changes the schedule. The feeder takes only a whole list, so this
 // reads it fresh, stops when it is not what the user was looking at, sends the new list once, and
 // says "saved" only after the feeder has shown it.
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  mutationOptions,
+  type QueryClient,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 
 import { ServiceError } from '@/lib/service-error';
 
@@ -198,13 +205,17 @@ export async function putBackOver(now = new Date()): Promise<PutBackReport> {
   return { restored: state === 'saved' ? done : [], lost };
 }
 
-export function usePutBackOver() {
-  const queryClient = useQueryClient();
-  return useMutation({
+const putBackOptions = (queryClient: QueryClient) =>
+  mutationOptions({
     networkMode: 'always',
     retry: false,
     scope: planScope,
     mutationFn: () => putBackOver(),
     onSettled: () => refreshLocal(queryClient),
   });
-}
+
+export const usePutBackOver = () => useMutation(putBackOptions(useQueryClient()));
+
+/** The same without a screen. It waits for a change that is on its way, and the next waits for it. */
+export const putBackInQueue = (queryClient: QueryClient): Promise<PutBackReport> =>
+  queryClient.getMutationCache().build(queryClient, putBackOptions(queryClient)).execute();

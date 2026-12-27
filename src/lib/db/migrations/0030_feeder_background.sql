@@ -1,0 +1,1 @@
+ALTER TABLE `feeder_status` ADD `background_at` text;

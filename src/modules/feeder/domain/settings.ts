@@ -18,6 +18,8 @@ export type Settings = {
   paused: { at: string; plan: string } | null;
   /** The user's own estimate of how many portions a full feeder holds, and the day it was filled. */
   refill: { portions: number; filledOn: string } | null;
+  /** Whether Hive looks at the feeder while it is closed. */
+  backgroundChecks: boolean;
 };
 
 export const defaultSettings: Settings = {
@@ -26,6 +28,7 @@ export const defaultSettings: Settings = {
   dailyLimit: null,
   paused: null,
   refill: null,
+  backgroundChecks: false,
 };
 
 export type SettingsRow = { [K in keyof Settings]: { key: K; value: Settings[K] } }[keyof Settings];
@@ -62,6 +65,7 @@ export function readSettings(rows: readonly { key: string; value: unknown }[]): 
         ? { at: pausedAt, plan }
         : null,
     refill: filledOn && isIsoDate(filledOn) && full ? { portions: full, filledOn } : null,
+    backgroundChecks: stored.get('backgroundChecks') === true,
   };
 }
 

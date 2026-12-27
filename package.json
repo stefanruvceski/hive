@@ -1,13 +1,14 @@
 {
   "name": "hive",
   "version": "1.0.0",
-  "main": "expo-router/entry",
+  "main": "index.ts",
   "dependencies": {
     "@expo/ui": "~58.2.1",
     "@tanstack/react-query": "^5.105.0",
     "drizzle-orm": "^0.45.4",
     "expo": "~58.1.5",
     "expo-asset": "~58.0.21",
+    "expo-background-task": "~58.0.16",
     "expo-blur": "~58.0.7",
     "expo-brightness": "~58.0.3",
     "expo-build-properties": "~58.0.12",
@@ -34,6 +35,7 @@
     "expo-status-bar": "~58.0.6",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-task-manager": "~58.0.17",
     "expo-updates": "~58.0.25",
     "expo-web-browser": "~58.1.0",
     "expo-widgets": "~58.0.35",
@@ -158,6 +160,8 @@
     "autolinking": {
       "ios": {
         "exclude": [
+          "expo-background-task",
+          "expo-task-manager",
           "expo-widgets"
         ]
       }

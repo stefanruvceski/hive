@@ -1,5 +1,5 @@
 // The only place in the feeder module that puts reminders on the phone's clock
-// (domain/reminders.ts decides which and when).
+// (domain/reminders.ts decides which and when), or shows one at once.
 import {
   AndroidImportance,
   cancelScheduledNotificationAsync,
@@ -72,6 +72,18 @@ export function scheduleNotices(notices: readonly Notice[]): Promise<void> {
       }
     });
   return queue;
+}
+
+/** Shows one now. Without permission nothing happens. */
+export async function showNotice(notice: Omit<Notice, 'at'>): Promise<void> {
+  if (!(await hasNoticePermission())) return;
+  await ensureChannel();
+  const data: NoticeData = { kind, key: notice.id };
+  await scheduleNotificationAsync({
+    identifier: notice.id,
+    content: { title: notice.title, body: notice.body, data },
+    trigger: Platform.OS === 'android' ? { channelId } : null,
+  });
 }
 
 /** The latest tap on one of the feeder's reminders, also the one that opened the app. */

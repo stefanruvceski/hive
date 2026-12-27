@@ -1,8 +1,8 @@
 // Changes for one day: skip a meal, give another amount, add one. Pure.
 //
-// Hive runs only when it is opened, so a change has to be safe if it never is again. A skipped meal
-// is therefore not turned off: it only loses that one weekday, and at worst the cat misses it once
-// a week. The feeder keeps no trace of what was changed, so Hive does, and puts the meal back only
+// Hive runs when it is opened, and in the background only if the user wants that and Android agrees.
+// So a change has to be safe if Hive never runs again. A skipped meal is therefore not turned off:
+// it only loses that one weekday, and at worst the cat misses it once a week. The feeder keeps no trace of what was changed, so Hive does, and puts the meal back only
 // when the feeder still has exactly what Hive left there.
 import { isoToDate } from '@/utils/iso-date';
 
@@ -34,6 +34,10 @@ export const endOf = (override: Pick<Override, 'date' | 'time'>): Date => {
   const [hour = 0, minute = 0] = override.time.split(':').map(Number);
   return new Date(momentOf(override.date, { hour, minute }).getTime() + GRACE_MS);
 };
+
+/** For one-day changes Hive did not put back, because the feeder no longer had what Hive left. */
+export const lostText = (lost: readonly Override[]): string =>
+  `The ${lost.map(overrideTime).join(', ')} meal was changed elsewhere, so Hive left it as it is. Look at the schedule.`;
 
 /**
  * What the feeder has in place of a meal while some of its days are taken out. Without any day left

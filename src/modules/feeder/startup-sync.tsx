@@ -5,20 +5,17 @@ import { AppState } from 'react-native';
 
 import { showSnackbar } from '@/components/ui/snackbar';
 import { useToday } from '@/hooks/use-today';
+import { setBackgroundTask } from '@/lib/background-task';
 import { logAppError } from '@/lib/error-log';
 
 import { refreshLocal } from './data/keys';
 import { useOverrides, usePutBackOver } from './data/plan-queries';
-import { hasNoticePermission, scheduleNotices, useNoticeTap } from './data/reminder-notifications';
+import { useNoticeTap } from './data/reminder-notifications';
+import { renewOutside } from './data/renew';
 import { useFeederSettings } from './data/settings-queries';
 import { readFeeder, storedStatus } from './data/status';
 import { useFeederLog, useFeederStatus } from './data/status-queries';
-import { dayOrderOf } from './domain/day-order';
-import { byHandSince } from './domain/history';
-import { overrideTime } from './domain/overrides';
-import { planNotices } from './domain/reminders';
-import { feederWidgets } from './domain/widget-content';
-import { updateHomeWidgets } from './widgets/home-widgets';
+import { lostText, overrideTime } from './domain/overrides';
 
 /** Waiting for the first screen, but not longer than this. */
 const START_LIMIT_MS = 6000;
@@ -30,7 +27,7 @@ const SETTLE_MS = 800;
 /**
  * Renders nothing. Once the first screen is drawn, and on coming back to the app, it puts back what
  * was changed for one day, reads the feeder when the last answer is old, plans the reminders and
- * tells the widgets.
+ * tells the widgets. The same work without Hive on the screen is in `data/background-check.ts`.
  * Without a connected feeder it does nothing and asks nobody.
  */
 export function FeederStartupSync() {
@@ -93,10 +90,7 @@ function Background() {
     putBack(undefined, {
       onSuccess: ({ restored, lost }) => {
         if (lost.length > 0) {
-          showSnackbar({
-            message: `The ${lost.map(overrideTime).join(', ')} meal was changed elsewhere, so Hive left it as it is. Look at the schedule.`,
-            tone: 'error',
-          });
+          showSnackbar({ message: lostText(lost), tone: 'error' });
         } else if (restored.length > 0) {
           showSnackbar({
             message: `The ${restored.map(overrideTime).join(', ')} meal is back to normal.`,
@@ -126,28 +120,26 @@ function Background() {
   useEffect(() => {
     if (known === undefined || !settings || !overrides || !log) return;
     let cancelled = false;
-    const renew = async () => {
-      const order = dayOrderOf(known?.productId ?? '');
-      updateHomeWidgets(feederWidgets(known, settings, order, new Date()));
-      const byHand = byHandSince(log, settings.refill?.filledOn ?? '9999');
-      const notices = planNotices({
-        known,
-        settings,
-        overrides,
-        byHand,
-        now: new Date(),
-      });
-      if (notices.length > 0 && !(await hasNoticePermission())) return;
-      if (!cancelled) await scheduleNotices(notices);
-    };
     const timer = setTimeout(() => {
-      renew().catch((error: unknown) => logAppError('feeder.reminders', error));
+      renewOutside({ known, settings, overrides, log }, () => !cancelled).catch((error: unknown) =>
+        logAppError('feeder.reminders', error),
+      );
     }, SETTLE_MS);
     return () => {
       cancelled = true;
       clearTimeout(timer);
     };
   }, [known, settings, overrides, log, today]);
+
+  // Android keeps the job until it is told otherwise, also when Hive is closed.
+  const checks =
+    known === undefined || !settings
+      ? null
+      : known !== null && !known.signIn && settings.backgroundChecks;
+  useEffect(() => {
+    if (checks === null) return;
+    setBackgroundTask(checks).catch((error: unknown) => logAppError('feeder.background', error));
+  }, [checks]);
 
   return null;
 }
