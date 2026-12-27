@@ -1,0 +1,90 @@
+import type { Finish, PaperId } from '../data/schema';
+
+type Size = { width: number; height: number };
+
+type Paper = {
+  label: string;
+  /** What the printer calls it (`media-ready`). */
+  media: string;
+  /** Hundredths of a millimetre, as the printer counts. */
+  size: Size;
+  /** The printer's own white border on each side, in the same unit. */
+  border: { x: number; y: number };
+  /** False until one has come out of a real printer. */
+  tried: boolean;
+};
+
+export const papers = {
+  postcard: {
+    label: 'Postcard, 100 × 148 mm',
+    media: 'jpn_hagaki_100x148mm',
+    size: { width: 10000, height: 14800 },
+    border: { x: 250, y: 370 },
+    tried: true,
+  },
+  l: {
+    label: 'L, 89 × 119 mm',
+    media: 'om_dsc-photo_89x119mm',
+    size: { width: 8900, height: 11900 },
+    border: { x: 250, y: 340 },
+    tried: false,
+  },
+  card: {
+    label: 'Card, 54 × 86 mm',
+    media: 'om_card_54x86mm',
+    size: { width: 5400, height: 8600 },
+    border: { x: 250, y: 640 },
+    tried: false,
+  },
+} as const satisfies Record<PaperId, Paper>;
+
+export const isPaperId = (value: unknown): value is PaperId =>
+  typeof value === 'string' && Object.hasOwn(papers, value);
+
+export const paperOfMedia = (media: unknown): PaperId | null =>
+  Object.keys(papers)
+    .filter(isPaperId)
+    .find((id) => papers[id].media === media) ?? null;
+
+/**
+ * What a borderless print loses on each side: the printer enlarges the picture past the paper's
+ * edge, and the postcard's tear-off strips take the rest. Measured on a postcard (2026-12-27, from a
+ * photo, about 0.5 mm accurate); assumed to be the same for the other papers until they are tried.
+ */
+const LOST = { x: 350, y: 465 };
+
+/** What to ask for as `media-col` margins: the only two pairs the printer offers for a paper. */
+export const pageMargins = (id: PaperId, finish: Finish) =>
+  finish === 'border' ? papers[id].border : { x: 0, y: 0 };
+
+const DOTS_PER_UNIT = 300 / 2540;
+const dots = (units: number) => Math.round(units * DOTS_PER_UNIT);
+
+/** The picture to send, upright, in pixels. */
+export type Page = Size & {
+  /** Pixels on each side that do not end up on the paper. */
+  lost: { x: number; y: number };
+};
+
+/** With a border the printer fits the picture inside it, so the picture has that area's shape. */
+export function pageFor(id: PaperId, finish: Finish): Page {
+  const { size, border } = papers[id];
+  return finish === 'borderless'
+    ? {
+        width: dots(size.width),
+        height: dots(size.height),
+        lost: { x: dots(LOST.x), y: dots(LOST.y) },
+      }
+    : {
+        width: dots(size.width - 2 * border.x),
+        height: dots(size.height - 2 * border.y),
+        lost: { x: 0, y: 0 },
+      };
+}
+
+/** The same page lying on its side, for a wide photo. */
+export const turned = ({ width, height, lost }: Page): Page => ({
+  width: height,
+  height: width,
+  lost: { x: lost.y, y: lost.x },
+});

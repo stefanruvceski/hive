@@ -1,0 +1,27 @@
+# Prints: opens from its Home card, offers to find the printer, and turns down an address that is
+# not one. Printing itself needs a real SELPHY and paper, and Maestro cannot drive the photo picker.
+appId: com.ruvceski.hive.dev
+tags:
+  - prints
+---
+- launchApp
+- tapOn:
+    id: 'home-open-prints'
+- assertVisible:
+    id: 'prints-screen'
+- runFlow:
+    when:
+      visible:
+        id: 'prints-find-printer'
+    commands:
+      - tapOn:
+          id: 'prints-find-printer'
+      - assertVisible:
+          id: 'prints-printer-screen'
+      - tapOn:
+          id: 'prints-printer-address'
+      - inputText: 'printer'
+      - tapOn:
+          id: 'prints-printer-use'
+      - assertVisible:
+          id: 'prints-printer-error'

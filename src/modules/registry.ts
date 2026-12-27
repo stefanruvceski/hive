@@ -222,4 +222,13 @@ export const hiveModules: readonly HiveModule[] = [
       },
     ],
   },
+  {
+    id: 'prints',
+    title: 'Prints',
+    description: 'Photos on paper, straight to your SELPHY printer.',
+    icon: { ios: 'printer', android: 'print', web: 'print' },
+    tint: 'prints',
+    group: 'creative',
+    href: '/prints',
+  },
 ];

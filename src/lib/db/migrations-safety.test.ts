@@ -82,3 +82,13 @@ describe('migration 0020 and foreign keys', () => {
     expect(itemCount()).toBe(0);
   });
 });
+
+describe('the order of the migrations', () => {
+  // A phone applies only what is newer than the last one it has. Two branches that each add one can
+  // land the other way round: the older would then be skipped for good, and its tables be missing.
+  it('is the order they were made in', () => {
+    const made = migrations.journal.entries.map((entry) => entry.when);
+
+    expect(made).toEqual([...new Set(made)].sort((a, b) => a - b));
+  });
+});
