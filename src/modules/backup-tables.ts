@@ -7,9 +7,12 @@
 // time describes this phone), `home_app_usage` (a rolling 30-day open count) and the event outbox
 // (`core_events`, `core_event_cursor`, `core_event_failures`: in-flight work, cleared by the restore
 // itself), `core_error_log` (what went wrong on this phone) `health_syncs` (when this phone last
-// asked each service) and `health_timers` (a workout going on right now).
+// asked each service), `health_timers` (a workout going on right now), `feeder_status` (what the
+// feeder said last) and `feeder_overrides` (one-day changes the feeder has right now: an old copy
+// could change its schedule wrongly).
 import { coreBusinesses, homeApps, homeGroups } from '@/lib/db/schema';
 
+import { feederLog, feederPrefs, feederPresets } from './feeder/data/schema';
 import {
   habitsCompletions,
   habitsHabits,
@@ -109,6 +112,9 @@ export const backupTables = [
   walletProductAliases,
   walletShopAliases,
   walletNotSame,
+  feederPrefs,
+  feederPresets,
+  feederLog,
 ] as const;
 
 /**
