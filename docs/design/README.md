@@ -50,6 +50,8 @@ Placeholders in the screens are not product copy: `[AMOUNT]`, `[DESCRIPTION]`, `
   glass cards with radius 26; a 3D figure on today's card, in the workout and on every exercise, main muscles
   red and helping ones orange; a workout shows one exercise at a time with big − / + boxes and a round check.
   Sizes are in `Layout.health`, chart colors in `SleepColors` (`src/constants/theme.ts`).
+- **Feeder** has no canvas yet (decided 2026-12-27: the standard module look now, a design later). It reuses
+  the module frame, `Group`, `GlassSurface` rows, `SwipeRow` and `BottomSheet`; its color is lime.
 - Accent teal `#2DD4BF`; light theme uses `#0F766E` for teal text.
 
 ## Rules for agents

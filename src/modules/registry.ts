@@ -8,6 +8,10 @@ import type { HomeSummaryResult } from '@/utils/home-summary';
 import type { TypedAction } from '@/utils/typed-action';
 import type { WeekReporter } from '@/utils/week-report';
 
+import { useFeederHomeSummary } from './feeder/data/home-summary';
+import { feederSearchRows } from './feeder/data/search-rows';
+import { useFeederTypedActions } from './feeder/data/typed-actions';
+import { feederWeekReport } from './feeder/data/week-report';
 import { useHabitsHomeSummary } from './habits/data/home-summary';
 import { habitsSearchRows } from './habits/data/search-rows';
 import { useHabitsTypedActions } from './habits/data/typed-actions';
@@ -187,6 +191,34 @@ export const hiveModules: readonly HiveModule[] = [
         label: 'New expense',
         icon: { ios: 'plus', android: 'add', web: 'add' },
         href: '/split/expense',
+      },
+    ],
+  },
+  {
+    id: 'feeder',
+    title: 'Feeder',
+    description: 'Your Tuya pet feeder: feed the cat and change its meals.',
+    icon: { ios: 'pawprint', android: 'pets', web: 'pets' },
+    tint: 'feeder',
+    group: 'household',
+    href: '/feeder',
+    useHomeSummary: useFeederHomeSummary,
+    searchRows: feederSearchRows,
+    useTypedActions: useFeederTypedActions,
+    weekReport: feederWeekReport,
+    // They open a screen; neither feeds by itself.
+    quickActions: [
+      {
+        id: 'feeder-feed',
+        label: 'Feed now',
+        icon: { ios: 'pawprint', android: 'pets', web: 'pets' },
+        href: { pathname: '/feeder', params: { feed: '1' } },
+      },
+      {
+        id: 'feeder-schedule',
+        label: 'Schedule',
+        icon: { ios: 'clock', android: 'schedule', web: 'schedule' },
+        href: '/feeder/schedule',
       },
     ],
   },

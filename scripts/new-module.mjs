@@ -45,6 +45,7 @@ const defaultGroups = {
   books: 'creative',
   drawify: 'creative',
   music: 'creative',
+  feeder: 'household',
 };
 const group = defaultGroups[id] ?? 'creative';
 

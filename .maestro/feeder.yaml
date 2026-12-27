@@ -1,0 +1,27 @@
+# Feeder: opens from its Home card and says how to connect, up to the user code. It never submits one:
+# no flow signs in to Tuya, and none can reach a real feeder.
+appId: com.ruvceski.hive.dev
+tags:
+  - feeder
+---
+- launchApp
+- scrollUntilVisible:
+    element:
+      id: 'home-open-feeder'
+- tapOn:
+    id: 'home-open-feeder'
+- assertVisible:
+    id: 'feeder-screen'
+- runFlow:
+    when:
+      visible:
+        id: 'feeder-connect'
+    commands:
+      - tapOn:
+          id: 'feeder-connect'
+      - assertVisible:
+          id: 'feeder-user-code'
+      - tapOn:
+          id: 'feeder-connect-back'
+      - assertVisible:
+          id: 'feeder-not-connected'

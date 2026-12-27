@@ -6,6 +6,7 @@ export const defaultHomeGroups = [
   { id: 'money', name: 'Money' },
   { id: 'body-mind', name: 'Body & mind' },
   { id: 'creative', name: 'Creative' },
+  { id: 'household', name: 'Household' },
 ] as const;
 
 export type DefaultHomeGroupId = (typeof defaultHomeGroups)[number]['id'];
