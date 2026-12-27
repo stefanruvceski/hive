@@ -69,6 +69,8 @@ export const Colors = {
     heat2: 'rgba(45,212,191,0.55)',
     heat3: 'rgba(20,184,166,0.80)',
     heat4: '#0F766E',
+    /** Photo paper under a print's preview: white in both themes, like the real one. */
+    photoPaper: '#FFFFFF',
   },
   dark: {
     background: '#0A0F1C',
@@ -112,6 +114,7 @@ export const Colors = {
     heat2: 'rgba(45,212,191,0.50)',
     heat3: 'rgba(45,212,191,0.75)',
     heat4: '#2DD4BF',
+    photoPaper: '#FFFFFF',
   },
 } as const;
 
@@ -185,6 +188,7 @@ export const AppTints = {
   music: { dark: '#F9A8D4', light: '#BE185D' },
   split: { dark: '#818CF8', light: '#4338CA' },
   feeder: { dark: '#BEF264', light: '#4D7C0F' },
+  prints: { dark: '#E879F9', light: '#A21CAF' },
 } as const;
 
 export type AppTint = keyof typeof AppTints;

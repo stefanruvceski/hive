@@ -83,12 +83,13 @@ settle.
 
 **Habits year heatmap** (#15; proposed here, not yet in the canvas): one 14 pt cell per day, radius 3, 3 apart. A day with no completions uses `segmentTrack`; otherwise the share of habits done picks a step.
 
-| Token   | Dark                    | Light                   | Use                                 |
-| ------- | ----------------------- | ----------------------- | ----------------------------------- |
-| `heat1` | `rgba(45,212,191,0.28)` | `rgba(45,212,191,0.30)` | Up to a quarter of the habits done  |
-| `heat2` | `rgba(45,212,191,0.50)` | `rgba(45,212,191,0.55)` | Up to half                          |
-| `heat3` | `rgba(45,212,191,0.75)` | `rgba(20,184,166,0.80)` | Up to three quarters                |
-| `heat4` | `#2DD4BF`               | `#0F766E`               | More than three quarters, up to all |
+| Token        | Dark                    | Light                   | Use                                  |
+| ------------ | ----------------------- | ----------------------- | ------------------------------------ |
+| `heat1`      | `rgba(45,212,191,0.28)` | `rgba(45,212,191,0.30)` | Up to a quarter of the habits done   |
+| `heat2`      | `rgba(45,212,191,0.50)` | `rgba(45,212,191,0.55)` | Up to half                           |
+| `heat3`      | `rgba(45,212,191,0.75)` | `rgba(20,184,166,0.80)` | Up to three quarters                 |
+| `heat4`      | `#2DD4BF`               | `#0F766E`               | More than three quarters, up to all  |
+| `photoPaper` | `#FFFFFF`               | `#FFFFFF`               | Paper under a print preview (Prints) |
 
 Section: the heading 4 in from the first widget, then the widget strip and the dots, 10 apart. The strip
 starts where the group grid starts (20 on a 390 pt phone, more on wider screens, so Today and the cards
@@ -129,6 +130,7 @@ glows (alpha 0.45–0.75); light uses pale ones (alpha 0.16–0.32). Exact gradi
 | Music   | `#F9A8D4` | `#BE185D` |
 | Split   | `#818CF8` | `#4338CA` |
 | Feeder  | `#BEF264` | `#4D7C0F` |
+| Prints  | `#E879F9` | `#A21CAF` |
 
 **Habit colors** (#14 follow-up; proposed here, not yet in the canvas): in the Month grid and the Year habit picker each habit has its own color. The user picks one of 14 on the Add / Edit habit form (a row of 44 pt round swatches, wrapping; the chosen one has a 3 pt ring in `text` and a check; an "Auto" swatch first means none stored). A habit with none stored takes one of the first eight by its id. An open Month day is a 2 pt outline in the color, a done day is filled with it and the check uses `background`; future days fade to 35 %. Stored by `key` (`HabitColors` in `theme.ts`); never rename a key.
 

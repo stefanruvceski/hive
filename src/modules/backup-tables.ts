@@ -46,6 +46,7 @@ import {
   moneyRecurring,
   moneyShopCategories,
 } from './money/data/schema';
+import { printsJobs, printsPrinters } from './prints/data/schema';
 import {
   splitExpenses,
   splitGroups,
@@ -115,6 +116,8 @@ export const backupTables = [
   feederPrefs,
   feederPresets,
   feederLog,
+  printsPrinters,
+  printsJobs,
 ] as const;
 
 /**

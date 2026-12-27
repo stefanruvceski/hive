@@ -8,6 +8,7 @@ import * as feeder from './feeder/data/schema';
 import * as habits from './habits/data/schema';
 import * as health from './health/data/schema';
 import * as money from './money/data/schema';
+import * as prints from './prints/data/schema';
 import * as split from './split/data/schema';
 import * as wallet from './wallet/data/schema';
 
@@ -30,6 +31,7 @@ describe('backupTables', () => {
       ...tablesOf(feeder).filter(
         (table) => table !== feeder.feederStatus && table !== feeder.feederOverrides,
       ),
+      ...tablesOf(prints),
     ]) {
       expect(listed).toContain(getTableName(table));
     }

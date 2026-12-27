@@ -112,7 +112,7 @@ src/
   utils/        Pure helpers. Tests colocated: foo.ts + foo.test.ts.
   constants/    Theme tokens (colors, spacing, fonts).
   types/        Ambient type declarations.
-assets/         Images, fonts.
+assets/         Images, fonts. modules/ — local native Expo modules (mini-apps: src/modules/).
 .maestro/       E2E flows.
 .eas/workflows/ EAS Workflows (deploy). .github/workflows/ — GitHub Actions (CI, PR previews).
 ```
