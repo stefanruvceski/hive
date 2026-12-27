@@ -17,10 +17,12 @@ import {
   useSavePrinter,
 } from './queries';
 import { printsJobs, printsPrinters } from './schema';
-import { centered } from '../domain/crop';
+import { newPhoto, newSheet } from '../domain/sheet';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
-jest.mock('./photo-files', () => ({ renderPage: jest.fn(async () => Uint8Array.of(0xff, 0xd8)) }));
+jest.mock('./sheet-files', () => ({
+  renderSheet: jest.fn(async () => Uint8Array.of(0xff, 0xd8)),
+}));
 jest.mock('@/lib/local-printer', () => ({
   ...jest.requireActual('@/lib/local-printer'),
   canReachPrinters: () => true,
@@ -76,15 +78,15 @@ const printer = {
 };
 const order: PrintOrderInput = {
   printer,
-  photo: { uri: 'file:///photo.jpg', width: 3000, height: 4000 },
-  view: centered,
-  sideways: false,
-  paper: 'postcard',
-  finish: 'borderless',
+  sheet: newSheet(
+    ['a', 'b', 'c'].map((id) => newPhoto(id, { width: 3000, height: 4000 })),
+    'postcard',
+  ),
+  files: { photos: [], caption: null },
   copies: 2,
 };
 
-const otherOrder: PrintOrderInput = { ...order, paper: 'card' };
+const otherOrder: PrintOrderInput = { ...order, sheet: { ...order.sheet, paper: 'card' } };
 
 const jobs = () => readQuery(usePrintJobs);
 const follow = () => readQuery(() => useFollowPrints(true));
@@ -107,7 +109,7 @@ describe('printing', () => {
     await expect(runMutation(usePrintPhoto, order)).resolves.toBe('printing');
     expect(asked).toEqual([Operation.printer, Operation.print]);
     const [sent] = await jobs();
-    expect(sent).toMatchObject({ status: 'printing', printerJobId: 4, copies: 2 });
+    expect(sent).toMatchObject({ status: 'printing', printerJobId: 4, copies: 2, photos: 3 });
 
     name = sent?.id ?? '';
     await expect(follow()).resolves.toBe(1);

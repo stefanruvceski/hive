@@ -76,6 +76,8 @@ jest.mock('react-native-gesture-handler', () => {
     GestureDetector: ({ children }: { children: unknown }) => children,
     usePanGesture: () => ({}),
     usePinchGesture: () => ({}),
+    useRotationGesture: () => ({}),
+    useTapGesture: () => ({}),
     useSimultaneousGestures: () => ({}),
   };
 });

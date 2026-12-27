@@ -1,0 +1,1 @@
+ALTER TABLE `prints_jobs` ADD `photos` integer DEFAULT 1 NOT NULL;

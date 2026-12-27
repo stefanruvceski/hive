@@ -1,56 +1,65 @@
-// The only place in Prints that opens, cuts and saves pictures.
+// The only place in Prints that opens the photo library and keeps the picked copies.
 import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
-import type { cropRect } from '../domain/crop';
-import type { Page } from '../domain/papers';
+import { newId } from '@/utils/ids';
 
-/** Upright (a phone stores a turned photo with a note to turn it back), in the cache. */
-export type PickedPhoto = { uri: string; width: number; height: number };
+/**
+ * A photo the user picked, upright (a phone stores a turned photo with a note to turn it back), in
+ * the cache. `preview` is a small copy for the screen.
+ */
+export type PickedPhoto = {
+  id: string;
+  uri: string;
+  preview: string;
+  width: number;
+  height: number;
+};
 
-/** Twice what the largest paper needs, so zooming in stays sharp without filling the memory. */
-const LONGEST_SIDE = 4096;
+/** Pixels of the longest side. One photo can fill the sheet; several share it, and the memory. */
+const ALONE = 4096;
+const SHARED = 2400;
+const PREVIEW = 1200;
 const QUALITY = 0.95;
 
-/** Lets the user pick a photo; null when they cancel. */
-export async function pickPhoto(): Promise<PickedPhoto | null> {
-  const picked = await File.pickFileAsync({ mimeTypes: ['image/*'] });
-  if (picked.canceled) return null;
+async function copyOf(uri: string, longest: number) {
   // Made smaller while it is read: a 200-megapixel photo would not fit in the memory.
-  const upright = await ImageManipulator.manipulate(picked.result.uri, {
-    maxWidth: LONGEST_SIDE,
-    maxHeight: LONGEST_SIDE,
+  const upright = await ImageManipulator.manipulate(uri, {
+    maxWidth: longest,
+    maxHeight: longest,
   }).renderAsync();
-  const { uri, width, height } = await upright.saveAsync({
-    format: SaveFormat.JPEG,
-    compress: QUALITY,
-  });
-  return { uri, width, height };
+  return upright.saveAsync({ format: SaveFormat.JPEG, compress: QUALITY });
 }
 
-/** The bytes to print: the chosen part at the page's size. `sideways` turns it for a wide photo. */
-export async function renderPage(
-  photo: PickedPhoto,
-  rect: ReturnType<typeof cropRect>,
-  page: Page,
-  sideways: boolean,
-): Promise<Uint8Array> {
-  const context = ImageManipulator.manipulate(photo.uri)
-    .crop(rect)
-    .resize({ width: page.width, height: page.height });
-  if (sideways) context.rotate(90);
-  const rendered = await context.renderAsync();
-  const { uri } = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: QUALITY });
-  const file = new File(uri);
-  try {
-    return await file.bytes();
-  } finally {
-    file.delete();
+export type Picked = {
+  photos: PickedPhoto[];
+  /** How many could not be opened, or were more than there is room for. */
+  leftOut: number;
+};
+
+/** Lets the user pick up to `room` photos; null when they cancel. */
+export async function pickPhotos(room: number): Promise<Picked | null> {
+  const picked = await File.pickFileAsync({ mimeTypes: ['image/*'], multipleFiles: true });
+  if (picked.canceled) return null;
+  const chosen = picked.result.slice(0, room);
+  const photos: PickedPhoto[] = [];
+  // One after another: nine at once would each hold a whole picture in the memory.
+  for (const { uri } of chosen) {
+    try {
+      const full = await copyOf(uri, chosen.length === 1 ? ALONE : SHARED);
+      const preview = await copyOf(full.uri, PREVIEW);
+      const { width, height } = full;
+      photos.push({ id: newId(), uri: full.uri, preview: preview.uri, width, height });
+    } catch {
+      // Counted in `leftOut`: the others are still good.
+    }
   }
+  return { photos, leftOut: picked.result.length - photos.length };
 }
 
-/** The picked copy is only needed while its screen is open. */
-export function forgetPhoto(photo: PickedPhoto): void {
-  const file = new File(photo.uri);
-  if (file.exists) file.delete();
+/** The copies are only needed while their screen is open. */
+export function forgetPhotos(photos: readonly PickedPhoto[]): void {
+  for (const { uri, preview } of photos) {
+    for (const file of [new File(uri), new File(preview)]) if (file.exists) file.delete();
+  }
 }

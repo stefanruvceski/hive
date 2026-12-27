@@ -47,6 +47,8 @@ export const printsJobs = sqliteTable(
     printerJobId: integer('printer_job_id'),
     paper: text('paper', { enum: paperIds }).notNull().default('postcard'),
     copies: integer('copies').notNull(),
+    /** How many different photos were on the sheet. */
+    photos: integer('photos').notNull().default(1),
     finish: text('finish', { enum: finishes }).notNull(),
     status: text('status', { enum: jobStatuses }).notNull(),
     /** The printer's own reason when it failed, e.g. `media-jam-error`. */
