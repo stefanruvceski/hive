@@ -2,8 +2,7 @@ import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { Platform } from 'react-native';
 
 import { useTheme } from '@/hooks/use-theme';
-
-import { formatTime, parseTime } from '../domain/reminders';
+import { formatTime, parseTime } from '@/utils/time';
 
 type Props = {
   /** `HH:MM`. */

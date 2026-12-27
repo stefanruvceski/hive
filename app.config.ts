@@ -51,16 +51,20 @@ const healthPermissions = [
 ];
 
 /**
- * Health's home-screen widgets, drawn in src/modules/health/widgets/. A widget someone has placed is
- * found by its name: never rename one.
+ * The home-screen widgets, drawn in src/modules/health/widgets/ and src/modules/feeder/widgets/. A
+ * widget someone has placed is found by its name: never rename one.
  */
-const healthWidgets = (
+const homeWidgets = (
   [
     ['HealthToday', 'Today', 'Today’s workout, one tap away', 2, 2],
     ['HealthRings', 'Rings', 'How far today’s rings are', 3, 2],
     ['HealthWeek', 'Week', 'This week’s workouts and targets', 4, 2],
     ['HealthRecovery', 'Recovery', 'How ready you are to train', 2, 1],
     ['HealthWeight', 'Weight', 'Your weight and where it is going', 2, 1],
+    ['FeederToday', 'Feeder: today', 'Today’s meals of the pet feeder', 4, 2],
+    ['FeederFeed', 'Feeder: feed', 'Opens Hive to feed the cat', 2, 1],
+    ['FeederNext', 'Feeder: coming meals', 'When the next meals come', 2, 2],
+    ['FeederStatus', 'Feeder: status', 'How the feeder was when Hive looked', 2, 1],
   ] as const
 ).map(([widget, displayName, description, columns, rows]) => ({
   name: widget,
@@ -152,7 +156,7 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
     ['expo-secure-store', { faceIDPermission: false }],
     // Health reads sleep, steps, HRV and weight from Health Connect, and writes strength workouts.
     'react-native-health-connect',
-    ['./plugins/with-android-widgets.js', healthWidgets],
+    ['./plugins/with-android-widgets.js', homeWidgets],
     [
       'expo-splash-screen',
       {

@@ -2,9 +2,9 @@
 // (Settings, Personal API key). The key buys a token for a day, kept in memory.
 import { remote } from '@/lib/api';
 import { readSecret } from '@/lib/secrets';
+import { ServiceError } from '@/lib/service-error';
 
 import { dayActivitiesPath } from './garmin-client';
-import { ServiceError } from './service-error';
 import { minutesInWorkouts, parseIntensity } from '../domain/intensity-parse';
 import type { IntensityDay } from '../domain/types';
 

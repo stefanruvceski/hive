@@ -6,12 +6,12 @@ import { CryptoDigestAlgorithm, digest, getRandomBytes } from 'expo-crypto';
 
 import { formBody, publicJson, remote, type RemoteAnswer } from '@/lib/api';
 import { readSecret, writeSecret } from '@/lib/secrets';
+import { ServiceError } from '@/lib/service-error';
+import { number, object, text } from '@/utils/json';
 
-import { ServiceError } from './service-error';
 import type { NameTrust } from '../domain/garmin-exercises';
 import { type MergedSets, mergeSets, strengthActivityId } from '../domain/garmin-sets';
 import { garminWorkout } from '../domain/garmin-workout';
-import { number, object, text } from '../domain/json';
 import { oauthHeader, type OAuthKeys } from '../domain/oauth1';
 import type { Session } from '../domain/types';
 

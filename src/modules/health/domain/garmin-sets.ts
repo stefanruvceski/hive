@@ -1,8 +1,9 @@
 // Puts the sets ticked off on the phone into the strength activity the watch recorded, so Garmin
 // Connect shows the real exercises, reps and weights. The watch keeps what only it knows: when each
 // set started, how long it took, and the rests in between.
+import { type Json, number, object, objects } from '@/utils/json';
+
 import { garminExercise, isBodyweight, type NameTrust } from './garmin-exercises';
-import { type Json, number, object, objects } from './json';
 import { sum } from './numbers';
 import type { Session, SessionExercise, SetEntry } from './types';
 

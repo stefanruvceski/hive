@@ -1,7 +1,8 @@
 // intervals.icu's answers as our types. Every field is optional there, so each one is read alone: an
 // odd value costs that value, never the whole sync.
+import { isObject, type Json, number, objects, text } from '@/utils/json';
+
 import { addDays } from './days';
-import { isObject, type Json, number, objects, text } from './json';
 import type { Activity, ActivityDetails, Interval, Weight, Wellness } from './types';
 
 const numbers = (value: unknown): number[] | undefined =>

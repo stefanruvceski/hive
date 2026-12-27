@@ -2,10 +2,10 @@
 // goes to the Claude app through the share sheet and the answer comes back by paste.
 import { remote } from '@/lib/api';
 import { readSecret } from '@/lib/secrets';
+import { ServiceError } from '@/lib/service-error';
+import { object, objects, text } from '@/utils/json';
 
-import { ServiceError } from './service-error';
 import { cleanAnswer, coachInstructions, type CoachKind } from '../domain/coach';
-import { object, objects, text } from '../domain/json';
 
 const BASE = 'https://api.anthropic.com/v1';
 /** Thinking counts too; the answer itself is short. */

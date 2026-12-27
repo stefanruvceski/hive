@@ -19,6 +19,8 @@ const leftOut = [
   'core_event_cursor',
   'core_event_failures',
   'core_events',
+  'feeder_overrides',
+  'feeder_status',
   'health_syncs',
   'health_timers',
   'home_app_usage',

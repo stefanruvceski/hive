@@ -3,7 +3,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { ThemedText } from '@/components/themed-text';
+import { QrCode } from '@/components/ui/qr-code';
 import { BarcodeColors, Spacing } from '@/constants/theme';
+import { boxPath, darkRuns } from '@/utils/qr';
 
 import { type BarcodeModules, encode } from '../../domain/barcodes';
 import { type CardFormat, formatLabel, isDrawable } from '../../domain/card-format';
@@ -17,33 +19,12 @@ const CODE_HEIGHT = 140;
 /** Longer codes than this get bars too thin for a till across a phone: full screen turns them. */
 const LONG_MODULES = 120;
 
-/** Runs of dark modules as [start, length] pairs. */
-function runs(cells: readonly boolean[]): [number, number][] {
-  const out: [number, number][] = [];
-  let start = -1;
-  cells.forEach((dark, i) => {
-    if (dark && start < 0) start = i;
-    if (!dark && start >= 0) {
-      out.push([start, i - start]);
-      start = -1;
-    }
-  });
-  if (start >= 0) out.push([start, cells.length - start]);
-  return out;
-}
-
-/** A filled w×h box at (x, y) as path commands. */
-const box = (x: number, y: number, w: number, h: number) => `M${x} ${y}h${w}v${h}h${-w}z`;
-
-/**
- * Every dark run as one path: a QR code is hundreds of runs, and one native shape draws far
- * faster than hundreds of `Rect` views.
- */
+/** The bars as one path, or the QR code. */
 function Drawing({ code, height = CODE_HEIGHT }: { code: BarcodeModules; height?: number }) {
   if (code.kind === 'bars') {
     const width = code.modules.length + 2 * QUIET;
-    const bars = runs([...code.modules].map((m) => m === '1'));
-    const d = bars.map(([x, w]) => box(x + QUIET, 0, w, BAR_HEIGHT)).join('');
+    const bars = darkRuns([...code.modules].map((m) => m === '1'));
+    const d = bars.map(([x, w]) => boxPath(x + QUIET, 0, w, BAR_HEIGHT)).join('');
     return (
       <Svg
         viewBox={`0 0 ${width} ${BAR_HEIGHT}`}
@@ -53,17 +34,7 @@ function Drawing({ code, height = CODE_HEIGHT }: { code: BarcodeModules; height?
       </Svg>
     );
   }
-  const side = code.size + 2 * 4;
-  let d = '';
-  for (let row = 0; row < code.size; row += 1) {
-    const line = code.cells.slice(row * code.size, (row + 1) * code.size);
-    for (const [x, w] of runs(line)) d += box(x + 4, row + 4, w, 1);
-  }
-  return (
-    <Svg viewBox={`0 0 ${side} ${side}`} style={styles.grid}>
-      <Path d={d} fill={BarcodeColors.ink} testID="barcode-path" />
-    </Svg>
-  );
+  return <QrCode grid={code} testID="barcode-path" />;
 }
 
 /** The code drawn large on white (a scanner needs black on white in both color schemes). */
@@ -142,7 +113,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   bars: { width: '100%' },
-  grid: { width: '100%', aspectRatio: 1 },
   // On the fixed white card, whatever the scheme.
   error: { textAlign: 'center', color: BarcodeColors.ink },
 });

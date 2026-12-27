@@ -26,7 +26,8 @@ It is a finding only if the code contradicts the decision, or the decision's rea
 Add a line only for a decision that is recorded somewhere, and link to it.
 
 - **Tables missing from the backup:** `settings`, `home_app_usage`, `core_events`,
-  `core_event_cursor`, `core_event_failures`, `core_error_log` and `health_syncs`. Reasons:
+  `core_event_cursor`, `core_event_failures`, `core_error_log`, `health_syncs`, `feeder_status` and
+  `feeder_overrides`. Reasons:
   `src/modules/backup-tables.ts`. Any other missing table is a finding.
 - **Foreign keys off during migrations** and on right after them: `docs/agent-rules/07-data-state.md` §8.
 - **An event delivered twice.** Consumers must be idempotent; one that is not is the finding
@@ -41,6 +42,10 @@ Add a line only for a decision that is recorded somewhere, and link to it.
 - **No background sync in Health, and Android-only widgets**
   ([ADR 0006](../docs/decisions/0006-health-figure-and-services.md)).
 - **Unofficial Garmin access** that can break. A failure that is not reported to the user is a finding.
+- **Tuya sign-in through Home Assistant's client ID, with tokens in URLs**
+  ([ADR 0007](../docs/decisions/0007-feeder-tuya-cloud.md)). A token in an error, a log or a query key
+  is a finding.
+- **A feeding that is never retried**, and "Hive doesn't know" after a timeout (ADR 0007 §4).
 - **Missing `useMemo` or `useCallback`.** The React Compiler does it.
 - **Anything typecheck, lint or Prettier reports.** Those are tool output.
 - **Slow code without a number.** Name the size or the time, or leave it out.

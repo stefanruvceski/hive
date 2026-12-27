@@ -18,6 +18,7 @@ jest.mock('@/lib/db/client', () => {
 });
 jest.mock('@/lib/db/snapshots', () => ({ takeDailySnapshot: jest.fn(async () => undefined) }));
 // Each app's own sync is tested in its module.
+jest.mock('./feeder/startup-sync', () => ({ FeederStartupSync: () => null }));
 jest.mock('./habits/startup-sync', () => ({ HabitsStartupSync: () => null }));
 jest.mock('./health/startup-sync', () => ({ HealthStartupSync: () => null }));
 jest.mock('./money/startup-sync', () => ({ MoneyStartupSync: () => null }));

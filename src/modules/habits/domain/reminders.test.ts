@@ -1,6 +1,7 @@
+import { formatTime } from '@/utils/time';
+
 import {
   defaultReminders,
-  formatTime,
   isReminderData,
   planReminders,
   reminderData,

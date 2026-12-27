@@ -2,8 +2,8 @@
 // Tested in backup.test.ts.
 
 import { isIsoDate } from '@/utils/iso-date';
+import { parseTime } from '@/utils/time';
 
-import { parseTime } from './reminders';
 import {
   aggregations,
   type habitsCompletions,

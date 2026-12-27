@@ -11,6 +11,7 @@ import { showSnackbar } from '@/components/ui/snackbar';
 import { TextButton } from '@/components/ui/text-button';
 import { Spacing } from '@/constants/theme';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
+import { serviceMessage } from '@/lib/service-error';
 
 import { GarminCard } from './components/garmin-card';
 import { PhoneHealthCard } from './components/phone-health-card';
@@ -18,7 +19,6 @@ import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
 import { type KeyName, useAccounts, useCoachModels, useSaveKey } from '../../data/account-queries';
 import { useSetPrefs, useSyncs } from '../../data/health-queries';
-import { serviceMessage } from '../../data/service-error';
 import { useSyncHealth } from '../../data/sync';
 import { clockOf, dateShort, toIsoDate } from '../../domain/days';
 import type { HealthData } from '../../domain/health-data';

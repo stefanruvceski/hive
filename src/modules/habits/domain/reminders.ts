@@ -2,6 +2,9 @@
 // reminders.test.ts. One reminder per part of the day, listing what is still waiting then, plus one
 // for each habit with its own time.
 
+import { naturalList } from '@/utils/natural-list';
+import { parseTime } from '@/utils/time';
+
 import { addDays, isDue, scheduleOf } from './schedule';
 import type { ScheduleType, TimeOfDay } from '../data/schema';
 
@@ -31,7 +34,6 @@ export const fallbackDays = 30;
  * for the other apps in Hive.
  */
 export const maxReminders = 50;
-const listLimit = 3;
 const stepMinutes = 15;
 
 const greetings: Record<ReminderPart, { title: string; when: string }> = {
@@ -39,16 +41,6 @@ const greetings: Record<ReminderPart, { title: string; when: string }> = {
   afternoon: { title: 'Good afternoon 🌤️', when: 'This afternoon' },
   evening: { title: 'Good evening 🌙', when: 'This evening' },
 };
-
-/** "Run", "Run and Read", "Run, Read and Stretch", "Run, Read, Stretch and 3 more". */
-function naturalList(names: readonly string[]): string {
-  if (names.length <= listLimit) {
-    return names.length < 2
-      ? (names[0] ?? '')
-      : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
-  }
-  return `${names.slice(0, listLimit).join(', ')} and ${names.length - listLimit} more`;
-}
 
 export function reminderMessage(
   part: ReminderPart,
@@ -63,17 +55,6 @@ export function reminderMessage(
     title,
     body: avoid.length === 0 ? waiting : `${waiting} Keep avoiding ${naturalList(avoid)}.`,
   };
-}
-
-export const formatTime = (hour: number, minute: number) =>
-  `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`;
-
-/** A stored `HH:MM`; null for anything else. */
-export function parseTime(
-  text: string | null | undefined,
-): { hour: number; minute: number } | null {
-  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(text ?? '');
-  return match ? { hour: Number(match[1]), minute: Number(match[2]) } : null;
 }
 
 /** Moves a time by `steps` quarters of an hour, stopping at the ends of the day. */

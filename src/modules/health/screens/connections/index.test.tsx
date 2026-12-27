@@ -2,12 +2,12 @@ import { screen, userEvent, waitFor } from '@testing-library/react-native';
 
 import { openTestDatabase } from '@/lib/db/testing';
 import { readSecret, writeSecret } from '@/lib/secrets';
+import { ServiceError } from '@/lib/service-error';
 
 import { ConnectionsScreen } from './index';
 import { fetchCoachModels } from '../../data/coach-client';
 import { garminAccount, sendGarminCode, signInToGarmin } from '../../data/garmin-client';
 import { checkIntervalsKey } from '../../data/intervals-client';
-import { ServiceError } from '../../data/service-error';
 import { renderHealth, storedHealth } from '../testing';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));

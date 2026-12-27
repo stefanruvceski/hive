@@ -1,8 +1,9 @@
 // New exercises for the strength days: what Claude is asked, and how its answer is read. Pure. The
 // answer comes back by paste or from the API; nothing in it is trusted before it is checked here.
+import { isObject, objects, text } from '@/utils/json';
+
 import { addDays, mondayOf, weekdayShort } from './days';
 import { type HealthData, isLogged, planOfWeek } from './health-data';
-import { isObject, objects, text } from './json';
 import type { ListedExercise } from './library-search';
 import { formatShort } from './numbers';
 import { startingExercises, strengthRules } from './plan';

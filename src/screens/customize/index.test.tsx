@@ -137,7 +137,7 @@ describe('Customize', () => {
     expect(screen.getByTestId('customize-dock-count')).toHaveTextContent('0 of 4 pinned');
     expect(
       screen.getAllByTestId(/^customize-group-[a-z-]+-name$/).map((field) => field.props.value),
-    ).toEqual(['Money', 'Body & mind', 'Creative']);
+    ).toEqual(['Money', 'Body & mind', 'Creative', 'Household']);
   });
 
   it('offers Pin, Hide, Cancel and "Move here" on every other group for the selected app', async () => {
@@ -227,7 +227,7 @@ describe('Customize', () => {
     expect(screen.getByRole('button', { name: 'Pin' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Hidden' })).toBeDisabled();
     // Every group offers it a place, its old one too.
-    expect(screen.getAllByText('Move Music here')).toHaveLength(3);
+    expect(screen.getAllByText('Move Music here')).toHaveLength(4);
 
     await user.press(screen.getByTestId('customize-group-creative-move-here'));
     expect(edit.mutate).toHaveBeenCalledWith({
@@ -260,7 +260,7 @@ describe('Customize', () => {
     await render(customize);
 
     expect(screen.getByRole('button', { name: 'Move group Money up' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Move group Creative down' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Move group Household down' })).toBeDisabled();
     await user.press(screen.getByRole('button', { name: 'Move group Money down' }));
     await user.press(screen.getByRole('button', { name: 'Move group Creative up' }));
 

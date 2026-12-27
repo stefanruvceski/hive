@@ -11,6 +11,7 @@ import { showSnackbar } from '@/components/ui/snackbar';
 import { TextButton } from '@/components/ui/text-button';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
+import { serviceMessage } from '@/lib/service-error';
 import { goBack } from '@/utils/navigation';
 import { firstParam } from '@/utils/route-params';
 
@@ -20,7 +21,6 @@ import { HealthPage } from '../../components/health-page';
 import { useAccounts } from '../../data/account-queries';
 import { useAskNewWorkouts } from '../../data/coach-queries';
 import { useCustomExercises, useRemoveWorkouts, useSaveWorkouts } from '../../data/health-queries';
-import { serviceMessage } from '../../data/service-error';
 import { addDays, mondayOf, weekRange } from '../../domain/days';
 import type { HealthData } from '../../domain/health-data';
 import { listExercises } from '../../domain/library-search';

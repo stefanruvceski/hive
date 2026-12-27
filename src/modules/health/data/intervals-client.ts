@@ -1,8 +1,9 @@
 // The only place in Health that calls intervals.icu, with the user's own API key.
 import { remote, type RemoteRequest } from '@/lib/api';
 import { readSecret } from '@/lib/secrets';
+import { ServiceError } from '@/lib/service-error';
+import { object, text } from '@/utils/json';
 
-import { ServiceError } from './service-error';
 import { addDays } from '../domain/days';
 import {
   parseActivities,
@@ -11,7 +12,6 @@ import {
   parseWellness,
   syncFrom,
 } from '../domain/intervals-parse';
-import { object, text } from '../domain/json';
 
 const BASE = 'https://intervals.icu/api/v1';
 
