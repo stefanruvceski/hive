@@ -1,3 +1,4 @@
+import { useEffect, useEffectEvent } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -25,17 +26,38 @@ import {
 } from '../../../domain/meals';
 import { shownMeals } from '../../../domain/overrides';
 
+type Props = {
+  view: FeederView;
+  plan: readonly RawMeal[];
+  /** From the widget: asks at once whether to skip it. */
+  skip: boolean;
+  onAsked: () => void;
+};
+
+/** Does once, when it appears, what a link came for. */
+function AtOnce({ run }: { run: () => void }) {
+  const start = useEffectEvent(run);
+  useEffect(() => start(), []);
+  return null;
+}
+
 /** The next meal, how long until it, and what can be done with it today. */
-export function NextMealCard({ view, plan }: { view: FeederView; plan: readonly RawMeal[] }) {
+export function NextMealCard({ view, plan, skip, onAsked }: Props) {
   const { feeder, now } = view;
   const { order, overrides, status } = feeder;
   const { apply, saving } = useApplyPlan(feeder);
   const feed = useFeedNow();
   const guard = useSubmitGuard();
   const next = nextMeal(plan, now, order);
+  /** Used up first: the answer may take a while, and the same link has to work again. */
+  const cannotSkip = () => {
+    onAsked();
+    showSnackbar({ message: 'There is no meal that can be skipped now.', tone: 'error' });
+  };
   if (!next) {
     return (
       <Group title="Next meal">
+        {skip ? <AtOnce run={cannotSkip} /> : null}
         <ThemedText testID="feeder-next">No meal is on</ThemedText>
       </Group>
     );
@@ -84,9 +106,17 @@ export function NextMealCard({ view, plan }: { view: FeederView; plan: readonly 
         .finally(release);
     });
 
-  const busy = saving || feed.isPending || !status.online;
+  const busy = saving || feed.isPending || !status.online || status.signIn;
+  const skipIt = () => {
+    if (meal) void skipMeals(feeder, apply, [meal], next.date, today);
+  };
+  const askToSkip = () => {
+    onAsked();
+    skipIt();
+  };
   return (
     <Group title="Next meal">
+      {skip ? <AtOnce run={order && meal && !busy ? askToSkip : cannotSkip} /> : null}
       <View style={styles.time}>
         <ThemedText type="number" testID="feeder-next">
           {timeOf(next.meal)}
@@ -102,7 +132,7 @@ export function NextMealCard({ view, plan }: { view: FeederView; plan: readonly 
             label="Skip it"
             align="start"
             disabled={busy}
-            onPress={() => void skipMeals(feeder, apply, [meal], next.date, today)}
+            onPress={skipIt}
             testID="feeder-skip-next"
           />
           <TextButton

@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { showSnackbar } from '@/components/ui/snackbar';
+import { useToday } from '@/hooks/use-today';
 import { logAppError } from '@/lib/error-log';
 
 import { refreshLocal } from './data/keys';
@@ -12,9 +13,12 @@ import { hasNoticePermission, scheduleNotices, useNoticeTap } from './data/remin
 import { useFeederSettings } from './data/settings-queries';
 import { readFeeder, storedStatus } from './data/status';
 import { useFeederLog, useFeederStatus } from './data/status-queries';
+import { dayOrderOf } from './domain/day-order';
 import { byHandSince } from './domain/history';
 import { overrideTime } from './domain/overrides';
 import { planNotices } from './domain/reminders';
+import { feederWidgets } from './domain/widget-content';
+import { updateHomeWidgets } from './widgets/home-widgets';
 
 /** Waiting for the first screen, but not longer than this. */
 const START_LIMIT_MS = 6000;
@@ -25,7 +29,8 @@ const SETTLE_MS = 800;
 
 /**
  * Renders nothing. Once the first screen is drawn, and on coming back to the app, it puts back what
- * was changed for one day, reads the feeder when the last answer is old, and plans the reminders.
+ * was changed for one day, reads the feeder when the last answer is old, plans the reminders and
+ * tells the widgets.
  * Without a connected feeder it does nothing and asks nobody.
  */
 export function FeederStartupSync() {
@@ -79,6 +84,8 @@ function Background() {
   const settings = useFeederSettings().data;
   const overrides = useOverrides().data;
   const log = useFeederLog().data;
+  // A new day has other meals.
+  const today = useToday();
 
   const wake = useEffectEvent(() => {
     const status = storedStatus();
@@ -120,6 +127,8 @@ function Background() {
     if (known === undefined || !settings || !overrides || !log) return;
     let cancelled = false;
     const renew = async () => {
+      const order = dayOrderOf(known?.productId ?? '');
+      updateHomeWidgets(feederWidgets(known, settings, order, new Date()));
       const byHand = byHandSince(log, settings.refill?.filledOn ?? '9999');
       const notices = planNotices({
         known,
@@ -138,7 +147,7 @@ function Background() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [known, settings, overrides, log]);
+  }, [known, settings, overrides, log, today]);
 
   return null;
 }

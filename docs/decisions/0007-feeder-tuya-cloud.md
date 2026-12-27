@@ -21,9 +21,11 @@ The maintainer has a Tuya Wi-Fi pet feeder (category `cwwsq`). It keeps its own 
 8. **Portion sizes and the daily limit have no defaults** (agent): Hive doesn't suggest how much a cat eats.
 9. **`feeder_status` and `feeder_overrides` stay out of the backup**: they describe one feeder at one moment, and an old copy could change its schedule wrongly.
 10. **Factory reset** is the last item of the feeder's settings, has to be typed, and nothing else leads to it.
+11. **Widgets are Android only and never act by themselves.** They change only while Hive runs, and a tap can't reach Hive's code when it is closed. So a tap opens a screen of Hive that asks first, a link (`feed`, `skip`) only fills in the question, and every time on a widget has its day and "as of". The names are in `app.config.ts`; a placed widget is found by its name, so none is ever renamed.
 
 ## Consequences
 
+- The widgets change the app config, so they need a store release and a new development build.
 - No live writes from a test, a script or CI: tests run against a small fake Tuya cloud (`test-tuya.ts`) that checks signatures and encrypts like the real one.
 - Meal times are the feeder's clock; the countdown compares them with the phone's, so it is off while the phone is in another time zone.
 - A phone that is lost or reset while a meal is skipped leaves that meal without that weekday; the schedule screen shows which days it runs.

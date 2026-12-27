@@ -233,6 +233,39 @@ describe('with a connected feeder', () => {
     );
   });
 
+  describe('from the widget', () => {
+    it('asks before it skips, and the same link works again', async () => {
+      const asked = answerWith('Cancel');
+      const onAsked = jest.fn();
+      await renderFeeder(<FeederHome skip onAsked={onAsked} />);
+      await waitFor(() => expect(asked).toHaveLength(1));
+      expect(asked[0]?.title).toBe('Skip 18:00 today?');
+      expect(onAsked).toHaveBeenCalledTimes(1);
+      await act(async () => jest.advanceTimersByTime(60_000));
+      expect(asked).toHaveLength(1);
+      expect(tuya.commands).toEqual([]);
+    });
+
+    it('says when nothing can be skipped', async () => {
+      const asked = answerWith('Skip');
+      tuya.feeder.product_id = 'something-else';
+      const onAsked = jest.fn();
+      await renderFeeder(<FeederHome skip onAsked={onAsked} />);
+      await saysSoon('snackbar', /no meal that can be skipped now/);
+      expect(asked).toEqual([]);
+      expect(onAsked).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the feed sheet again after it was closed', async () => {
+      const onAsked = jest.fn();
+      const view = await renderFeeder(<FeederHome feed={2} onAsked={onAsked} />);
+      await user.press(await screen.findByTestId('feeder-feed-cancel'));
+      expect(onAsked).toHaveBeenCalledTimes(1);
+      expect(tuya.commands).toEqual([]);
+      await view.unmount();
+    });
+  });
+
   it('feeds the next meal early and skips it, unless the feeding is not certain', async () => {
     answerWith('Feed now');
     tuya.onCommand = 'lost';

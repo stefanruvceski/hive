@@ -18,10 +18,16 @@ import { portionsLabel } from '../../domain/meals';
 type Props = {
   /** Opens the feed sheet with this amount filled in. Nothing is fed before the button there. */
   feed?: number | null;
+  /** Asks whether to skip the next meal. Nothing is skipped before the answer. */
+  skip?: boolean;
+  /** The question from the link was answered. */
+  onAsked?: () => void;
 };
 
+const nothing = () => undefined;
+
 /** The feeder's entry screen: how it is, what comes next, and Feed. */
-export function FeederHome({ feed = null }: Props) {
+export function FeederHome({ feed = null, skip = false, onAsked = nothing }: Props) {
   return (
     <FeederScreen
       id="feeder"
@@ -34,16 +40,16 @@ export function FeederHome({ feed = null }: Props) {
           testID="feeder-settings"
         />
       }>
-      {(view) => <Content view={view} feed={feed} />}
+      {(view) => <Content view={view} feed={feed} skip={skip} onAsked={onAsked} />}
     </FeederScreen>
   );
 }
 
 const activities: Record<string, string> = { standby: 'Idle', feeding: 'Feeding…' };
 
-function Content({ view, feed }: { view: FeederView; feed: number | null }) {
+function Content({ view, feed, skip, onAsked }: Required<Props> & { view: FeederView }) {
   const { status, plan } = view.feeder;
-  const [feeding, setFeeding] = useState(feed !== null);
+  const [feeding, setFeeding] = useState(false);
   return (
     <>
       <Group title={status.name}>
@@ -74,7 +80,7 @@ function Content({ view, feed }: { view: FeederView; feed: number | null }) {
       <PrimaryButton label="Feed" onPress={() => setFeeding(true)} testID="feeder-feed" />
       {plan ? (
         <>
-          <NextMealCard view={view} plan={plan} />
+          <NextMealCard view={view} plan={plan} skip={skip} onAsked={onAsked} />
           <TodayCard view={view} plan={plan} />
         </>
       ) : (
@@ -99,7 +105,15 @@ function Content({ view, feed }: { view: FeederView; feed: number | null }) {
           testID="feeder-history-link"
         />
       </Group>
-      <FeedSheet view={view} visible={feeding} asked={feed} onClose={() => setFeeding(false)} />
+      <FeedSheet
+        view={view}
+        visible={feeding || feed !== null}
+        asked={feed}
+        onClose={() => {
+          setFeeding(false);
+          if (feed !== null) onAsked();
+        }}
+      />
     </>
   );
 }

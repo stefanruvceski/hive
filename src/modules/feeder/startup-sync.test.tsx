@@ -20,6 +20,7 @@ import { pausePlan } from './domain/plan-edits';
 import { meal, MONDAY } from './domain/test-data';
 import { FeederStartupSync } from './startup-sync';
 import { renderFeeder, saysSoon } from './test-screen';
+import { updateHomeWidgets } from './widgets/home-widgets';
 
 type Mocks = typeof import('./test-mocks');
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
@@ -28,6 +29,7 @@ jest.mock('expo-crypto', () => jest.requireActual<Mocks>('./test-mocks').mockExp
 jest.mock('expo-router', () => jest.requireActual<Mocks>('./test-mocks').mockRouter());
 jest.mock('expo-notifications', () => jest.requireActual<Mocks>('./test-mocks').mockNotifications()); // prettier-ignore
 jest.mock('./data/phone-crypto', () => jest.requireActual<Mocks>('./test-mocks').mockPhoneCrypto()); // prettier-ignore
+jest.mock('./widgets/home-widgets', () => ({ updateHomeWidgets: jest.fn() }));
 jest.mock('./data/wait', () => ({ wait: async () => undefined }));
 
 let tuya: FakeTuya;
@@ -79,6 +81,23 @@ describe('with a connected feeder', () => {
     expect(tuya.count('/devices/detail')).toBe(1);
     expect(Date.parse(storedStatus()?.readAt ?? '')).toBeGreaterThanOrEqual(
       Date.parse('2026-12-28T12:20:00'),
+    );
+  });
+
+  it('tells the widgets how the feeder was, and that there is none after signing out', async () => {
+    const view = await renderFeeder(<FeederStartupSync />);
+    await waitFor(() =>
+      expect(updateHomeWidgets).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: { word: 'Online', line: 'Checked Mon 12:00' } }),
+      ),
+    );
+    await view.unmount();
+    forgetStatus();
+    await renderFeeder(<FeederStartupSync />);
+    await waitFor(() =>
+      expect(updateHomeWidgets).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: { word: 'Not connected', line: 'Open Hive' } }),
+      ),
     );
   });
 

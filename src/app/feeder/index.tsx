@@ -1,16 +1,21 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 
 import { FeederHome } from '@/modules/feeder/screens/home';
 import { firstParam } from '@/utils/route-params';
 
+/** Taken out of the address once it was used, so the same widget or shortcut works again. */
+const forget = () => router.setParams({ feed: '', skip: '' });
+
 export default function FeederRoute() {
-  // From Search, a shortcut or any link: it only fills in the amount. Nothing is fed by a link.
-  const feed = firstParam(useLocalSearchParams().feed);
+  // From a widget, Search, a shortcut or any other link: they open a question with the amount filled
+  // in. Nothing is fed or skipped by a link.
+  const params = useLocalSearchParams();
+  const feed = firstParam(params.feed);
   const portions = feed !== undefined && /^\d{1,2}$/.test(feed) ? Number(feed) : null;
   return (
     <>
       <Stack.Screen options={{ title: 'Feeder', headerShown: false }} />
-      <FeederHome key={feed ?? ''} feed={portions} />
+      <FeederHome feed={portions} skip={firstParam(params.skip) === '1'} onAsked={forget} />
     </>
   );
 }

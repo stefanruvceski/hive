@@ -54,7 +54,9 @@ export function FeedSheet({ view, visible, asked, onClose }: Props) {
   return (
     <BottomSheet visible={visible} onClose={onClose} id="feeder-feed">
       {/* Mounted with the sheet, so every opening starts anew. */}
-      {visible ? <FeedForm view={view} asked={asked} onClose={onClose} /> : null}
+      {visible ? (
+        <FeedForm key={asked ?? 'own'} view={view} asked={asked} onClose={onClose} />
+      ) : null}
     </BottomSheet>
   );
 }
