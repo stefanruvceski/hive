@@ -15,10 +15,16 @@ export const finishText = {
   border: 'White border',
 } satisfies Record<Finish, string>;
 
-/** "Postcard, 100 × 148 mm · 2 copies · Borderless" */
-export const orderText = (order: { paper: PaperId; copies: number; finish: Finish }): string =>
+/** "Postcard, 100 × 148 mm · 4 photos · 2 copies · Borderless" */
+export const orderText = (order: {
+  paper: PaperId;
+  photos: number;
+  copies: number;
+  finish: Finish;
+}): string =>
   [
     papers[order.paper].label,
+    ...(order.photos > 1 ? [`${order.photos} photos`] : []),
     order.copies === 1 ? '1 copy' : `${order.copies} copies`,
     finishText[order.finish],
   ].join(' · ');

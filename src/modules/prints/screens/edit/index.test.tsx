@@ -1,25 +1,43 @@
-import { fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native';
-import { router } from 'expo-router';
+import { act, fireEvent, render, screen, userEvent, waitFor } from '@testing-library/react-native';
+import { router, usePreventRemove } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { PrinterConnectionError } from '@/lib/local-printer';
 
 import { PrintsEdit } from './index';
-import { forgetPhoto, pickPhoto } from '../../data/photo-files';
+import { forgetPhotos, type PickedPhoto, pickPhotos } from '../../data/photo-files';
 import { usePrinters, usePrinterStatus, usePrintPhoto } from '../../data/queries';
+import { saveCaption, shareSheet, suggestLook } from '../../data/sheet-files';
+import type { Sheet } from '../../domain/sheet';
 import { loaded, metrics, mutation, printer } from '../test-data';
 
 jest.mock('../../data/queries');
 jest.mock('../../data/photo-files');
+jest.mock('../../data/sheet-files');
+jest.mock('expo-gl', () => ({ GLView: () => null }));
+jest.mock('@expo/ui/community/slider', () => {
+  const { View } = jest.requireActual('react-native');
+  return { Slider: View };
+});
 jest.mock('expo-router', () => ({
   router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true },
+  usePreventRemove: jest.fn(() => () => undefined),
 }));
 
 const print = jest.fn();
-const photo = { uri: 'file:///a.jpg', width: 4000, height: 3000 };
+const picked = (id: string, over: Partial<PickedPhoto> = {}): PickedPhoto => ({
+  id,
+  uri: `file:///${id}.jpg`,
+  preview: `file:///${id}-small.jpg`,
+  width: 3000,
+  height: 4000,
+  ...over,
+});
+const picks = (photos: PickedPhoto[], leftOut = 0) =>
+  jest.mocked(pickPhotos).mockResolvedValueOnce({ photos, leftOut });
+
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.mocked(pickPhoto).mockResolvedValue(photo);
   jest.mocked(usePrinters).mockReturnValue(loaded([printer]));
   jest
     .mocked(usePrinterStatus)
@@ -27,70 +45,72 @@ beforeEach(() => {
   jest.mocked(usePrintPhoto).mockReturnValue(mutation(print));
 });
 
-const renderScreen = () =>
-  render(
+async function withPhotos(...photos: PickedPhoto[]) {
+  picks(photos);
+  await render(
     <SafeAreaProvider initialMetrics={metrics}>
       <PrintsEdit />
     </SafeAreaProvider>,
   );
-
-async function withPhoto() {
-  await renderScreen();
   const user = userEvent.setup();
   await user.press(screen.getByTestId('prints-edit-choose'));
-  await screen.findByTestId('prints-edit-frame');
+  await screen.findByTestId('prints-edit-sheet');
   return user;
 }
+const slide = (testID: string, value: number) =>
+  fireEvent(screen.getByTestId(testID), 'valueChange', value);
 
-describe('PrintsEdit', () => {
-  it('prints a wide photo on its side, as set up, once', async () => {
-    const user = await withPhoto();
+/** Presses Print and gives back the sheet that would be printed. */
+async function printed(user: ReturnType<typeof userEvent.setup>): Promise<Sheet> {
+  await user.press(screen.getByTestId('prints-edit-print'));
+  await waitFor(() => expect(print).toHaveBeenCalled());
+  return print.mock.calls.at(-1)?.[0].sheet;
+}
 
+describe('one photo', () => {
+  it('prints a wide photo on its side, as set up, once, and leaves without asking', async () => {
+    const user = await withPhotos(picked('a', { width: 4000, height: 3000 }));
+
+    await user.press(screen.getByTestId('prints-edit-tab-paper'));
     await user.press(screen.getByTestId('prints-edit-finish-border'));
     await user.press(screen.getByTestId('prints-edit-more'));
     await user.press(screen.getByTestId('prints-edit-more'));
     await user.press(screen.getByTestId('prints-edit-fewer'));
-    await user.press(screen.getByTestId('prints-edit-zoom-in'));
-    await user.press(screen.getByTestId('prints-edit-print'));
+    const sheet = await printed(user);
     await user.press(screen.getByTestId('prints-edit-print'));
 
     expect(print).toHaveBeenCalledTimes(1);
-    expect(print).toHaveBeenCalledWith(
-      expect.objectContaining({
-        printer,
-        photo,
-        sideways: true,
-        paper: 'postcard',
-        finish: 'border',
-        copies: 2,
-        view: { zoom: 1.25, x: 0.5, y: 0.5 },
-      }),
-      expect.anything(),
-    );
-    print.mock.calls[0]?.[1].onSuccess();
+    expect(print.mock.calls[0]?.[0]).toMatchObject({
+      printer,
+      copies: 2,
+      files: { caption: null },
+    });
+    expect(sheet).toMatchObject({ sideways: true, finish: 'border', paper: 'postcard' });
+    await act(() => print.mock.calls[0]?.[1].onSuccess());
     expect(router.back).toHaveBeenCalled();
+    expect(usePreventRemove).toHaveBeenLastCalledWith(false, expect.anything());
   });
 
-  it('keeps everything as it was when the printer does not answer, so it can be tried again', async () => {
-    const user = await withPhoto();
-    await user.press(screen.getByTestId('prints-edit-more'));
-    await user.press(screen.getByTestId('prints-edit-print'));
+  it('keeps everything when the printer does not answer, so it can be tried again', async () => {
+    const user = await withPhotos(picked('a'));
+    await user.press(screen.getByTestId('prints-edit-tab-filters'));
+    await user.press(screen.getByTestId('prints-edit-filter-mono'));
+    await printed(user);
 
-    print.mock.calls[0]?.[1].onError(new PrinterConnectionError('unreachable'));
-    await waitFor(() =>
-      expect(screen.getByTestId('prints-edit-error')).toHaveTextContent(/does not answer/),
-    );
-    expect(screen.getByTestId('prints-edit-copies')).toHaveTextContent('2');
+    await act(() => print.mock.calls[0]?.[1].onError(new PrinterConnectionError('unreachable')));
+    expect(screen.getByTestId('prints-edit-error')).toHaveTextContent(/does not answer/);
 
-    await user.press(screen.getByTestId('prints-edit-print'));
+    const again = await printed(user);
     expect(print).toHaveBeenCalledTimes(2);
+    expect(again.photos[0]?.look.filter).toBe('mono');
   });
 
   it('takes the paper from the printer, and warns when another one is chosen', async () => {
     jest
       .mocked(usePrinterStatus)
       .mockReturnValue(loaded({ state: 'ready', problem: null, paper: 'l' }));
-    const user = await withPhoto();
+    const user = await withPhotos(picked('a'));
+    await user.press(screen.getByTestId('prints-edit-tab-paper'));
 
     expect(screen.getByRole('radio', { name: 'L, 89 × 119 mm' })).toBeChecked();
     expect(screen.getByTestId('prints-edit-untried')).toBeOnTheScreen();
@@ -99,44 +119,161 @@ describe('PrintsEdit', () => {
     expect(screen.queryByTestId('prints-edit-untried')).not.toBeOnTheScreen();
   });
 
-  it('moves the photo for a screen reader', async () => {
-    const user = await withPhoto();
-    const act = (actionName: string) =>
-      fireEvent(screen.getByTestId('prints-edit-frame'), 'accessibilityAction', {
-        nativeEvent: { actionName },
-      });
-    await act('closer');
-    await act('left');
-    await user.press(screen.getByTestId('prints-edit-print'));
+  it('is adjusted, and one slide of a slider is undone in one step', async () => {
+    const user = await withPhotos(picked('a'));
+    await user.press(screen.getByTestId('prints-edit-turn'));
+    await slide('prints-edit-brightness', 10.4);
+    await slide('prints-edit-brightness', 35);
+    expect(screen.getByTestId('prints-edit-brightness-value')).toHaveTextContent('+35');
 
-    const { view } = print.mock.calls[0]?.[0] ?? {};
-    expect(view.zoom).toBe(1.25);
-    expect(view.x).toBeLessThan(0.5);
+    await user.press(screen.getByTestId('prints-edit-undo'));
+    expect(screen.getByTestId('prints-edit-brightness-value')).toHaveTextContent('0');
+    await user.press(screen.getByTestId('prints-edit-redo'));
+    const sheet = await printed(user);
+    expect(sheet.photos[0]).toMatchObject({ turns: 1, look: { brightness: 35 } });
   });
 
-  it('warns about a photo that is too small', async () => {
-    jest.mocked(pickPhoto).mockResolvedValue({ uri: 'file:///s.jpg', width: 400, height: 600 });
-    await withPhoto();
+  it('takes what Auto suggests, or says that it did not work', async () => {
+    jest.mocked(suggestLook).mockResolvedValueOnce({ contrast: 12 });
+    const user = await withPhotos(picked('a'));
+    await user.press(screen.getByTestId('prints-edit-auto'));
+    await waitFor(() =>
+      expect(screen.getByTestId('prints-edit-contrast-value')).toHaveTextContent('+12'),
+    );
+
+    jest.mocked(suggestLook).mockRejectedValueOnce(new Error('no context'));
+    await user.press(screen.getByTestId('prints-edit-auto'));
+    expect(await screen.findByTestId('prints-edit-error')).toHaveTextContent(/Auto did not work/);
+  });
+
+  it('becomes ID photos, with a word about the size', async () => {
+    const user = await withPhotos(picked('a'));
+    await user.press(screen.getByTestId('prints-edit-tab-layout'));
+    await user.press(screen.getByTestId('prints-edit-layout-id'));
+
+    expect(screen.getByTestId('prints-edit-id-note')).toHaveTextContent(/^8 photos/);
+    await user.press(screen.getByTestId('prints-edit-id-50x50'));
+    expect(screen.getByTestId('prints-edit-id-note')).toHaveTextContent(/^2 photos/);
+    expect((await printed(user)).arrangement).toEqual({ kind: 'id', size: '50x50', photo: 'a' });
+  });
+
+  it('warns when it is too small for its place', async () => {
+    await withPhotos(picked('a', { width: 400, height: 600 }));
 
     expect(screen.getByTestId('prints-edit-small')).toBeOnTheScreen();
   });
 
-  it('says when a photo cannot be opened, and does nothing when none is picked', async () => {
-    jest.mocked(pickPhoto).mockRejectedValueOnce(new Error('decode failed'));
-    jest.mocked(pickPhoto).mockResolvedValueOnce(null);
-    await renderScreen();
-    const user = userEvent.setup();
+  it('is printed and shared with its caption', async () => {
+    jest.mocked(saveCaption).mockResolvedValue('file:///caption.png');
+    jest.mocked(shareSheet).mockResolvedValue();
+    const user = await withPhotos(picked('a'));
+    await user.press(screen.getByTestId('prints-edit-tab-text'));
+    await user.type(screen.getByTestId('prints-edit-caption'), 'Tara');
+    await user.press(screen.getByTestId('prints-edit-caption-place-top'));
 
-    await user.press(screen.getByTestId('prints-edit-choose'));
-    expect(await screen.findByTestId('prints-edit-error')).toHaveTextContent(/could not be opened/);
-    await user.press(screen.getByTestId('prints-edit-choose'));
-    expect(screen.getByTestId('prints-edit-empty')).toBeOnTheScreen();
+    await user.press(screen.getByTestId('prints-edit-share'));
+    await waitFor(() =>
+      expect(shareSheet).toHaveBeenCalledWith(
+        expect.objectContaining({
+          caption: expect.objectContaining({ text: 'Tara', place: 'top' }),
+        }),
+        expect.objectContaining({ caption: 'file:///caption.png' }),
+      ),
+    );
+    await printed(user);
+    expect(print.mock.calls[0]?.[0].files.caption).toBe('file:///caption.png');
+  });
+});
+
+describe('several photos', () => {
+  const three = [picked('a'), picked('b'), picked('c')];
+
+  it('are laid out from a template, swapped, and one is removed', async () => {
+    const user = await withPhotos(...three);
+    await user.press(screen.getByTestId('prints-edit-template-3-rows'));
+    await user.press(screen.getByTestId('prints-edit-photo-1'));
+    await user.press(screen.getByTestId('prints-edit-swap'));
+    await user.press(screen.getByTestId('prints-edit-photo-3'));
+    const swapped = await printed(user);
+    expect(swapped.arrangement).toEqual({ kind: 'template', id: '3-rows' });
+    expect(swapped.photos.map(({ id }) => id)).toEqual(['c', 'b', 'a']);
+
+    await act(() => print.mock.calls[0]?.[1].onError(new Error('x')));
+    await user.press(screen.getByTestId('prints-edit-photo-2'));
+    await user.press(screen.getByTestId('prints-edit-remove'));
+    expect((await printed(user)).photos.map(({ id }) => id)).toEqual(['c', 'a']);
   });
 
-  it('throws the picked copy away when the screen closes', async () => {
-    await withPhoto();
+  it('are placed freely, moved without fingers, and brought to the front', async () => {
+    const user = await withPhotos(...three);
+    await user.press(screen.getByTestId('prints-edit-layout-free'));
+    await user.press(screen.getByTestId('prints-edit-front'));
+    await fireEvent(screen.getByTestId('prints-edit-sheet'), 'accessibilityAction', {
+      nativeEvent: { actionName: 'closer' },
+    });
+    const before = await printed(user);
+    const [first, second] = before.photos;
+
+    expect(before.arrangement.kind).toBe('free');
+    expect(first?.place.level).toBeGreaterThan(second?.place.level ?? 0);
+    expect(first?.place.size).toBeGreaterThan(second?.place.size ?? 1);
+  });
+
+  it('get one look at once', async () => {
+    const user = await withPhotos(...three);
+    await user.press(screen.getByTestId('prints-edit-tab-filters'));
+    await user.press(screen.getByTestId('prints-edit-filter-sepia'));
+    await slide('prints-edit-strength', 60);
+    await user.press(screen.getByTestId('prints-edit-filter-all'));
+
+    for (const { look } of (await printed(user)).photos) {
+      expect(look).toMatchObject({ filter: 'sepia', strength: 60 });
+    }
+  });
+
+  it('can be added and replaced', async () => {
+    const user = await withPhotos(picked('a'));
+    picks([picked('b')]);
+    await user.press(screen.getByTestId('prints-edit-add'));
+    expect(await screen.findByTestId('prints-edit-photo-2')).toBeOnTheScreen();
+    expect(pickPhotos).toHaveBeenLastCalledWith(8);
+
+    picks([picked('z')]);
+    await user.press(screen.getByTestId('prints-edit-replace'));
+    await waitFor(() => expect(pickPhotos).toHaveBeenLastCalledWith(1));
+    expect((await printed(user)).photos.map(({ id }) => id)).toEqual(['z', 'b']);
+  });
+});
+
+describe('picking', () => {
+  it('says what was left out, and stays when nothing could be opened', async () => {
+    jest.mocked(pickPhotos).mockResolvedValueOnce(null);
+    await render(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <PrintsEdit />
+      </SafeAreaProvider>,
+    );
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('prints-edit-choose'));
+    expect(screen.queryByTestId('prints-edit-error')).not.toBeOnTheScreen();
+
+    picks([], 1);
+    await user.press(screen.getByTestId('prints-edit-choose'));
+    expect(await screen.findByTestId('prints-edit-error')).toHaveTextContent(/could not be opened/);
+    expect(screen.getByTestId('prints-edit-empty')).toBeOnTheScreen();
+
+    picks([picked('a')], 2);
+    await user.press(screen.getByTestId('prints-edit-choose'));
+    expect(await screen.findByTestId('prints-edit-error')).toHaveTextContent(/^2 photos left out/);
+  });
+
+  it('deletes every copy when the screen closes', async () => {
+    await withPhotos(picked('a'), picked('b'));
     await screen.unmount();
 
-    expect(forgetPhoto).toHaveBeenCalledWith(photo);
+    expect(forgetPhotos).toHaveBeenCalledWith([
+      expect.objectContaining({ id: 'a' }),
+      expect.objectContaining({ id: 'b' }),
+    ]);
   });
 });

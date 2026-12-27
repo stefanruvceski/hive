@@ -17,12 +17,11 @@ import {
 } from '@/lib/local-printer';
 import { newId } from '@/utils/ids';
 
-import { type PickedPhoto, renderPage } from './photo-files';
 import { ask } from './printer-client';
-import { type Finish, type JobStatus, type PaperId, printsJobs, printsPrinters } from './schema';
-import { cropRect, type CropView } from '../domain/crop';
+import { type JobStatus, type PaperId, printsJobs, printsPrinters } from './schema';
+import { renderSheet, type SheetFiles } from './sheet-files';
+import { layoutOf } from '../domain/arrange';
 import { NotSelphyError, PrinterNotReadyError, PrinterRefusedError } from '../domain/errors';
-import { pageFor, turned } from '../domain/papers';
 import {
   cancelRequest,
   identityRequest,
@@ -35,6 +34,7 @@ import {
   readPrinterStatus,
   statusRequest,
 } from '../domain/selphy';
+import type { Sheet } from '../domain/sheet';
 
 export type Printer = typeof printsPrinters.$inferSelect;
 export type PrintJob = typeof printsJobs.$inferSelect;
@@ -164,12 +164,8 @@ export function useSavePrinter() {
 
 export type PrintOrderInput = {
   printer: Printer;
-  photo: PickedPhoto;
-  view: CropView;
-  /** The photo lies on its side on the paper. */
-  sideways: boolean;
-  paper: PaperId;
-  finish: Finish;
+  sheet: Sheet;
+  files: SheetFiles;
   copies: number;
 };
 
@@ -195,18 +191,27 @@ function checkReady(status: PrinterStatus, paper: PaperId): void {
 }
 
 async function print(order: PrintOrderInput): Promise<JobStatus> {
-  const { printer, photo, view, sideways, paper, finish, copies } = order;
+  const { printer, sheet, files, copies } = order;
+  const { paper, finish } = sheet;
   checkReady(readPrinterStatus(await ask(printer, statusRequest)), paper);
-  const upright = pageFor(paper, finish);
-  const page = sideways ? turned(upright) : upright;
-  const bytes = await renderPage(photo, cropRect(view, photo, page), page, sideways);
+  const bytes = await renderSheet(sheet, files);
+  const photos = new Set(layoutOf(sheet).slots.map(({ photo }) => photo)).size;
 
   const db = getDb();
   const id = newId();
   const createdAt = new Date().toISOString();
   sendingNow.add(id);
   db.insert(printsJobs)
-    .values({ id, printerId: printer.id, paper, copies, finish, status: 'sending', createdAt })
+    .values({
+      id,
+      printerId: printer.id,
+      paper,
+      copies,
+      photos,
+      finish,
+      status: 'sending',
+      createdAt,
+    })
     .run();
   try {
     const answer = await ask(printer, (uri) =>

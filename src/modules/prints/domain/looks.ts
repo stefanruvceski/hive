@@ -1,6 +1,8 @@
 // How a photo is made to look: the sliders of Adjust and the filters. Numbers only; the drawing is in
 // data/sheet-shader.ts.
 
+import { keysOf } from './keys';
+
 /** Every slider goes from -100 to 100 and does nothing at 0. */
 export const adjustments = [
   { id: 'brightness', label: 'Brightness' },
@@ -55,6 +57,7 @@ export const filters = {
   noir: { label: 'Noir', matrix: graded(0, [1.35, 1.35, 1.35], [-0.17, -0.17, -0.17]) },
 } as const satisfies Record<string, { label: string; matrix: ColorMatrix }>;
 export type FilterId = keyof typeof filters;
+export const filterIds = keysOf(filters);
 
 export type Look = Record<AdjustmentId, number> & { filter: FilterId; strength: number };
 

@@ -1,4 +1,6 @@
 // How a sheet is divided between photos. A place is a rectangle in the sheet, as shares of it.
+import { keysOf } from './keys';
+
 export type Place = { x: number; y: number; width: number; height: number };
 
 /** `rows`: bands from top to bottom, each a height and how many photos share it. `columns`: turned. */
@@ -51,8 +53,7 @@ export const templates = {
 } as const satisfies Record<string, Place[]>;
 export type TemplateId = keyof typeof templates;
 
-const isTemplateId = (id: string): id is TemplateId => Object.hasOwn(templates, id);
-const templateIds = Object.keys(templates).filter(isTemplateId);
+const templateIds = keysOf(templates);
 
 /** The most photos one sheet takes. */
 export const MAX_PHOTOS = 9;

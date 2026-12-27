@@ -24,6 +24,7 @@ export const job = (over: Partial<PrintJob> = {}): PrintJob => ({
   printerJobId: 4,
   paper: 'postcard',
   copies: 2,
+  photos: 1,
   finish: 'borderless',
   status: 'completed',
   problem: null,

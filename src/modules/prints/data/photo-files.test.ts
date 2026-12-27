@@ -1,78 +1,88 @@
 import { File } from 'expo-file-system';
 import { ImageManipulator } from 'expo-image-manipulator';
 
-import { pickPhoto, renderPage } from './photo-files';
-import { pageFor, turned } from '../domain/papers';
+import { forgetPhotos, pickPhotos } from './photo-files';
 
-const mockBytes = Uint8Array.of(0xff, 0xd8);
 const mockDelete = jest.fn();
-jest.mock('expo-file-system', () => {
-  const MockFile = Object.assign(
-    jest.fn(() => ({ bytes: async () => mockBytes, delete: mockDelete, exists: true })),
+jest.mock('expo-file-system', () => ({
+  File: Object.assign(
+    jest.fn(() => ({ delete: mockDelete, exists: true })),
     { pickFileAsync: jest.fn() },
-  );
-  return { File: MockFile };
-});
+  ),
+}));
 jest.mock('expo-image-manipulator', () => ({
   SaveFormat: { JPEG: 'jpeg' },
   ImageManipulator: { manipulate: jest.fn() },
 }));
 
-/** Records what is done to the picture, in order. */
-function pictures() {
-  const steps: unknown[] = [];
-  const context = {
-    crop: (rect: unknown) => (steps.push(['crop', rect]), context),
-    resize: (size: unknown) => (steps.push(['resize', size]), context),
-    rotate: (degrees: number) => (steps.push(['rotate', degrees]), context),
-    renderAsync: async () => ({
-      saveAsync: async () => ({ uri: 'file:///cache/out.jpg', width: 3000, height: 4000 }),
-    }),
-  };
-  jest.mocked(ImageManipulator.manipulate).mockReturnValue(context as never);
-  return steps;
-}
+const mockedManipulate = jest.mocked(ImageManipulator.manipulate);
+const pickedFiles = (...uris: string[]) =>
+  jest
+    .mocked(File.pickFileAsync)
+    .mockResolvedValue({ canceled: false, result: uris.map((uri) => ({ uri })) } as never);
 
-beforeEach(() => jest.clearAllMocks());
-
-describe('pickPhoto', () => {
-  it('is null when the user cancels', async () => {
-    jest.mocked(File.pickFileAsync).mockResolvedValue({ canceled: true, result: null } as never);
-
-    await expect(pickPhoto()).resolves.toBeNull();
-  });
-
-  it('reads a huge photo at a size that fits in the memory', async () => {
-    pictures();
-    const result = { uri: 'content://media/1' };
-    jest.mocked(File.pickFileAsync).mockResolvedValue({ canceled: false, result } as never);
-
-    await expect(pickPhoto()).resolves.toEqual({
-      uri: 'file:///cache/out.jpg',
-      width: 3000,
-      height: 4000,
-    });
-    expect(ImageManipulator.manipulate).toHaveBeenCalledWith('content://media/1', {
-      maxWidth: 4096,
-      maxHeight: 4096,
-    });
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockedManipulate.mockImplementation((source) => {
+    const render = async () => {
+      if (source === 'content://broken') throw new Error('decode failed');
+      return { saveAsync: async () => ({ uri: `copy of ${source}`, width: 3000, height: 4000 }) };
+    };
+    return { renderAsync: render } as never;
   });
 });
 
-describe('renderPage', () => {
-  const photo = { uri: 'file:///a.jpg', width: 4000, height: 3000 };
-  const rect = { originX: 0, originY: 149, width: 4000, height: 2702 };
+describe('pickPhotos', () => {
+  it('is null when the user cancels', async () => {
+    jest.mocked(File.pickFileAsync).mockResolvedValue({ canceled: true, result: null } as never);
 
-  it('cuts, sizes and turns a wide photo, so the printer always gets an upright page', async () => {
-    const steps = pictures();
-    const page = turned(pageFor('postcard', 'borderless'));
-
-    await expect(renderPage(photo, rect, page, true)).resolves.toEqual(mockBytes);
-    expect(steps).toEqual([
-      ['crop', rect],
-      ['resize', { width: 1748, height: 1181 }],
-      ['rotate', 90],
-    ]);
-    expect(mockDelete).toHaveBeenCalledTimes(1);
+    await expect(pickPhotos(9)).resolves.toBeNull();
   });
+
+  it('keeps a large copy to print and a small one for the screen', async () => {
+    pickedFiles('content://1');
+    const picked = await pickPhotos(9);
+
+    expect(picked).toMatchObject({
+      leftOut: 0,
+      photos: [
+        {
+          uri: 'copy of content://1',
+          preview: 'copy of copy of content://1',
+          width: 3000,
+          height: 4000,
+        },
+      ],
+    });
+    expect(mockedManipulate.mock.calls.map(([, options]) => options?.maxWidth)).toEqual([
+      4096, 1200,
+    ]);
+  });
+
+  it('reads several smaller, so nine fit in the memory', async () => {
+    pickedFiles('content://1', 'content://2');
+    await pickPhotos(9);
+
+    expect(mockedManipulate).toHaveBeenCalledWith('content://2', {
+      maxWidth: 2400,
+      maxHeight: 2400,
+    });
+  });
+
+  it('goes on without a photo it cannot open, and counts what is left out', async () => {
+    pickedFiles('content://1', 'content://broken', 'content://3', 'content://4');
+    const picked = await pickPhotos(3);
+
+    expect(picked?.photos.map(({ uri }) => uri)).toEqual([
+      'copy of content://1',
+      'copy of content://3',
+    ]);
+    expect(picked?.leftOut).toBe(2);
+  });
+});
+
+it('deletes both copies', () => {
+  forgetPhotos([{ id: 'a', uri: 'file:///a', preview: 'file:///b', width: 1, height: 1 }]);
+
+  expect(mockDelete).toHaveBeenCalledTimes(2);
 });

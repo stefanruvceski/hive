@@ -204,6 +204,13 @@
       "when": 1798381954995,
       "tag": "0028_prints_init",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1798388681653,
+      "tag": "0029_prints_photos",
+      "breakpoints": true
     }
   ]
 }

@@ -1,5 +1,6 @@
 # Prints: opens from its Home card, offers to find the printer, and turns down an address that is
-# not one. Printing itself needs a real SELPHY and paper, and Maestro cannot drive the photo picker.
+# not one. The editor opens only with a photo, and Maestro cannot drive the photo picker; printing
+# needs a real SELPHY and paper.
 appId: com.ruvceski.hive.dev
 tags:
   - prints

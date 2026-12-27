@@ -85,6 +85,12 @@ float edge(vec2 at, vec2 half_, float corners) {
 }
 
 void main() {
+  // The caption: a picture with holes, laid over the sheet as it is.
+  if (uHasPhoto > 1.5) {
+    vec4 ink = texture2D(uPhoto, vAt / (2.0 * uHalf) + 0.5);
+    gl_FragColor = vec4(ink.rgb * ink.a, ink.a);
+    return;
+  }
   float shown = clamp(0.5 - edge(vAt, uHalf, uCorners) / uPixel, 0.0, 1.0);
   vec3 color = uFill;
   if (uHasPhoto > 0.5) {

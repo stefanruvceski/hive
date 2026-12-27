@@ -53,13 +53,16 @@ function toClip({ page }: Layout, sideways: boolean, kind: PaintTarget['kind']):
     : [2 / page.width, 0, 0, 0, -2 / page.height, 0, -1, 1, 1];
 }
 
+/** The id the caption's picture is loaded under. */
+export const CAPTION = 'caption';
+
 export type SheetPainter = {
   /** Puts a photo in the memory of the graphics chip. */
   load: (id: string, source: PhotoSource) => void;
   has: (id: string) => boolean;
   forget: (id: string) => void;
-  /** Photos not loaded yet are drawn as empty places. `plain`: without looks, to compare. */
-  paint: (sheet: Sheet, layout: Layout, target: PaintTarget, plain?: ReadonlySet<string>) => void;
+  /** Photos not loaded yet are drawn as empty places. A caption is drawn once it is loaded. */
+  paint: (sheet: Sheet, layout: Layout, target: PaintTarget, plain?: boolean) => void;
 };
 
 function compile(gl: WebGL2RenderingContext) {
@@ -160,7 +163,7 @@ export function createSheetPainter(gl: WebGL2RenderingContext): SheetPainter {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   };
 
-  const paint: SheetPainter['paint'] = (sheet, layout, target, plain) => {
+  const paint: SheetPainter['paint'] = (sheet, layout, target, plain = false) => {
     gl.viewport(0, 0, target.width, target.height);
     const [r, g, b] = sheetColors[sheet.background].rgb;
     gl.clearColor(r / 255, g / 255, b / 255, 1);
@@ -177,13 +180,21 @@ export function createSheetPainter(gl: WebGL2RenderingContext): SheetPainter {
     const byId = new Map(sheet.photos.map((photo) => [photo.id, photo]));
     for (const slot of layout.slots) {
       const photo = byId.get(slot.photo);
-      if (photo) paintSlot(slot, photo, plain?.has(photo.id) ?? false);
+      if (photo) paintSlot(slot, photo, plain);
     }
     gl.uniform1f(uniform('uHasPhoto'), 0);
     gl.uniform1f(uniform('uCorners'), 0);
     gl.uniform1f(uniform('uFrame'), 0);
     fill(colors.cut);
     for (const { x, y, width, height } of layout.cuts) {
+      box({ x: x + width / 2, y: y + height / 2, width, height }, 0);
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    const caption = textures.get(CAPTION);
+    if (caption) {
+      const { x, y, width, height } = visibleOf(layout.page);
+      gl.uniform1f(uniform('uHasPhoto'), 2);
+      gl.bindTexture(gl.TEXTURE_2D, caption);
       box({ x: x + width / 2, y: y + height / 2, width, height }, 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }

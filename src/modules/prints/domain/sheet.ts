@@ -1,6 +1,7 @@
 // A sheet: everything that decides what the paper looks like, as plain data. Each edit gives a new
 // sheet, so undo is simply the one before.
 import { centered, type CropView, type Photo } from './crop';
+import { keysOf } from './keys';
 import { type Look, plainLook } from './looks';
 import { type Page, pageFor, turned as turnedPage, visibleOf } from './papers';
 import { MAX_PHOTOS, type Place, type TemplateId, templates, templatesFor } from './templates';
@@ -33,6 +34,7 @@ export const idSizes = {
   '50x50': { label: '50 × 50 mm', width: 50, height: 50 },
 } as const;
 export type IdSize = keyof typeof idSizes;
+export const idSizeIds = keysOf(idSizes);
 
 export type Arrangement =
   | { kind: 'template'; id: TemplateId }
@@ -45,7 +47,7 @@ export type Caption = {
   text: string;
   /** Height of a letter as a share of the sheet's shorter side. */
   size: number;
-  color: SheetColor;
+  ink: SheetColor;
   place: (typeof captionPlaces)[number];
 };
 
@@ -62,6 +64,7 @@ export const sheetColors = {
   pink: { label: 'Pink', rgb: [243, 196, 207] },
 } as const satisfies Record<string, { label: string; rgb: readonly [number, number, number] }>;
 export type SheetColor = keyof typeof sheetColors;
+export const sheetColorIds = keysOf(sheetColors);
 
 export type Sheet = {
   paper: PaperId;
@@ -164,6 +167,18 @@ export const changePhoto = (
   ...sheet,
   photos: sheet.photos.map((photo) => (photo.id === id ? change(photo) : photo)),
 });
+
+/** Another photo in the same place, seen from the start and without the old one's looks. */
+export function replacePhoto(sheet: Sheet, id: string, next: Photo & { id: string }): Sheet {
+  const { arrangement } = sheet;
+  return {
+    ...changePhoto(sheet, id, ({ place }) => ({ ...newPhoto(next.id, next), place })),
+    arrangement:
+      'photo' in arrangement && arrangement.photo === id
+        ? { ...arrangement, photo: next.id }
+        : arrangement,
+  };
+}
 
 /** Two photos trade places; each keeps its own look, and is fitted into its new place. */
 export function swapPhotos(sheet: Sheet, a: string, b: string): Sheet {
