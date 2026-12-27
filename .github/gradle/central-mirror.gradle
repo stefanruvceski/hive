@@ -1,0 +1,24 @@
+// For Android builds on a CI runner (.github/workflows/preview-apk.yml), as a Gradle init script.
+// Maven Central answers cloud servers "429 Too Many Requests" for what it doesn't have, and Gradle
+// stops there instead of asking the next repository. Google's public mirror of it answers properly.
+// The plugin portal passes some requests on to Maven Central, so the mirror is asked first.
+def mirror = new URI('https://maven-central.storage-download.googleapis.com/maven2/')
+def swap = { repos ->
+  repos.withType(MavenArtifactRepository).configureEach { repo ->
+    // Some repositories have no address yet when they are added.
+    def address = null
+    try { address = repo.url } catch (NullPointerException ignored) { }
+    if (address?.toString()?.startsWith('https://repo.maven.apache.org/maven2')) repo.url = mirror
+  }
+}
+def first = { repos -> repos.maven { repo -> repo.name = 'CentralMirror'; repo.url = mirror } }
+beforeSettings { settings ->
+  first(settings.buildscript.repositories)
+  settings.pluginManagement.repositories { first(delegate); google(); gradlePluginPortal() }
+  [settings.buildscript.repositories, settings.pluginManagement.repositories, settings.dependencyResolutionManagement.repositories].each(swap)
+}
+allprojects { project ->
+  first(project.buildscript.repositories)
+  swap(project.buildscript.repositories)
+  swap(project.repositories)
+}
