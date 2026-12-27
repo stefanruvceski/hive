@@ -1,5 +1,5 @@
 import { dayOrderOf, daysByte, daysLabel, runsOn, weekdayOf, weekdaysOf } from './day-order';
-import type { RawMeal } from './meal-plan';
+import { type RawMeal, readPlan } from './meal-plan';
 
 const mondayFirst = dayOrderOf('wfkzyy0evslzsmoi')!;
 const sundayFirst = dayOrderOf('xprj7uglkr2bfrab')!;
@@ -18,6 +18,15 @@ describe('day order', () => {
     for (const days of [[0], [0, 1, 2, 3, 4], [5, 6], [0, 1, 2, 3, 4, 5, 6]]) {
       expect(weekdaysOf(daysByte(days, order), order)).toEqual(days);
     }
+  });
+
+  it('is the one measured on the maintainer’s feeder', () => {
+    // Two switched-off meals made in the Tuya app: Monday 11:11 and Tuesday 11:12.
+    const measured = dayOrderOf('ydh1rntzefr5jath');
+    const [monday, tuesday] = readPlan(btoa('\x40\x0b\x0b\x01\x00\x20\x0b\x0c\x01\x00')) ?? [];
+    expect(measured && monday && daysLabel(monday, measured)).toBe('Mon');
+    expect(measured && tuesday && daysLabel(tuesday, measured)).toBe('Tue');
+    expect(measured && weekdaysOf(0x01, measured)).toEqual([6]);
   });
 
   it('is not guessed for a product nobody checked', () => {
