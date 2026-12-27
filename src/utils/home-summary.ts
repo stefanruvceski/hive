@@ -12,13 +12,15 @@ export type HomeSummary =
   | { kind: 'progress'; done: number; total: number; label: string; upNext: UpNextItem[] }
   /**
    * A headline and a line under it. `caption` is a small line above the headline saying what it
-   * is. `ring` adds a small progress ring with `text` beside it (a share
-   * of 0..1 or more); `footnote` is a small note at the bottom end of the widget (a unit).
+   * is. `figure` says the headline is a number or a time of day, drawn big; a headline with a
+   * `footnote` (its unit, small beside it) is one too. `body` may be empty. `ring` adds a small
+   * progress ring with `text` beside it (a share of 0..1 or more).
    */
   | {
       kind: 'message';
       caption?: string;
       headline: string;
+      figure?: boolean;
       body: string;
       label: string;
       ring?: { share: number; text: string };
@@ -56,4 +58,24 @@ export function visibleUpNext<T>(items: readonly T[]): { shown: T[]; more: numbe
   if (items.length <= UP_NEXT_MAX) return { shown: [...items], more: 0 };
   const shown = items.slice(0, UP_NEXT_MAX - 1);
   return { shown, more: items.length - shown.length };
+}
+
+const NBSP = '\u00A0';
+/** A fact longer than this may not fit on a widget's line, so it keeps its ordinary spaces. */
+const WHOLE_FACT_MAX = 22;
+
+/**
+ * A widget's last line, breaking between its facts and not inside one: "Low recovery, 1 ring
+ * closed" wraps after the comma. Facts are what ", " and " · " separate; a line with one fact
+ * wraps like any sentence.
+ */
+export function wholeFacts(body: string): string {
+  const parts = body.split(/(, | · )/);
+  if (parts.length === 1) return body;
+  return parts
+    .map((part, index) => {
+      if (index % 2 === 1) return part === ', ' ? part : `${NBSP}· `;
+      return part.length <= WHOLE_FACT_MAX ? part.replace(/ /g, NBSP) : part;
+    })
+    .join('');
 }

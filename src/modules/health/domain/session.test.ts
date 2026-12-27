@@ -216,8 +216,9 @@ describe('outside the app', () => {
       weights: [{ date: today, kg: 81.4, source: 'watch' }],
     });
     expect(homeSummary(data, today)).toMatchObject({
+      caption: 'Today · 06:00',
       headline: 'Legs',
-      body: 'At 06:00, Recovered, 1 ring closed',
+      body: 'Recovered, 1 ring closed',
     });
     const widgets = widgetContent(data, today);
     expect(widgets.today).toMatchObject({ title: 'Legs', action: 'Start workout' });

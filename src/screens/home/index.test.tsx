@@ -247,7 +247,7 @@ const hiddenRow = (moduleId: string) => ({
 });
 
 describe('Home, Today', () => {
-  it('shows a message widget with a ring beside the name and a footnote at the bottom end', async () => {
+  it('shows a message widget with a ring beside the name and the unit beside the figure', async () => {
     mockModules.push(
       provider('habits', {
         status: 'success',

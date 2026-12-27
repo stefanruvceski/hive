@@ -140,6 +140,8 @@ export const Effects = {
     tileBorderAlpha: '33',
     /** Hex alpha appended to an app tint for a Today progress ring's track. */
     ringTrackAlpha: '2E',
+    /** Hex alpha appended to an app tint for the square behind an emoji in a Today widget. */
+    chipAlpha: '1F',
     switchKnobShadow: '0 2px 6px rgba(0,0,0,0.3)',
     dockHighlight: 'inset 0 1px 0 rgba(255,255,255,0.9)',
     dockShadow: '0 10px 30px rgba(15,23,42,0.15)',
@@ -164,6 +166,7 @@ export const Effects = {
     tileShadow: 'inset 0 1px 0 rgba(255,255,255,0.12), 0 3px 10px rgba(0,0,0,0.45)',
     tileBorderAlpha: '45',
     ringTrackAlpha: '2E',
+    chipAlpha: '24',
     switchKnobShadow: '0 2px 6px rgba(0,0,0,0.3)',
     dockHighlight: 'inset 0 1px 0 rgba(255,255,255,0.28)',
     dockShadow: '0 10px 30px rgba(0,0,0,0.5)',
@@ -319,19 +322,26 @@ export const Layout = {
   today: {
     gap: 10,
     headingInset: 4,
-    widgetGap: 10,
+    /** At least this much between a widget's header row and its text block, which rests on the bottom. */
+    widgetGap: 12,
     labelGap: 6,
     labelGlyph: 14,
     /** The progress ring at the end of the label row, `done/total` beside it. */
-    ring: { size: 20, stroke: 4 },
-    /** Between the ring and its count, and between an item's emoji and name. */
+    ring: { size: 16, stroke: 3 },
+    /** Between the ring and its count, and between the header's two ends. */
     inlineGap: 6,
-    /** Between the rows of things still to do. */
-    listGap: 4,
-    /** A message widget's headline and the line under it. */
+    /** Between the rows of things still to do, and between that list and what is around it. */
+    listGap: 6,
+    /** Between an item's chip and its name. */
+    itemGap: 7,
+    /** The tinted square behind an item's emoji; it grows with the text size. */
+    chip: { size: 18, radius: 6, padding: 2 },
+    /** Between a widget's caption and the headline under it. */
     messageGap: 2,
-    /** Between a message widget's caption and its headline. */
-    captionGap: 12,
+    /** Between the headline and the line under it. */
+    detailGap: 4,
+    /** Between a figure and its unit. */
+    unitGap: 4,
     endSpacer: 8,
     dot: { size: 6, activeWidth: 16, target: { width: 28, height: 20 }, gap: 2, slop: 14 },
     fullWidthAtFontScale: 1.3,

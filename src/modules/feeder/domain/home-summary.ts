@@ -35,10 +35,11 @@ export function feederHomeSummary(
   order: DayOrder | null,
   now: Date,
 ): HomeSummary {
-  const say = (headline: string, body: string, caption?: string): HomeSummary => ({
+  const say = (headline: string, body: string, caption?: string, figure = false): HomeSummary => ({
     kind: 'message',
     ...(caption ? { caption } : {}),
     headline,
+    ...(figure ? { figure } : {}),
     body,
     label: [caption, headline, body].filter(Boolean).join(', '),
   });
@@ -63,5 +64,5 @@ export function feederHomeSummary(
     portionsLabel(next.meal.portions),
     old ? `as of ${readTime(known.readAt, now)}` : null,
   ];
-  return say(timeOf(next.meal), parts.filter(Boolean).join(', '), 'Next meal');
+  return say(timeOf(next.meal), parts.filter(Boolean).join(', '), 'Next meal', true);
 }

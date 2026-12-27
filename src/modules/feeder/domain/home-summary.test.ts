@@ -21,6 +21,7 @@ it('says the next meal', () => {
   expect(says(known())).toMatchObject({
     caption: 'Next meal',
     headline: '17:50',
+    figure: true,
     body: '2 portions',
     label: 'Next meal, 17:50, 2 portions',
   });

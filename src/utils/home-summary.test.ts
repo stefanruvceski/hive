@@ -1,5 +1,5 @@
 import type { HomeAppRow } from './home-groups';
-import { type HomeSummaryResult, todayModules, visibleUpNext } from './home-summary';
+import { type HomeSummaryResult, todayModules, visibleUpNext, wholeFacts } from './home-summary';
 
 const summary = (): HomeSummaryResult => ({ status: 'pending' });
 const modules = [
@@ -42,5 +42,25 @@ describe('visibleUpNext', () => {
     [5, ['a', 'b'], 3],
   ])('%d to do → shows %o and %d more', (count, shown, more) => {
     expect(visibleUpNext(items.slice(0, count))).toEqual({ shown, more });
+  });
+});
+
+// A widget's last line breaks between its facts, not inside one (non-breaking spaces).
+describe('wholeFacts', () => {
+  it.each([
+    ['Low recovery, 1 ring closed', 'Low\u00A0recovery, 1\u00A0ring\u00A0closed'],
+    ['7 receipts · 1 waiting', '7\u00A0receipts\u00A0· 1\u00A0waiting'],
+    // One fact wraps like any sentence.
+    ['Tap to add a card or scan a receipt', 'Tap to add a card or scan a receipt'],
+    // A fact too long for a line still wraps inside.
+    [
+      '2 cards · tap to scan a receipt or add a card',
+      '2\u00A0cards\u00A0· tap to scan a receipt or add a card',
+    ],
+    // A comma inside an amount is not a break between facts.
+    ['You owe 1,900 RSD', 'You owe 1,900 RSD'],
+    ['', ''],
+  ])('%s', (body, expected) => {
+    expect(wholeFacts(body)).toBe(expected);
   });
 });
