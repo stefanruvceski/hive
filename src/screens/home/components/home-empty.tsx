@@ -31,6 +31,8 @@ export function HomeEmpty({ reason }: Props) {
 
   return (
     <ScrollView
+      // No scroll bar on Home, with apps or without (see ../index.tsx).
+      showsVerticalScrollIndicator={false}
       contentContainerStyle={styles.container}
       testID={reason === 'all-hidden' ? 'home-all-hidden' : 'home-empty'}>
       <View aria-hidden importantForAccessibility="no-hide-descendants">

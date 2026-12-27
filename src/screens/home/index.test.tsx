@@ -85,6 +85,16 @@ describe('Home', () => {
     expect(router.push).toHaveBeenCalledWith('/settings');
   });
 
+  it('scrolls without a scroll bar along its edge, with apps and without', async () => {
+    const empty = await render(home);
+    expect(screen.getByTestId('home-empty')).toHaveProp('showsVerticalScrollIndicator', false);
+    await empty.unmount();
+
+    mockModules.push(module('wallet', 'money', 'wallet'));
+    await render(home);
+    expect(screen.getByTestId('home-scroll')).toHaveProp('showsVerticalScrollIndicator', false);
+  });
+
   it('has a Search button that opens the search across apps', async () => {
     await render(home);
     await userEvent.setup().press(screen.getByRole('button', { name: 'Search' }));
