@@ -34,7 +34,11 @@ jest.mock('./data/wait', () => ({ wait: async () => undefined }));
 
 let tuya: FakeTuya;
 const at = (time: string) => jest.setSystemTime(new Date(`2026-12-28T${time}:00`));
-const settle = () => act(async () => void (await jest.advanceTimersByTimeAsync(3000)));
+/** Long enough for everything it does. In two parts: React draws only after the first one ends. */
+const settle = async () => {
+  await act(async () => void (await jest.advanceTimersByTimeAsync(1000)));
+  await act(async () => void (await jest.advanceTimersByTimeAsync(3000)));
+};
 
 beforeEach(async () => {
   jest.useFakeTimers({ advanceTimers: true, now: new Date('2026-12-28T12:00:00') });
@@ -135,6 +139,7 @@ describe('with a connected feeder', () => {
     });
     jest.mocked(getPermissionsAsync).mockResolvedValueOnce({ granted: false } as never);
     const refused = await renderFeeder(<FeederStartupSync />);
+    await waitFor(() => expect(getPermissionsAsync).toHaveBeenCalledTimes(1));
     await settle();
     expect(scheduleNotificationAsync).not.toHaveBeenCalled();
     await refused.unmount();
