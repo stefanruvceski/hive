@@ -28,7 +28,13 @@ type TextType =
   | 'action'
   | 'pill'
   | 'pillRegular'
-  | 'label';
+  | 'label'
+  | 'eyebrow'
+  | 'widgetTitle'
+  | 'figure'
+  | 'unit'
+  | 'detail'
+  | 'item';
 
 export type ThemedTextProps = TextProps & {
   type?: TextType;
@@ -45,6 +51,9 @@ const defaultColor: Partial<Record<TextType, ThemeColor>> = {
   footnote: 'textQuaternary',
   tileLabel: 'textSecondary',
   hint: 'textTertiary',
+  eyebrow: 'textTertiary',
+  unit: 'textTertiary',
+  detail: 'textSecondary',
 };
 
 export function ThemedText({ style, type = 'row', themeColor, tint, ...rest }: ThemedTextProps) {
@@ -179,5 +188,46 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: 600,
+  },
+  /** A Today widget's small line above its headline, saying what the value is. */
+  eyebrow: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: 600,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
+  /** A Today widget's headline in words. */
+  widgetTitle: {
+    fontSize: 17,
+    lineHeight: 21,
+    fontWeight: 700,
+    letterSpacing: -0.2,
+  },
+  /** A Today widget's headline that is a number or a time. */
+  figure: {
+    fontSize: 26,
+    lineHeight: 30,
+    fontWeight: 700,
+    letterSpacing: -0.4,
+    fontVariant: ['tabular-nums'],
+  },
+  /** A figure's unit, and the count beside a widget's progress ring. */
+  unit: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: 600,
+    fontVariant: ['tabular-nums'],
+  },
+  /** The quiet line under a Today widget's headline. */
+  detail: {
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  /** One thing still to do in a Today widget. */
+  item: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: 500,
   },
 });

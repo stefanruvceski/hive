@@ -12,6 +12,7 @@ The approved look of Hive's screens. Implement from here; don't invent screen de
 | [tokens.md](tokens.md)                   | Colors (dark and light), sizes, spacing, type scale          |
 | [canvas/canvas.json](canvas/canvas.json) | Canvas index: every screen, its size and place on the canvas |
 | `canvas/<Screen>.dc.html`                | Each screen's source, byte-identical to the canvas           |
+| [today-widgets.html](today-widgets.html) | Today widgets: every app, both themes, long and short text   |
 
 ## Screens (iteration 3, approved 2026-10-31)
 
@@ -50,6 +51,12 @@ Placeholders in the screens are not product copy: `[AMOUNT]`, `[DESCRIPTION]`, `
   glass cards with radius 26; a 3D figure on today's card, in the workout and on every exercise, main muscles
   red and helping ones orange; a workout shows one exercise at a time with big − / + boxes and a round check.
   Sizes are in `Layout.health`, chart colors in `SleepColors` (`src/constants/theme.ts`).
+- **Today widgets** (approved 2026-12-27 on [today-widgets.html](today-widgets.html); the canvas still
+  shows the first look): one anatomy for every app. A header row (app glyph and name in its tint, a
+  small progress ring and count at the end) and a text block resting on the bottom edge: a caption in
+  small capitals, a headline in words or a big figure with its unit, one quiet line. Habits lists what
+  is still to do, each emoji on a small tinted square. Text is never cut: a widget grows, and the ones
+  beside it with it. Sizes are in [tokens.md](tokens.md) and `Layout.today`.
 - **Feeder** has no canvas yet (decided 2026-12-27: the standard module look now, a design later). It reuses
   the module frame, `Group`, `GlassSurface` rows, `SwipeRow` and `BottomSheet`; its color is lime.
 - Accent teal `#2DD4BF`; light theme uses `#0F766E` for teal text.

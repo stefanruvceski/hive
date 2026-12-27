@@ -94,14 +94,27 @@ settle.
 Section: the heading 4 in from the first widget, then the widget strip and the dots, 10 apart. The strip
 starts where the group grid starts (20 on a 390 pt phone, more on wider screens, so Today and the cards
 line up; #33 review). Widgets are square cards (169, padding 13, radius 30) 12 apart, with an 8 pt
-spacer after the last; they grow taller when their text needs it. Each widget: a label row (app glyph 14
-and app name 13 semibold, both in the app tint, 6 apart) and its content under it, 10 apart. Habits
-(changed in the #33 review from the canvas's 64 pt ring with "done today" beside it): at the end of
-the label row a small progress ring (20, stroke 4, round caps; track = tint at `2E` alpha, the same in
-both themes) and `done/total` (13 semibold, `textSecondary`), 6 apart; under it the habits still to do
-today, by part of the day (emoji and name, body, name in `textSecondary`, 6 apart, rows 4 apart): three
-at most, else two and "+N more" (`textTertiary`); "All done today" (`headline`) when none are left.
-A message widget: headline (`headline` style) with a body line (`textSecondary`) 2 under it. Dots:
+spacer after the last; they grow taller when their text needs it, and the widgets beside one grow
+with it.
+
+Every widget has the same two parts ([today-widgets.html](today-widgets.html), approved 2026-12-27 on
+that mockup; not in the canvas): a header row at the top and a text block that rests on the bottom
+edge, at least 12 apart. Header: app glyph 14 and app name 13 semibold, both in the app tint, 6 apart;
+at the end a progress ring (16, stroke 3, round caps; track = tint at `2E` alpha, the same in both
+themes) and its count (12/16 semibold, tabular, `textSecondary`), 6 apart. Text block, top to bottom:
+
+- a caption saying what the value is (`eyebrow`: 11/14 semibold, uppercase, spacing 0.5, `textTertiary`);
+- 2 under it the headline: words (`widgetTitle`: 17/21 bold, spacing −0.2) or, for a number or a time, a
+  figure (`figure`: 26/30 bold, tabular, spacing −0.4) with its unit beside it on the baseline (12
+  semibold, `textTertiary`, 4 apart; it wraps under the number when the two don't fit);
+- 4 under it one quiet line (`detail`: 12/16, `textSecondary`). It breaks between its facts (after
+  ", " or " · "), never inside a short one.
+
+Habits lists what is still to do today under the caption "Up next", by part of the day: rows 6 apart,
+each an emoji (11) on a square in the app tint (18, radius 6, tint at `24` alpha dark / `1F` light)
+and 7 beside it the name (`item`: 13/18 medium, `text`); three at most, else two and "+N more"
+(`detail`, `textTertiary`); "All done today" (`widgetTitle`) when none are left. Nothing is truncated
+at any text size. Dots:
 one per scroll position (none when everything fits), 6 high, radius 3, 6 wide or 16 wide in `accentStrong`
 for the current page, each in a 28 × 20 button 2 apart, with 14 extra touch area above and below
 (28 × 48, #33). Swiping snaps per card. At text sizes from 1.3× (iOS accessibility sizes, Android
@@ -194,7 +207,10 @@ use the accent teal as its tint (it would read as "selected").
 | Date line                    | 13 semibold, uppercase        | 17                         |
 | Screen title                 | 30 bold, one line             | 40 bold, may wrap          |
 | Section title ("Today")      | 17 semibold                   | 24                         |
-| Widget headline              | 20 bold                       | 28                         |
+| Headline in a card           | 20 bold                       | 28                         |
+| Today widget title           | 17 bold                       | follows Dynamic Type       |
+| Today widget caption         | 11 semibold, uppercase        | follows Dynamic Type       |
+| Today widget detail line     | 12 / 16, `textSecondary`      | follows Dynamic Type       |
 | Widget big number            | 26 bold                       | 38                         |
 | Body / labels                | 13                            | 18–19                      |
 | Group name under a card      | 11 medium, `textQuaternary`   | 17                         |

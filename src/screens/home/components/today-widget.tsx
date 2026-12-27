@@ -5,10 +5,15 @@ import { readerFor } from '@/components/hook-reader';
 import { ThemedText } from '@/components/themed-text';
 import { GlassCard } from '@/components/ui/glass-card';
 import { Icon } from '@/components/ui/icon';
-import { AppTints, Layout } from '@/constants/theme';
-import { useTheme, useThemeName } from '@/hooks/use-theme';
+import { AppTints, type AppTint, Layout } from '@/constants/theme';
+import { useTheme, useThemeEffects, useThemeName } from '@/hooks/use-theme';
 import type { HiveModule } from '@/modules/registry';
-import { type HomeSummary, type HomeSummaryResult, visibleUpNext } from '@/utils/home-summary';
+import {
+  type HomeSummary,
+  type HomeSummaryResult,
+  visibleUpNext,
+  wholeFacts,
+} from '@/utils/home-summary';
 
 import { ProgressRing } from './progress-ring';
 
@@ -31,11 +36,13 @@ function spoken(result: HomeSummaryResult): string {
 }
 
 /**
- * One square widget in Home's Today strip (Main.dc.html, changed in the #33 review): the app's glyph
- * and name in its tint, a small progress ring with done/total at the end of that row, and the things
- * still to do under it. The module's own summary hook gives the content; a summary that is loading
- * or failed shows inside the widget and never holds up the rest of Home; a tap always opens the
- * module. The summary of a locked app is not even read.
+ * One square widget in Home's Today strip (docs/design/tokens.md, Today). Every app's widget has
+ * the same two parts: a header row (the app's glyph and name in its tint, a small progress ring
+ * with its count at the end) and a text block that rests on the bottom edge: a small caption, a
+ * headline in words or a big figure with its unit, and one quiet line. Text is never cut: a widget
+ * grows, and the ones beside it grow with it. The module's own summary hook gives the content; a
+ * summary that is loading or failed shows inside the widget and never holds up the rest of Home; a
+ * tap always opens the module. The summary of a locked app is not even read.
  */
 export function TodayWidget({ module, width, locked, onOpen }: Props) {
   if (locked) return <WidgetCard module={module} width={width} result={null} onOpen={onOpen} />;
@@ -80,33 +87,27 @@ function WidgetCard({ module, width, result, onOpen }: CardProps) {
                 </ThemedText>
               </View>
               {summary?.kind === 'progress' && (
-                <View style={styles.count}>
-                  <ProgressRing done={summary.done} total={summary.total} tint={module.tint} />
-                  <ThemedText type="label" themeColor="textSecondary">
-                    {`${summary.done}/${summary.total}`}
-                  </ThemedText>
-                </View>
+                <Count
+                  share={summary.total > 0 ? summary.done / summary.total : 0}
+                  text={`${summary.done}/${summary.total}`}
+                  tint={module.tint}
+                />
               )}
               {summary?.kind === 'message' && summary.ring && (
-                <View style={styles.count}>
-                  <ProgressRing done={summary.ring.share} total={1} tint={module.tint} />
-                  <ThemedText type="label" themeColor="textSecondary">
-                    {summary.ring.text}
-                  </ThemedText>
-                </View>
+                <Count share={summary.ring.share} text={summary.ring.text} tint={module.tint} />
               )}
             </View>
-            {!result ? (
-              <Locked />
-            ) : summary ? (
-              <SummaryBody summary={summary} />
-            ) : result.status === 'error' ? (
-              <ThemedText type="body" themeColor="textSecondary">
-                {"Can't show today's summary"}
-              </ThemedText>
-            ) : (
-              <Spinner testID={`home-today-${module.id}-loading`} />
-            )}
+            <View>
+              {!result ? (
+                <Locked />
+              ) : summary ? (
+                <SummaryBody id={`home-today-${module.id}`} summary={summary} tint={module.tint} />
+              ) : result.status === 'error' ? (
+                <ThemedText type="detail">{"Can't show today's summary"}</ThemedText>
+              ) : (
+                <Spinner testID={`home-today-${module.id}-loading`} />
+              )}
+            </View>
           </View>
         </GlassCard>
       )}
@@ -114,13 +115,23 @@ function WidgetCard({ module, width, result, onOpen }: CardProps) {
   );
 }
 
+/** The progress ring and the count beside it, at the end of the header row. */
+function Count({ share, text, tint }: { share: number; text: string; tint: AppTint }) {
+  return (
+    <View style={styles.count}>
+      <ProgressRing done={share} total={1} tint={tint} />
+      <ThemedText type="unit" themeColor="textSecondary">
+        {text}
+      </ThemedText>
+    </View>
+  );
+}
+
 function Locked() {
   return (
     <View style={styles.label}>
       <LockGlyph />
-      <ThemedText type="body" themeColor="textSecondary">
-        Locked
-      </ThemedText>
+      <ThemedText type="detail">Locked</ThemedText>
     </View>
   );
 }
@@ -150,50 +161,73 @@ function Spinner({ testID }: { testID: string }) {
   return <ActivityIndicator style={styles.spinner} color={theme.textSecondary} testID={testID} />;
 }
 
-function SummaryBody({ summary }: { summary: HomeSummary }) {
+type BodyProps = {
+  /** The widget's testID: its parts are `<id>-figure` and `<id>-detail`. */
+  id: string;
+  summary: HomeSummary;
+  tint: AppTint;
+};
+
+function SummaryBody({ id, summary, tint }: BodyProps) {
   if (summary.kind === 'message') {
+    // A number or a time is drawn big; a unit sits small beside it, on its baseline.
+    const figure = summary.figure === true || summary.footnote !== undefined;
     return (
-      <View style={styles.messageWrap}>
-        <View style={styles.message}>
-          {summary.caption ? (
-            <ThemedText type="footnote" themeColor="textTertiary">
-              {summary.caption}
-            </ThemedText>
-          ) : null}
-          <ThemedText type="headline" style={summary.caption ? styles.headline : undefined}>
+      <>
+        {summary.caption ? <ThemedText type="eyebrow">{summary.caption}</ThemedText> : null}
+        {figure ? (
+          <View style={[styles.figure, styles.headline]} testID={`${id}-figure`}>
+            <ThemedText type="figure">{summary.headline}</ThemedText>
+            {summary.footnote ? <ThemedText type="unit">{summary.footnote}</ThemedText> : null}
+          </View>
+        ) : (
+          <ThemedText type="widgetTitle" style={styles.headline}>
             {summary.headline}
           </ThemedText>
-          <ThemedText type="body" themeColor="textSecondary">
-            {summary.body}
-          </ThemedText>
-        </View>
-        {summary.footnote ? (
-          <ThemedText type="footnote" themeColor="textTertiary" style={styles.footnote}>
-            {summary.footnote}
+        )}
+        {summary.body ? (
+          <ThemedText type="detail" style={styles.detail} testID={`${id}-detail`}>
+            {wholeFacts(summary.body)}
           </ThemedText>
         ) : null}
-      </View>
+      </>
     );
   }
   if (summary.upNext.length === 0) {
-    return <ThemedText type="headline">All done today</ThemedText>;
+    return <ThemedText type="widgetTitle">All done today</ThemedText>;
   }
   const { shown, more } = visibleUpNext(summary.upNext);
   return (
-    <View style={styles.list}>
-      {shown.map((item) => (
-        <View key={item.id} style={styles.item}>
-          <ThemedText type="body">{item.icon}</ThemedText>
-          <ThemedText type="body" themeColor="textSecondary" style={styles.itemName}>
-            {item.name}
+    <>
+      <ThemedText type="eyebrow">Up next</ThemedText>
+      <View style={styles.list}>
+        {shown.map((item) => (
+          <View key={item.id} style={styles.item}>
+            <Chip tint={tint}>{item.icon}</Chip>
+            <ThemedText type="item" style={styles.itemName}>
+              {item.name}
+            </ThemedText>
+          </View>
+        ))}
+        {more > 0 && (
+          <ThemedText type="detail" themeColor="textTertiary">
+            {`+${more} more`}
           </ThemedText>
-        </View>
-      ))}
-      {more > 0 && (
-        <ThemedText type="body" themeColor="textTertiary">
-          {`+${more} more`}
-        </ThemedText>
-      )}
+        )}
+      </View>
+    </>
+  );
+}
+
+/** An item's emoji on a small square in the app's tint, so a list of them lines up. */
+function Chip({ tint, children }: { tint: AppTint; children: string }) {
+  const scheme = useThemeName();
+  const effects = useThemeEffects();
+  return (
+    <View style={[styles.chip, { backgroundColor: AppTints[tint][scheme] + effects.chipAlpha }]}>
+      <ThemedText type="groupLabel" themeColor="text">
+        {children}
+      </ThemedText>
     </View>
   );
 }
@@ -205,9 +239,10 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     minHeight: Layout.card,
   },
-  // The list starts right under the header row.
+  // The header row at the top, the text block on the bottom edge.
   content: {
     flexGrow: 1,
+    justifyContent: 'space-between',
     gap: Layout.today.widgetGap,
   },
   // App name at the start, the progress ring and count at the end.
@@ -228,31 +263,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Layout.today.inlineGap,
   },
+  headline: {
+    marginTop: Layout.today.messageGap,
+  },
+  // The unit wraps under the number when the two don't fit beside each other.
+  figure: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: Layout.today.unitGap,
+  },
+  detail: {
+    marginTop: Layout.today.detailGap,
+  },
   list: {
+    marginTop: Layout.today.listGap,
     gap: Layout.today.listGap,
   },
   item: {
     flexDirection: 'row',
-    gap: Layout.today.inlineGap,
+    gap: Layout.today.itemGap,
   },
   // Wraps at large text sizes, never truncates.
   itemName: {
     flex: 1,
   },
-  messageWrap: {
-    flexGrow: 1,
-    justifyContent: 'space-between',
-  },
-  message: {
-    gap: Layout.today.messageGap,
-  },
-  // The caption stands apart from the number.
-  headline: {
-    marginTop: Layout.today.captionGap,
-  },
-  // The unit sits at the bottom end, small, not inside the number.
-  footnote: {
-    alignSelf: 'flex-end',
+  // Padded, not sized: it grows with the emoji at larger text sizes.
+  chip: {
+    minWidth: Layout.today.chip.size,
+    minHeight: Layout.today.chip.size,
+    padding: Layout.today.chip.padding,
+    borderRadius: Layout.today.chip.radius,
+    alignItems: 'center',
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
   },
   spinner: {
     alignSelf: 'flex-start',
