@@ -22,6 +22,13 @@ export type Layout = { page: Page; slots: Slot[]; cuts: Line[] };
 
 const shortSide = ({ width, height }: { width: number; height: number }) => Math.min(width, height);
 
+/**
+ * How far a photo at the edge of the paper goes past it, so that no white line is left when a sheet
+ * goes in a little askew. The rest of what the printer cuts off stays empty: a photo drawn to the
+ * end of the page would lose all of it.
+ */
+const BLEED_MM = 1.5;
+
 /** The cell inside the edge, with half the gap taken off where it meets another one. */
 function cellSlot(sheet: Sheet, page: Page, cell: Place, photo: string): Slot {
   const area = visibleOf(page);
@@ -32,8 +39,9 @@ function cellSlot(sheet: Sheet, page: Page, cell: Place, photo: string): Slot {
   // Rounding in thirds must not count as "not at the edge".
   const isStart = (at: number) => at < 1e-6;
   const isEnd = (at: number) => at > 1 - 1e-6;
-  // A photo at the edge of the paper goes on past it, into what the printer cuts off.
-  const past = edge === 0 ? page.lost : { x: 0, y: 0 };
+  const bleed = edge === 0 ? BLEED_MM * pixelsPerMillimetre(sheet.paper, sheet.finish) : 0;
+  // Inside a white border the page ends where the photo does.
+  const past = { x: Math.min(bleed, page.lost.x), y: Math.min(bleed, page.lost.y) };
   const span = (from: number, size: number, start: number, length: number, over: number) => {
     const low = start + from * length + (isStart(from) ? -over : gap);
     const high = start + (from + size) * length + (isEnd(from + size) ? over : -gap);
