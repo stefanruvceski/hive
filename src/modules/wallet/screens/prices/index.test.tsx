@@ -83,6 +83,25 @@ describe('WalletPrices', () => {
     });
   });
 
+  it('offers clear names while some product still has its printed one', async () => {
+    const book = samplePriceBook();
+    jest.mocked(usePriceBook).mockReturnValue(loaded(book));
+    await renderScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('wallet-prices-clear-names'));
+    expect(router.push).toHaveBeenCalledWith('/wallet/clear-names');
+    // Two names are being picked: nothing else to tap beside Merge.
+    await user.press(screen.getByTestId('wallet-prices-merge-mode'));
+    expect(screen.queryByTestId('wallet-prices-clear-names')).toBeNull();
+    await screen.unmount();
+
+    const named = book.products.map((product) => ({ ...product, named: true }));
+    jest.mocked(usePriceBook).mockReturnValue(loaded({ ...book, products: named }));
+    await renderScreen();
+    expect(screen.getByTestId('wallet-prices-merge-mode')).toBeOnTheScreen();
+    expect(screen.queryByTestId('wallet-prices-clear-names')).toBeNull();
+  });
+
   it('renames, merges and unmerges shops', async () => {
     jest
       .mocked(usePriceBook)

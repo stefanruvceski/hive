@@ -30,6 +30,7 @@ describe('useAcceptAnswer', () => {
 
     answer(0)?.onSuccess('before');
     expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledWith('before');
     accept();
     expect(save).toHaveBeenCalledTimes(1);
 

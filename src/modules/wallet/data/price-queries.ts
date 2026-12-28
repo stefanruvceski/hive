@@ -13,9 +13,11 @@ import {
 } from './schema';
 import {
   type AliasGroup,
+  applyNames,
   groupsFromRows,
   merge,
   pair,
+  putBack,
   rename,
   rowsFromGroups,
   unmerge,
@@ -123,14 +125,14 @@ export const useShopGroups = () => useQuery(shopGroupsQuery());
 type Table = typeof walletProductAliases | typeof walletShopAliases;
 
 /** Reads the groups, changes them and writes them back in one transaction: two quick edits never
- * work from the same old list, so neither undoes the other. */
-function update(table: Table, change: (groups: AliasGroup[]) => AliasGroup[]) {
+ * work from the same old list, so neither undoes the other. Returns them as they were before. */
+const update = (table: Table, change: (groups: AliasGroup[]) => AliasGroup[]): AliasGroup[] =>
   getDb().transaction((tx) => {
-    const groups = change(readGroups(table, tx));
+    const before = readGroups(table, tx);
     tx.delete(table).run();
-    for (const row of rowsFromGroups(groups, newId)) tx.insert(table).values(row).run();
+    for (const row of rowsFromGroups(change(before), newId)) tx.insert(table).values(row).run();
+    return before;
   });
-}
 
 function useAliasMutation<V>(table: Table, change: (groups: AliasGroup[], v: V) => AliasGroup[]) {
   const queryClient = useQueryClient();
@@ -151,6 +153,19 @@ export const useRenameProduct = () =>
   );
 export const useUnmergeProduct = () =>
   useAliasMutation(walletProductAliases, (g, key: string) => unmerge(g, key));
+
+type Names = readonly { keys: readonly string[]; name: string }[];
+
+/** Names many products and joins their spellings; resolves with what `usePutNamesBack` needs. */
+export const useSaveClearNames = () =>
+  useAliasMutation(walletProductAliases, (g, names: Names) => applyNames(g, names));
+/** Undo of `useSaveClearNames`: `keys` are all the keys it was given. */
+export const usePutNamesBack = () =>
+  useAliasMutation(
+    walletProductAliases,
+    (g, v: { keys: readonly string[]; before: readonly AliasGroup[] }) =>
+      putBack(g, v.keys, v.before),
+  );
 
 export const useMergeShops = () =>
   useAliasMutation(walletShopAliases, (g, v: Pair) => merge(g, v.a, v.b));
