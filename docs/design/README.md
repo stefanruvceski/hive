@@ -25,7 +25,7 @@ in Settings → Logo (approved 2026-12-28). In this order: Comb, Letter H, Beehi
 Their one source is [assets/logo.json](../../assets/logo.json). The app draws them with `HiveLogo`
 (`HiveMark` inside another `Svg`) and asks `useLogo()` which one. `pnpm logo:render` makes the app icon,
 the splash, the notification icon and the pictures in this folder; `plugins/with-android-app-icons.js`
-makes the other icons during the build ([ADR 0011](../decisions/0011-choose-the-logo.md)). Never edit
+makes the other icons and their pictures for the launch during the build ([ADR 0011](../decisions/0011-choose-the-logo.md)). Never edit
 those pictures by hand.
 
 - A logo stands beside the name: the first-run card on Home, Settings → About, Health's share picture.

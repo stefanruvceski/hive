@@ -447,10 +447,10 @@ export const Layout = {
     mini: { size: 30, radius: 8, glyph: 16 },
   },
   /**
-   * Hive's logo beside its name; `corner` is the tile's radius as a share of its side. `choice`: the
-   * ones to choose from in Settings, the ring around the chosen one, the name under each.
+   * Hive's logo beside its name. `choice`: the ones to choose from in Settings, the ring around the
+   * chosen one, the name under each.
    */
-  logo: { size: 52, corner: 0.225, choice: { size: 48, ring: 3, offset: 3, labelGap: 6 } },
+  logo: { size: 52, choice: { size: 48, ring: 3, offset: 3, labelGap: 6 } },
   /** `row`: a mini-app's list rows and cards (Habits, Money, Wallet), squarer than Home's `list` so a one-line row reads as a card, not a pill. */
   radius: { card: 30, sheet: 38, list: 26, row: 16, dock: 34 },
 } as const;

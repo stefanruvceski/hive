@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { HiveLogo } from '@/components/ui/hive-logo';
+import { HiveLogo, logoCorner } from '@/components/ui/hive-logo';
 import { Layout, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { canChangeAppIcon } from '@/lib/app-icon';
@@ -11,7 +11,7 @@ import { SettingsGroup } from './settings-group';
 
 /** From ~1.5× text four names side by side break inside a word; two in a row fit (as SettingsRow). */
 const WRAP_FONT_SCALE = 1.5;
-const { size, corner, ring, offset, labelGap } = { ...Layout.logo, ...Layout.logo.choice };
+const { size, ring, offset, labelGap } = Layout.logo.choice;
 
 type Props = { logo: LogoId; onChange: (logo: LogoId) => void };
 
@@ -84,7 +84,7 @@ const styles = StyleSheet.create({
   },
   ring: {
     borderWidth: ring,
-    borderRadius: size * corner + offset + ring,
+    borderRadius: size * logoCorner + offset + ring,
     padding: offset,
   },
   name: {

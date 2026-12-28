@@ -22,6 +22,8 @@ const shapesOf: Record<LogoId, Shape[]> = drawings.logos;
 /** An app icon shows the drawing without this much of every side, and so does the tile. */
 const EDGE = 18;
 const TILE = SIDE - 2 * EDGE;
+/** The tile's radius as a share of its side. */
+export const logoCorner = back.corner;
 
 /** SVG ids are global on some renderers, so two logos on one screen must not share them. */
 const useSvgId = () => `logo-${useId().replace(/:/g, '')}`;
@@ -66,7 +68,7 @@ export function HiveMark({ logo, side, ...rest }: { logo: LogoId; side: number }
  */
 export function HiveLogo({ logo, size = Layout.logo.size }: { logo: LogoId; size?: number }) {
   const id = useSvgId();
-  const tile = { x: EDGE, y: EDGE, width: TILE, height: TILE, rx: TILE * Layout.logo.corner };
+  const tile = { x: EDGE, y: EDGE, width: TILE, height: TILE, rx: TILE * logoCorner };
   return (
     <Svg
       width={size}

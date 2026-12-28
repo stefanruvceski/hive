@@ -10,7 +10,7 @@ export const logos = [
 
 export type LogoId = (typeof logos)[number]['id'];
 
-/** Also what the splash and the notifications show, whatever is chosen: they can't change. */
+/** Also what notifications show, and the launch before Android 12, whatever is chosen. */
 export const defaultLogo: LogoId = 'comb';
 
 export const isLogoId = (value: unknown): value is LogoId => logos.some(({ id }) => id === value);
