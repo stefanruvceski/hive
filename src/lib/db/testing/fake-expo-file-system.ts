@@ -1,5 +1,5 @@
-// Jest only, never bundled: the slice of expo-file-system that src/lib/db uses, over the databases
-// of ./node-expo-sqlite.ts and a map of other files:
+// Jest only, never bundled: the slice of expo-file-system that src/lib/db and the files apps keep use,
+// over the databases of ./node-expo-sqlite.ts and a map of other files:
 //
 //   jest.mock('expo-file-system', () => jest.requireActual('@/lib/db/testing/fake-expo-file-system'));
 
@@ -37,6 +37,24 @@ export class File {
     testDatabases.delete(this.path);
     testFiles.delete(this.path);
   }
+  create({ overwrite = false } = {}) {
+    if (this.exists && !overwrite) throw new Error(`${this.path} exists`);
+    testFiles.set(this.path, '');
+  }
+  async write(bytes: Uint8Array) {
+    testFiles.set(this.path, String.fromCharCode(...bytes));
+  }
+  async bytes() {
+    return Uint8Array.from(testFiles.get(this.path) ?? '', (letter) => letter.charCodeAt(0));
+  }
+  async move(to: File, { overwrite = false } = {}) {
+    const content = testFiles.get(this.path);
+    if (content === undefined) throw new Error(`${this.path} does not exist`);
+    if (to.exists && !overwrite) throw new Error(`${to.uri} exists`);
+    testFiles.set(to.path, content);
+    testFiles.delete(this.path);
+    this.path = to.path;
+  }
   rename(name: string) {
     const next = [...this.path.split('/').slice(0, -1), name].join('/');
     const db = testDatabases.get(this.path);
@@ -59,6 +77,11 @@ export class Directory {
     return true;
   }
   create() {}
+  delete() {
+    for (const path of testFiles.keys()) {
+      if (path.startsWith(`${this.path}/`)) testFiles.delete(path);
+    }
+  }
   list() {
     return [...testDatabases.keys(), ...testFiles.keys()]
       .filter((path) => path.split('/').slice(0, -1).join('/') === this.path)
@@ -66,4 +89,7 @@ export class Directory {
   }
 }
 
-export const Paths = { cache: new Directory('/data/cache') };
+export const Paths = {
+  cache: new Directory('/data/cache'),
+  document: new Directory('/data/document'),
+};

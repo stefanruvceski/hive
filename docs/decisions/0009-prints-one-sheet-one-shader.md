@@ -15,7 +15,7 @@ Prints could crop one photo. It should also edit photos and put several on one s
 2. **One shader draws it everywhere** (agent): on screen in a `GLView`, and off screen at 300 dpi for the printer or a shared picture. Lengths are pixels of the page, so a small preview is the same picture. `expo-gl` was in the app already, so this needs no store release.
 3. **The caption is the exception** (agent): OpenGL has no text, so `react-native-svg` draws it over the sheet, and the same drawing is saved as a picture and laid over the print.
 4. **ID photos are measured in millimetres on the paper**, which are not 300 dpi: a borderless print is enlarged. As many as fit are placed, standing or lying, with lines to cut along.
-5. **Photos and unfinished sheets are still not stored.** The copies live in the cache while the editor is open; the history only keeps how many photos were on a sheet.
+5. **Photos and unfinished sheets are still not stored.** The copies live in the cache while the editor is open; the history only keeps how many photos were on a sheet. (Changed by [ADR 0013](0013-prints-history-keeps-pictures.md): it keeps the printed sheet for 30 days.)
 
 ## Consequences
 

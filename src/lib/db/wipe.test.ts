@@ -2,6 +2,7 @@ import { File, Paths } from 'expo-file-system';
 import { shareAsync } from 'expo-sharing';
 
 import { homeGroups, settings } from '@/lib/db/schema';
+import { keptFolder } from '@/lib/kept-files';
 import { storageUsed } from '@/lib/storage';
 
 import { closeDb, getDb } from './client';
@@ -29,6 +30,7 @@ describe('deleteAllData', () => {
     getDb().insert(homeGroups).values({ id: 'mine', name: 'Mine', position: 9 }).run();
     takeSnapshot('daily');
     await shareDatabaseFile(4);
+    new File(keptFolder('prints'), 'j1.view.jpg').create();
 
     await deleteAllData();
 
@@ -36,6 +38,7 @@ describe('deleteAllData', () => {
     expect(getDb().select().from(homeGroups).all()).toEqual(fresh);
     expect(listSnapshots()).toEqual([]);
     expect(new File(Paths.cache, 'hive-database-4.db').exists).toBe(false);
+    expect(keptFolder('prints').list()).toEqual([]);
     // The next start finds a complete database.
     await expect(upgradeDb()).resolves.toBeUndefined();
   });

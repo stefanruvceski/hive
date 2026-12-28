@@ -6,15 +6,30 @@ import { cp1500PrinterAnswer } from '@/lib/ipp/testing/cp1500-answer';
 import { askPrinter, findPrinters, PrinterConnectionError } from '@/lib/local-printer';
 
 import {
+  deletePictures,
+  keepPicture,
+  keptPictures,
+  pageOf,
+  printsWithFiles,
+} from './picture-files';
+import {
   type PrintOrderInput,
+  tidyPictures,
+  useArchivedPrints,
+  useArchivePrints,
   useCancelPrint,
+  useDeletePrints,
   useFollowPrints,
   useNearbyPrinters,
+  usePrint,
+  usePrintAgain,
   usePrinters,
   usePrinterStatus,
   usePrintJobs,
   usePrintPhoto,
   useSavePrinter,
+  useSettlePrint,
+  useUndeletePrints,
 } from './queries';
 import { printsJobs, printsPrinters } from './schema';
 import { newPhoto, newSheet } from '../domain/sheet';
@@ -22,6 +37,13 @@ import { newPhoto, newSheet } from '../domain/sheet';
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
 jest.mock('./sheet-files', () => ({
   renderSheet: jest.fn(async () => Uint8Array.of(0xff, 0xd8)),
+}));
+jest.mock('./picture-files', () => ({
+  deletePictures: jest.fn(),
+  keepPicture: jest.fn(async () => undefined),
+  keptPictures: jest.fn(() => new Map()),
+  pageOf: jest.fn(),
+  printsWithFiles: jest.fn(() => []),
 }));
 jest.mock('@/lib/local-printer', () => ({
   ...jest.requireActual('@/lib/local-printer'),
@@ -148,6 +170,154 @@ describe('printing', () => {
       reason: { kind: 'paper' },
     });
     expect(otherPaper).toEqual([Operation.printer]);
+  });
+});
+
+describe('the picture of a print', () => {
+  it('is kept as the printer got it, the right way up, and shown with the print', async () => {
+    printerSays({ [Operation.print]: accepted });
+    await runMutation(usePrintPhoto, { ...order, sheet: { ...order.sheet, sideways: true } });
+    const [sent] = await jobs();
+    if (!sent) throw new Error('no print');
+    expect(keepPicture).toHaveBeenCalledWith(sent.id, Uint8Array.of(0xff, 0xd8), {
+      paper: 'postcard',
+      finish: 'borderless',
+      sideways: true,
+    });
+    expect(sent.picture).toBeNull();
+
+    jest.mocked(keptPictures).mockReturnValueOnce(new Map([[sent.id, 'file:///view.jpg']]));
+    expect(await jobs()).toMatchObject([{ picture: 'file:///view.jpg' }]);
+  });
+
+  it('is not worth a failed print', async () => {
+    printerSays({ [Operation.print]: accepted });
+    jest.mocked(keepPicture).mockRejectedValueOnce(new Error('no space left'));
+
+    await expect(runMutation(usePrintPhoto, order)).resolves.toBe('printing');
+  });
+
+  it('goes with a print that never reached the printer', async () => {
+    printerSays({ [Operation.print]: off });
+    await expect(runMutation(usePrintPhoto, order)).rejects.toThrow();
+
+    expect(deletePictures).toHaveBeenCalledWith([jest.mocked(keepPicture).mock.calls[0]?.[0]]);
+  });
+});
+
+describe('the list', () => {
+  const add = (id: string, over: Partial<typeof printsJobs.$inferInsert> = {}) =>
+    getDb()
+      .insert(printsJobs)
+      .values({
+        id,
+        printerId: 'p1',
+        copies: 1,
+        finish: 'border',
+        status: 'completed',
+        createdAt: `2026-12-2${id}T10:00:00.000Z`,
+        ...over,
+      })
+      .run();
+  const ids = async () => (await jobs())?.map(({ id }) => id);
+  const archived = async () => (await readQuery(useArchivedPrints))?.map(({ id }) => id);
+
+  it('puts prints away and back, but not one that is still going', async () => {
+    add('1');
+    add('2');
+    add('3', { status: 'printing' });
+
+    await runMutation(useArchivePrints, { ids: ['1', '2', '3'], archived: true });
+    expect(await ids()).toEqual(['3']);
+    expect(await archived()).toEqual(['2', '1']);
+    await runMutation(useArchivePrints, { ids: ['1'], archived: false });
+    expect(await ids()).toEqual(['3', '1']);
+  });
+
+  it('deletes prints, keeps their pictures as long as Undo is there, and takes them back', async () => {
+    jest.useFakeTimers({ doNotFake: ['nextTick', 'queueMicrotask', 'setImmediate'] });
+    add('1', { archivedAt: '2026-12-27T10:00:00.000Z', sideways: true });
+    add('2', { status: 'sending' });
+    const [before] = (await readQuery(useArchivedPrints)) ?? [];
+    jest.mocked(printsWithFiles).mockReturnValue(['1']);
+
+    const deleted = await runMutation(useDeletePrints, ['1', '2']);
+    expect(await archived()).toEqual([]);
+    expect(await ids()).toEqual(['2']);
+    expect(deletePictures).not.toHaveBeenCalled();
+
+    await runMutation(useUndeletePrints, deleted);
+    expect(await readQuery(useArchivedPrints)).toEqual([before]);
+
+    await runMutation(useDeletePrints, ['1']);
+    jest.advanceTimersByTime(60_000);
+    expect(deletePictures).toHaveBeenLastCalledWith(['1']);
+  });
+
+  it('lets pictures go after 30 days, not the prints', async () => {
+    add('1');
+    add('2');
+    jest.mocked(printsWithFiles).mockReturnValue(['1', '2']);
+
+    tidyPictures(Date.parse('2027-01-20T10:00:00.000Z'));
+    expect(deletePictures).toHaveBeenLastCalledWith(['1']);
+    expect(await ids()).toEqual(['2', '1']);
+  });
+
+  it('prints one again as it was, in as many copies as asked', async () => {
+    add('1', { paper: 'card', photos: 4, sideways: true, archivedAt: '2026-12-27T10:00:00.000Z' });
+    const job = await readQuery(() => usePrint('1'));
+    if (!job) throw new Error('no print');
+    expect(job.printer).toMatchObject({ name: 'SELPHY' });
+    jest.mocked(pageOf).mockResolvedValue(Uint8Array.of(0xff, 0xd8, 0xaa));
+
+    // The postcard paper that is in the printer now would cut it off.
+    printerSays({ [Operation.print]: accepted });
+    await expect(runMutation(usePrintAgain, { job, printer, copies: 3 })).rejects.toMatchObject({
+      reason: { kind: 'paper' },
+    });
+
+    const again = { ...job, paper: 'postcard' as const };
+    await expect(runMutation(usePrintAgain, { job: again, printer, copies: 3 })).resolves.toBe(
+      'printing',
+    );
+    expect(await jobs()).toMatchObject([
+      { copies: 3, photos: 4, sideways: true, finish: 'border', archivedAt: null },
+    ]);
+    expect(keepPicture).toHaveBeenLastCalledWith(
+      expect.not.stringMatching(/^1$/),
+      Uint8Array.of(0xff, 0xd8, 0xaa),
+      expect.objectContaining({ sideways: true }),
+    );
+  });
+
+  it('cannot print one again without its picture, and asks the printer nothing', async () => {
+    add('1');
+    const job = await readQuery(() => usePrint('1'));
+    if (!job) throw new Error('no print');
+    jest.mocked(pageOf).mockResolvedValue(null);
+    const asked = printerSays({});
+
+    await expect(runMutation(usePrintAgain, { job, printer, copies: 1 })).rejects.toMatchObject({
+      name: 'PictureGoneError',
+    });
+    expect(asked).toEqual([]);
+    expect(await readQuery(() => usePrint('deleted'))).toBeNull();
+  });
+
+  it('believes the user about a print without an answer, and only about that', async () => {
+    add('1', { status: 'unknown' });
+    add('2', { status: 'unknown' });
+    add('3', { status: 'canceled' });
+
+    await runMutation(useSettlePrint, { id: '1', printed: true });
+    await runMutation(useSettlePrint, { id: '2', printed: false });
+    await runMutation(useSettlePrint, { id: '3', printed: true });
+    expect(await jobs()).toMatchObject([
+      { status: 'canceled' },
+      { status: 'failed' },
+      { status: 'completed' },
+    ]);
   });
 });
 

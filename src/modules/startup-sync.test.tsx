@@ -7,6 +7,7 @@ import { takeDailySnapshot } from '@/lib/db/snapshots';
 import { openTestDatabase } from '@/lib/db/testing';
 import { consume, pending } from '@/lib/events';
 
+import { tidyPictures } from './prints/data/queries';
 import { StartupSync } from './startup-sync';
 import { republishForNewConsumer } from './startup-sync-backfill';
 import { walletReceipts } from './wallet/data/schema';
@@ -17,6 +18,7 @@ jest.mock('@/lib/db/client', () => {
   return { ...actual, optimizeDb: jest.fn() };
 });
 jest.mock('@/lib/db/snapshots', () => ({ takeDailySnapshot: jest.fn(async () => undefined) }));
+jest.mock('./prints/data/queries', () => ({ tidyPictures: jest.fn() }));
 // Each app's own sync is tested in its module.
 jest.mock('./feeder/startup-sync', () => ({ FeederStartupSync: () => null }));
 jest.mock('./habits/startup-sync', () => ({ HabitsStartupSync: () => null }));
@@ -36,6 +38,18 @@ describe('StartupSync', () => {
     await render(<StartupSync />);
     expect(takeDailySnapshot).not.toHaveBeenCalled();
     await act(async () => jest.advanceTimersByTime(10_000));
+    expect(takeDailySnapshot).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets old pictures of prints go, and copies the database although that fails', async () => {
+    jest.mocked(takeDailySnapshot).mockClear();
+    jest.mocked(tidyPictures).mockClear();
+    jest.mocked(tidyPictures).mockImplementationOnce(() => {
+      throw new Error('no such folder');
+    });
+    await render(<StartupSync />);
+    await act(async () => jest.advanceTimersByTime(10_000));
+    expect(tidyPictures).toHaveBeenCalledTimes(1);
     expect(takeDailySnapshot).toHaveBeenCalledTimes(1);
   });
 
