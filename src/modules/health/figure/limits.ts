@@ -39,6 +39,19 @@ export function shoulderTurnRange(elevation: number): Range {
   ];
 }
 
+/**
+ * How far the upper arm may go behind the shoulders, in degrees past the line that runs diagonally out
+ * and back from the shoulder. Up to shoulder height it goes straight back (45) and, hanging, a little
+ * behind the back; higher it stops at that line, or the elbows would meet behind the neck. Straight up
+ * it leans a little over the head.
+ */
+export const armBehindRange = (elevation: number): Range => [
+  -180,
+  elevation < 120
+    ? lerp(50, 0, clamp((elevation - 80) / 40, 0, 1))
+    : lerp(0, 20, clamp((elevation - 120) / 40, 0, 1)),
+];
+
 /** 0 inside the range, growing with the square of the distance outside it. */
 export function strain(value: number, [low, high]: Range, softness: number): number {
   if (value < low) return ((low - value) / softness) ** 2;

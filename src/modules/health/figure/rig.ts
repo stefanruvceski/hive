@@ -655,6 +655,7 @@ export class Rig {
           down: mirror(down, side),
           load: 0.5,
           elbowsUp: move.elbowsUp,
+          behind: move.behind,
           hangs: move.hangs,
           high,
         };
@@ -683,6 +684,7 @@ export class Rig {
         down: mirror(down, side),
         load: (move.hands ?? 'R').includes(side) ? 1 : 0,
         shrug: timeline.number(sided('shrug', side)),
+        behind: move.behind && (move.hands ?? 'R').includes(side),
         hangs: move.hangs ?? move.pulls,
         high,
       };

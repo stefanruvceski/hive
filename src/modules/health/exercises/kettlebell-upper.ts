@@ -1,5 +1,6 @@
 // Kettlebell: presses, rows, pulls, shoulders and arms.
 import {
+  arcs,
   bothSides,
   cleanKeys,
   drive,
@@ -12,6 +13,8 @@ import {
 } from './build';
 import {
   at,
+  behindHead,
+  bentOver,
   bridge,
   dip,
   feet,
@@ -32,6 +35,7 @@ import {
   stand,
   topR,
   tops,
+  wings,
 } from './poses';
 import type { Exercise } from './types';
 
@@ -57,6 +61,11 @@ const up = (from: Pose, middle: Pose, to: Pose, rest: Parameters<typeof sequence
     0.4,
     rest,
   );
+/** Lying: both hands go over the head with almost straight arms, `back` degrees from above the chest. */
+const overChest = (back: number) => {
+  const angle = (back * Math.PI) / 180;
+  return at.chest(0, 0.01 + 0.64 * Math.sin(angle), 0.58 * Math.cos(angle));
+};
 const leftRack: Pose = { handL: at.rack, palmL: 5, swingL: 148 };
 const leftMid: Pose = { handL: at.chest(0.22, 0.25, 0.13), palmL: 0, swingL: 150 };
 const leftTop: Pose = { handL: at.overhead, palmL: 0, swingL: 150 };
@@ -668,10 +677,9 @@ const chests: readonly Exercise[] = [
       'Lower it behind your head with almost straight arms.',
       'Pull it back without lifting the ribs.',
     ],
-    move: reps(
-      { ...lie, both: at.chest(0, 0.02, 0.56) },
-      { ...lie, both: at.chest(0, 0.52, 0.25) },
-      {},
+    move: arcs(
+      (down) => ({ ...lie, both: overChest(3 + 67 * down) }),
+      { down: 1.4, hold: 0.25, up: 1.05, rest: 0.5 },
       { hold: 'horns', behind: true, ...mat },
     ),
   },
@@ -1129,9 +1137,9 @@ const shoulders: readonly Exercise[] = [
     ],
     move: lifts(
       { ...stand, hand: at.reach(12, 82, 0.99), palm: -45, ...feet(0.15) },
-      { ...stand, hand: at.reach(84, 76, 1), palm: -55 },
+      { ...stand, hand: at.reach(84, 76, 1), palm: -33 },
       { hold: 0.4 },
-      two,
+      { ...two, hangs: true },
     ),
   },
   {
@@ -1166,11 +1174,10 @@ const shoulders: readonly Exercise[] = [
       'Open the arms to the sides like wings.',
       'Pause, then lower slowly.',
     ],
-    move: lifts(
-      { ...bent, hand: at.reach(3, 40, 0.98), palm: 0, ...feet(0.16, 10) },
-      { ...bent, hand: at.chest(0.72, -0.02, 0.16), palm: -10 },
+    move: arcs(
+      (up) => ({ ...bentOver, hand: wings(3 + 80 * up), palm: 50 * up, ...feet(0.16, 10) }),
       { hold: 0.4 },
-      { ...two },
+      { ...two, hangs: true },
     ),
   },
   {
@@ -1335,9 +1342,8 @@ const arms: readonly Exercise[] = [
       'Lower it behind your neck, elbows pointing forward.',
       'Straighten the arms without arching.',
     ],
-    move: lifts(
-      { ...stand, both: at.chest(0, 0.42, -0.14), ...feet(0.15) },
-      { ...stand, both: at.reach(178, 0, 1.02) },
+    move: arcs(
+      (up) => ({ ...stand, both: behindHead(120 * (1 - up)), ...feet(0.15) }),
       {},
       { hold: 'horns', behind: true },
     ),

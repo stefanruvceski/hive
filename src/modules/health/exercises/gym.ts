@@ -1,7 +1,9 @@
 // Dumbbells and barbell, for days without a bell.
-import { lifts, reps } from './build';
+import { arcs, lifts, reps } from './build';
 import {
   at,
+  behindHead,
+  bentOver,
   feet,
   freeLeft,
   type Pose,
@@ -10,6 +12,7 @@ import {
   splitUp,
   squat,
   stand,
+  wings,
 } from './poses';
 import type { Exercise } from './types';
 
@@ -145,9 +148,8 @@ const dumbbells: readonly Exercise[] = [
       'Open the arms to the sides, thumbs forward.',
       'Lower without swinging.',
     ],
-    move: lifts(
-      { ...bent, hand: at.reach(3, 40, 0.98), palm: 0, ...feet(0.16, 10) },
-      { ...bent, hand: at.chest(0.72, -0.02, 0.16), palm: -10 },
+    move: arcs(
+      (up) => ({ ...bentOver, hand: wings(3 + 80 * up), palm: 50 * up, ...feet(0.16, 10) }),
       { hold: 0.4 },
       pair,
     ),
@@ -224,11 +226,16 @@ const dumbbells: readonly Exercise[] = [
       'Lower it behind the neck.',
       'Straighten the arm.',
     ],
-    move: lifts(
-      { ...stand, handR: at.chest(0.2, 0.29, 0), palmR: 0, ...freeLeft, ...feet(0.15) },
-      { ...stand, handR: at.reach(178, 4, 1.3), palmR: 0 },
+    move: arcs(
+      (up) => ({
+        ...stand,
+        handR: behindHead(120 * (1 - up), 0.1 + 0.08 * up),
+        palmR: 0,
+        ...freeLeft,
+        ...feet(0.15),
+      }),
       {},
-      { gear: 'dumbbell' },
+      { gear: 'dumbbell', behind: true },
     ),
   },
   {

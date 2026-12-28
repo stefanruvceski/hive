@@ -150,21 +150,21 @@ const pushes: readonly Exercise[] = [
     ],
     move: reps(
       {
-        hip: [0, 0.5, 0.06],
+        hip: [0, 0.615, 0.1],
         pelvis: [-4, 0, 0],
         spine: [2, 0, 0],
         head: [0, 0, 0],
-        hand: at.room(0.23, 0.475, -0.03),
+        hand: at.room(0.23, 0.475, -0.05),
         palm: -40,
         wrist: -40,
         grip: 0.4,
         foot: [0.15, 0.5, 6],
       },
       {
-        hip: [0, 0.27, 0.08],
+        hip: [0, 0.36, 0.11],
         pelvis: [-2, 0, 0],
         spine: [4, 0, 0],
-        hand: at.room(0.23, 0.475, -0.03),
+        hand: at.room(0.23, 0.475, -0.05),
       },
       {},
       {

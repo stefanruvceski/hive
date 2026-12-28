@@ -2,7 +2,7 @@
 // Given where the hand is, it finds how a person would hold the elbow, shoulder and forearm.
 import { Euler, Quaternion, Vector3 } from 'three';
 
-import { limits, shoulderTurnRange, strain } from './limits';
+import { armBehindRange, limits, shoulderTurnRange, strain } from './limits';
 import { clamp, DEG, eased, lerp, turnBetween, vec, without } from './math';
 
 /** What fixes the hand's rotation. */
@@ -29,6 +29,8 @@ export type ArmTask = {
   hangs?: boolean;
   /** The elbows are held up in front (front squat). */
   elbowsUp?: boolean;
+  /** The weight goes behind the head: the elbows point up, no wider than the shoulders. */
+  behind?: boolean;
   /** The shoulder pulled up, in degrees. */
   shrug?: number;
   /** Thighs and shins: the arm goes around them. */
@@ -39,6 +41,8 @@ export type ArmTask = {
 
 export type ArmAngles = {
   elevation: number;
+  /** How far the upper arm is behind the shoulders (`armBehindRange`). */
+  armBehind: number;
   shoulderTurn: number;
   elbow: number;
   forearm: number;
@@ -80,6 +84,8 @@ export type ArmShape = {
 const DOWN = vec(0, -1, 0);
 const OUT = vec(1, 0, 0);
 const FORWARD = vec(0, 0, 1);
+/** Square to the line that runs out and back from the shoulder. */
+const DIAGONAL = vec(1, 0, 1).normalize();
 /** Fully stretched, minus a hair, so the elbow always knows which way it folds. */
 export const STRETCH = 0.9985;
 /** An elbow locks gently over this much of the arm's length, in metres. */
@@ -98,6 +104,9 @@ const lengthIn = (head: typeof HEAD, elbow: Vector3, wrist: Vector3, share: numb
 
 /** How near to the middle of the body an elbow comes. */
 const MIDLINE = 0.06;
+
+/** An elbow this far from the middle is right in front of (or above) its shoulder. */
+const SHOULDER_WIDE = 0.18;
 
 /** Half the thickness of a forearm. */
 const ARM_THICK = 0.035;
@@ -199,6 +208,7 @@ function anglesOf(
   const neutralPalm = vec().crossVectors(upper, fold).normalize();
   return {
     elevation: Math.acos(clamp(-upper.y, -1, 1)) / DEG,
+    armBehind: Math.asin(clamp(-upper.dot(DIAGONAL), -1, 1)) / DEG,
     shoulderTurn: -turnBetween(reference, fold, upper),
     elbow: Math.acos(clamp(upper.dot(fore), -1, 1)) / DEG,
     forearm: -turnBetween(neutralPalm, without(hand.palm, fore).normalize(), fore),
@@ -215,11 +225,12 @@ function easyTurn(elevation: number, upper: Vector3) {
 }
 
 function costOf(task: ArmTask, angles: ArmAngles, elbow: Vector3, wrist: Vector3, upper: Vector3) {
-  const { elevation, shoulderTurn, forearm, wristSide, wristFlex } = angles;
+  const { elevation, armBehind, shoulderTurn, forearm, wristSide, wristFlex } = angles;
   const forced = task.hand.kind === 'free' ? 0 : forearm;
   let cost =
     0.55 * ((shoulderTurn - easyTurn(elevation, upper)) / 70) ** 2 +
     40 * strain(shoulderTurn, shoulderTurnRange(elevation), 20) +
+    40 * strain(armBehind, armBehindRange(elevation), 20) +
     0.5 * (forced / 75) ** 2 +
     10 * strain(forearm, limits.forearm, 20) +
     0.35 * (wristSide / 20) ** 2 +
@@ -252,6 +263,8 @@ function costOf(task: ArmTask, angles: ArmAngles, elbow: Vector3, wrist: Vector3
   if (elbow.z > 0 && elbow.x < MIDLINE) cost += 30 * ((MIDLINE - elbow.x) / MIDLINE) ** 2;
   // A bar on the front of the shoulders: the elbows point forward and keep it from rolling off.
   if (task.elbowsUp) return cost + 6 * (Math.max(0, 0.32 - elbow.z) / 0.1) ** 2;
+  // Behind the head the elbow cannot be under the weight: the upper arm stays up beside the ear.
+  if (task.behind) return cost + 3 * (Math.max(0, elbow.x - SHOULDER_WIDE) / 0.05) ** 2;
   // Under a weight the elbow stays in line with the hand, which spares the shoulder.
   if (task.load) {
     // Pulled up to the chin the elbows end level with it, not over the head.

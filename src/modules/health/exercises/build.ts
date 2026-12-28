@@ -47,6 +47,30 @@ export const lifts = (
   rest: Omit<Move, 'keys' | 'duration'> = {},
 ): Move => reps(from, to, { down: 1.05, hold: 0.35, up: 1.35, rest: 0.35, ...pace }, rest);
 
+/** How far a hand is after a quarter, half and three quarters of the way, starting and ending at rest. */
+const EASED = [0.156, 0.5, 0.844] as const;
+
+/**
+ * `lifts` for a hand that goes around a joint: between two keys it would cut the corner, and the elbow
+ * would bend and stretch again on the way. `path` gives the pose for a share of the way, 0 to 1.
+ */
+export const arcs = (
+  path: (share: number) => Pose,
+  { down = 1.05, hold = 0.35, up = 1.35, rest = 0.35 }: Pace = {},
+  rest_: Omit<Move, 'keys' | 'duration'> = {},
+): Move =>
+  sequence(
+    [
+      [0, path(0), 0.4],
+      ...EASED.map((share) => [down / 4, path(share), 0.4 + 0.45 * share] as const),
+      [down / 4, path(1), 0.85],
+      [hold, path(1), 1],
+      ...EASED.map((share) => [up / 4, path(1 - share), 1 - 0.45 * share] as const),
+    ],
+    up / 4 + rest,
+    rest_,
+  );
+
 /** Any number of positions, each reached `after` seconds from the one before; it ends as it began. */
 export function sequence(
   steps: readonly (readonly [after: number, pose: Pose, effort?: number])[],
