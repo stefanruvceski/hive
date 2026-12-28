@@ -1,6 +1,6 @@
-# Prints: opens from its Home card, offers to find the printer, and turns down an address that is
-# not one. The editor opens only with a photo, and Maestro cannot drive the photo picker or share a
-# photo to Hive; printing needs a real SELPHY and paper.
+# Prints: opens from its Home card, leads to the archived prints, offers to find the printer, and
+# turns down an address that is not one. The editor opens only with a photo, and Maestro cannot drive
+# the photo picker or share a photo to Hive; printing needs a real SELPHY and paper.
 appId: com.ruvceski.hive.dev
 tags:
   - prints
@@ -8,6 +8,16 @@ tags:
 - launchApp
 - tapOn:
     id: 'home-open-prints'
+- assertVisible:
+    id: 'prints-screen'
+- tapOn:
+    id: 'prints-menu'
+- tapOn:
+    id: 'prints-archived'
+- assertVisible:
+    id: 'prints-archive-screen'
+- tapOn:
+    id: 'prints-archive-back'
 - assertVisible:
     id: 'prints-screen'
 - runFlow:

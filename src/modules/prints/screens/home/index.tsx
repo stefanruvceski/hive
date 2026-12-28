@@ -1,20 +1,20 @@
 import { router } from 'expo-router';
-import { FlatList, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { EmptyState } from '@/components/ui/empty-state';
-import { LinkRow, Group } from '@/components/ui/form-fields';
-import { GlassSurface } from '@/components/ui/glass-surface';
+import { Group, LinkRow } from '@/components/ui/form-fields';
 import { ModuleScreen } from '@/components/ui/module-screen';
+import { OverflowMenu, type OverflowMenuItem } from '@/components/ui/overflow-menu';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { QueryGate } from '@/components/ui/query-gate';
 import { showSnackbar } from '@/components/ui/snackbar';
 import { TextButton } from '@/components/ui/text-button';
-import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { canReachPrinters } from '@/lib/local-printer';
-import { formatDate } from '@/utils/format-date';
 
+import { PrintList } from '../../components/print-list';
+import { useListActions } from '../../components/use-list-actions';
 import {
   type Printer,
   type PrintJob,
@@ -24,32 +24,32 @@ import {
   usePrinterStatus,
   usePrintJobs,
 } from '../../data/queries';
-import { storedProblemText } from '../../domain/errors';
-import { orderText, statusText } from '../../domain/job-text';
+import { isGoing } from '../../domain/job-text';
 import { printerStatusText } from '../../domain/status-text';
 
 /** Prints' entry screen: the printer, a new print, and everything printed so far. */
 export function PrintsHome() {
-  const insets = useSafeAreaInsets();
   const printers = usePrinters();
   const jobs = usePrintJobs();
   useFollowPrints(jobs.data?.some(isGoing) ?? false);
   return (
-    <ModuleScreen id="prints" title="Prints" scrolls={false}>
+    <ModuleScreen
+      id="prints"
+      title="Prints"
+      scrolls={false}
+      trailing={<Tidy ended={jobs.data?.filter((job) => !isGoing(job)) ?? []} />}>
       <QueryGate queries={[printers, jobs]} id="prints">
-        <FlatList
-          data={jobs.data}
-          keyExtractor={keyExtractor}
-          renderItem={renderItem}
-          contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + Spacing.five }]}
-          ListHeaderComponent={<Start printer={printers.data?.[0]} />}
-          ListEmptyComponent={
+        <PrintList
+          prints={jobs.data}
+          header={<Start printer={printers.data?.[0]} />}
+          empty={
             <EmptyState
               title="No prints yet"
               description="Photos you print on your SELPHY show up here."
               testID="prints-empty"
             />
           }
+          under={(job) => <Cancel job={job} />}
           testID="prints-list"
         />
       </QueryGate>
@@ -57,7 +57,27 @@ export function PrintsHome() {
   );
 }
 
-const isGoing = ({ status }: PrintJob) => status === 'sending' || status === 'printing';
+/** What keeps the list short. */
+function Tidy({ ended }: { ended: PrintJob[] }) {
+  const { archive } = useListActions();
+  const items: OverflowMenuItem[] = [
+    {
+      label: 'Archived prints',
+      icon: { ios: 'archivebox', android: 'archive', web: 'archive' },
+      onPress: () => router.push('/prints/archive'),
+      testID: 'prints-archived',
+    },
+  ];
+  if (ended.length > 0) {
+    items.unshift({
+      label: 'Archive all finished',
+      icon: { ios: 'checkmark.circle', android: 'done_all', web: 'done_all' },
+      onPress: () => archive(ended.map(({ id }) => id)),
+      testID: 'prints-archive-finished',
+    });
+  }
+  return <OverflowMenu label="More actions" items={items} testID="prints-menu" />;
+}
 
 const openPrinter = () => router.push('/prints/printer');
 
@@ -104,63 +124,26 @@ function Start({ printer }: { printer: Printer | undefined }) {
   );
 }
 
-const keyExtractor = (item: PrintJob) => item.id;
-const renderItem = ({ item }: { item: PrintJob }) => <JobRow job={item} />;
-
-function JobRow({ job }: { job: PrintJob }) {
+function Cancel({ job }: { job: PrintJob }) {
   const cancel = useCancelPrint();
+  if (job.status !== 'printing' || job.printerJobId === null) return null;
   const stop = () =>
     cancel.mutate(job, {
       onError: () =>
         showSnackbar({ message: 'Could not reach the printer to stop it.', tone: 'error' }),
     });
   return (
-    // No blur: one per row of a scrolling list costs frames.
-    <GlassSurface
-      kind="glass"
-      blur={false}
-      radius={Layout.radius.row}
-      style={styles.row}
-      testID={`prints-job-${job.id}`}>
-      <ThemedText aria-live={isGoing(job) ? 'polite' : undefined}>
-        {statusText[job.status]}
-      </ThemedText>
-      <ThemedText type="footnote" themeColor="textSecondary">
-        {`${orderText(job)} · ${formatDate(job.createdAt)}`}
-      </ThemedText>
-      {job.problem ? (
-        <ThemedText type="footnote" themeColor="danger">
-          {storedProblemText(job.problem)}
-        </ThemedText>
-      ) : null}
-      {job.status === 'unknown' ? (
-        <ThemedText type="footnote" themeColor="textSecondary">
-          The connection was lost, so Hive does not know whether it was printed.
-        </ThemedText>
-      ) : null}
-      {job.status === 'printing' && job.printerJobId !== null ? (
-        <TextButton
-          label="Cancel"
-          align="start"
-          onPress={stop}
-          disabled={cancel.isPending}
-          testID={`prints-cancel-${job.id}`}
-        />
-      ) : null}
-    </GlassSurface>
+    <TextButton
+      label="Cancel"
+      align="start"
+      onPress={stop}
+      disabled={cancel.isPending}
+      testID={`prints-cancel-${job.id}`}
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  list: {
-    flexGrow: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    paddingHorizontal: Layout.screenMargin,
-    gap: Spacing.two,
-  },
   start: { gap: Spacing.three, paddingBottom: Spacing.three },
   status: { paddingBottom: Spacing.two },
-  row: { padding: Spacing.three },
 });

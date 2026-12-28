@@ -1,12 +1,15 @@
-import { render, screen, userEvent } from '@testing-library/react-native';
+import { act, render, screen, userEvent } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { hideSnackbar, SnackbarHost } from '@/components/ui/snackbar';
 import { canReachPrinters } from '@/lib/local-printer';
 
 import { PrintsHome } from './index';
 import {
+  useArchivePrints,
   useCancelPrint,
+  useDeletePrints,
   useFollowPrints,
   usePrinters,
   usePrinterStatus,
@@ -23,8 +26,11 @@ jest.mock('@/lib/local-printer', () => ({
 jest.mock('expo-router', () => ({ router: { push: jest.fn(), back: jest.fn() } }));
 
 const cancel = jest.fn();
+const archive = jest.fn();
+const remove = jest.fn();
 beforeEach(() => {
   jest.clearAllMocks();
+  hideSnackbar();
   jest.mocked(canReachPrinters).mockReturnValue(true);
   jest.mocked(usePrinters).mockReturnValue(loaded([printer]));
   jest
@@ -32,12 +38,15 @@ beforeEach(() => {
     .mockReturnValue(loaded({ state: 'ready', problem: null, paper: 'postcard' }));
   jest.mocked(usePrintJobs).mockReturnValue(loaded([]));
   jest.mocked(useCancelPrint).mockReturnValue(mutation(cancel));
+  jest.mocked(useArchivePrints).mockReturnValue(mutation(archive));
+  jest.mocked(useDeletePrints).mockReturnValue(mutation(remove));
 });
 
 const renderScreen = () =>
   render(
     <SafeAreaProvider initialMetrics={metrics}>
       <PrintsHome />
+      <SnackbarHost />
     </SafeAreaProvider>,
   );
 
@@ -90,6 +99,54 @@ describe('PrintsHome', () => {
     expect(screen.queryByTestId('prints-cancel-j1')).not.toBeOnTheScreen();
     await userEvent.setup().press(screen.getByTestId('prints-cancel-j2'));
     expect(cancel).toHaveBeenCalledWith(going, expect.anything());
+  });
+
+  it('opens a print, and puts it away or deletes it with a swipe', async () => {
+    jest
+      .mocked(usePrintJobs)
+      .mockReturnValue(loaded([job({ picture: 'file:///kept/j1.view.jpg' }), job({ id: 'j2' })]));
+    await renderScreen();
+    const user = userEvent.setup();
+
+    expect(screen.getByTestId('prints-picture-j1')).toBeOnTheScreen();
+    expect(screen.queryByTestId('prints-picture-j2')).not.toBeOnTheScreen();
+    // In the time of the phone: Belgrade.
+    expect(screen.getByTestId('prints-open-j1')).toHaveTextContent(/2 copies.*14:34/);
+    await user.press(screen.getByTestId('prints-open-j1'));
+    expect(router.push).toHaveBeenCalledWith({
+      pathname: '/prints/job/[id]',
+      params: { id: 'j1' },
+    });
+
+    await user.press(screen.getByTestId('prints-swipe-j1-edit', { includeHiddenElements: true }));
+    expect(archive).toHaveBeenLastCalledWith({ ids: ['j1'], archived: true }, expect.anything());
+    await act(() => archive.mock.calls[0]?.[1].onSuccess());
+    await user.press(screen.getByTestId('snackbar-action'));
+    expect(archive).toHaveBeenLastCalledWith({ ids: ['j1'], archived: false }, expect.anything());
+
+    await user.press(
+      screen.getByTestId('prints-swipe-j2-archive', { includeHiddenElements: true }),
+    );
+    expect(remove).toHaveBeenLastCalledWith(['j2'], expect.anything());
+    await act(() => remove.mock.calls[0]?.[1].onError());
+    expect(screen.getByTestId('snackbar')).toHaveTextContent(/not saved/);
+  });
+
+  it('archives everything that has ended at once, and leads to the archive', async () => {
+    const going = job({ id: 'j3', status: 'printing', finishedAt: null });
+    jest.mocked(usePrintJobs).mockReturnValue(loaded([going, job(), job({ id: 'j2' })]));
+    await renderScreen();
+    const user = userEvent.setup();
+
+    await user.press(screen.getByTestId('prints-menu'));
+    await user.press(screen.getByTestId('prints-archive-finished'));
+    expect(archive).toHaveBeenCalledWith({ ids: ['j1', 'j2'], archived: true }, expect.anything());
+    await act(() => archive.mock.calls[0]?.[1].onSuccess());
+    expect(screen.getByTestId('snackbar')).toHaveTextContent(/2 prints archived/);
+
+    await user.press(screen.getByTestId('prints-menu'));
+    await user.press(screen.getByTestId('prints-archived'));
+    expect(router.push).toHaveBeenCalledWith('/prints/archive');
   });
 
   it('says that an iPhone cannot print yet', async () => {

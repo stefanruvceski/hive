@@ -2,7 +2,8 @@ import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 // Prints tables. Every table name starts with `prints_` so modules never collide in hive.db.
 // After changing this file run `pnpm db:generate` and commit the new migration (07 §8).
-// Photos are never stored: a job keeps what was asked for and how it ended.
+// A job keeps what was asked for and how it ended. The picture of the sheet is a file beside the
+// database, for 30 days (picture-files.ts, docs/decisions/0013).
 
 /** Stored by value — never rename. */
 export const finishes = ['borderless', 'border'] as const;
@@ -50,11 +51,15 @@ export const printsJobs = sqliteTable(
     /** How many different photos were on the sheet. */
     photos: integer('photos').notNull().default(1),
     finish: text('finish', { enum: finishes }).notNull(),
+    /** The sheet lay on its side; its page was turned for the printer. */
+    sideways: integer('sideways', { mode: 'boolean' }).notNull().default(false),
     status: text('status', { enum: jobStatuses }).notNull(),
     /** The printer's own reason when it failed, e.g. `media-jam-error`. */
     problem: text('problem'),
     createdAt: text('created_at').notNull(),
     finishedAt: text('finished_at'),
+    /** When it was put away from the list; null while it is in it. */
+    archivedAt: text('archived_at'),
   },
   (table) => [index('prints_jobs_created_at').on(table.createdAt)],
 );

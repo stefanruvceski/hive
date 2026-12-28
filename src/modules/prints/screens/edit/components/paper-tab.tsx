@@ -3,17 +3,14 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { Chips, Group } from '@/components/ui/form-fields';
 import { SegmentedControl } from '@/components/ui/segmented-control';
-import { StepButton } from '@/components/ui/step-button';
 import { Spacing } from '@/constants/theme';
 
+import { Copies } from '../../../components/copies';
 import { finishes, type PaperId, paperIds } from '../../../data/schema';
 import { finishText } from '../../../domain/job-text';
 import { papers } from '../../../domain/papers';
 import type { Sheet } from '../../../domain/sheet';
 import type { ChangeSheet } from '../use-sheet';
-
-/** One cassette of postcards. */
-const MAX_COPIES = 18;
 
 const paperOptions = paperIds.map((id) => ({ value: id, label: papers[id].label }));
 const finishOptions = finishes.map((id) => ({ value: id, label: finishText[id] }));
@@ -69,32 +66,11 @@ export function PaperTab({ sheet, loaded, copies, onCopies, onChange }: Props) {
         onChange={(next) => onChange((s) => ({ ...s, finish: next }))}
         testID="prints-edit-finish"
       />
-      <Group title="Copies">
-        <View style={styles.steps}>
-          <StepButton
-            label="Fewer copies"
-            glyph="−"
-            disabled={copies <= 1}
-            onPress={() => onCopies(copies - 1)}
-            testID="prints-edit-fewer"
-          />
-          <ThemedText type="headline" aria-live="polite" testID="prints-edit-copies">
-            {copies}
-          </ThemedText>
-          <StepButton
-            label="More copies"
-            glyph="+"
-            disabled={copies >= MAX_COPIES}
-            onPress={() => onCopies(copies + 1)}
-            testID="prints-edit-more"
-          />
-        </View>
-      </Group>
+      <Copies copies={copies} onChange={onCopies} idPrefix="prints-edit" />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   tab: { gap: Spacing.three },
-  steps: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });

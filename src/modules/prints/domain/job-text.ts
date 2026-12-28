@@ -10,6 +10,10 @@ export const statusText = {
   unknown: 'Check the printer',
 } satisfies Record<JobStatus, string>;
 
+/** Not ended yet: it is followed, and can still be stopped. */
+export const isGoing = ({ status }: { status: JobStatus }): boolean =>
+  status === 'sending' || status === 'printing';
+
 export const finishText = {
   borderless: 'Borderless',
   border: 'White border',

@@ -7,6 +7,7 @@ No UI, hooks-with-UI, screen or module imports here (lint enforces the layer). E
 - **`events/`** — the outbox between modules ([ADR 0003](../../docs/decisions/0003-module-events-outbox.md)).
 - **`background-task.ts`** — work while Hive is closed, Android only: one job for the whole app, defined in `index.ts` ([ADR 0010](../../docs/decisions/0010-background-checks.md)). `background-task.android.ts` is the only file that uses the library.
 - **`error-log.ts`** — `logAppError(source, error)`: the last 200 errors, on the phone only, cleaned of links and values. It never throws. Never put a user's text in `source`.
+- **`kept-files.ts`** — `keptFolder(app)`: files an app keeps beside the database (pictures of prints, [ADR 0013](../../docs/decisions/0013-prints-history-keeps-pictures.md)). Not in a backup; "delete everything" takes them all.
 - **`storage.ts`** — what the database and its copies take.
 - **`api.ts`** — the only `fetch` in client code (remote integrations; no feature uses it for core data). `remote()` is for services with the user's own key: the caller reads the status, cookies are off, and a redirect is an error. Typed `api<T>()`, `ApiError(status, message)`, default timeout, `AbortSignal` passthrough. Cross-cutting concerns (auth header, tracing) go here, not at call sites.
 - **`service-error.ts`** — `ServiceError`: a failure of a connected service, worded for the user; `serviceMessage()` words every other one.

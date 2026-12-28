@@ -30,6 +30,14 @@ export class NotSelphyError extends Error {
   }
 }
 
+/** The page of a print is no longer on the phone, so it cannot be sent again. */
+export class PictureGoneError extends Error {
+  constructor() {
+    super('The picture is gone');
+    this.name = 'PictureGoneError';
+  }
+}
+
 export const problemText = {
   'paper-jam': 'Paper is jammed. Switch the printer off and on, then take the paper out.',
   'no-paper': 'No paper. Fill the paper cassette.',
@@ -54,6 +62,9 @@ export function printerErrorText(error: unknown, chosen?: PaperId): string {
     return chosen
       ? 'The printer has another paper loaded. Change the paper here or in the printer.'
       : 'The printer has another paper loaded.';
+  }
+  if (error instanceof PictureGoneError) {
+    return 'The picture of this print is no longer on this phone.';
   }
   if (error instanceof NotSelphyError) return 'This is not a SELPHY CP1500.';
   if (error instanceof PrinterRefusedError) {

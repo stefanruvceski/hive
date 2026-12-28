@@ -12,12 +12,13 @@ import { FeederStartupSync } from './feeder/startup-sync';
 import { HabitsStartupSync } from './habits/startup-sync';
 import { HealthStartupSync } from './health/startup-sync';
 import { MoneyStartupSync } from './money/startup-sync';
+import { tidyPictures } from './prints/data/queries';
 import { PrintsStartupSync } from './prints/startup-sync';
 import { SplitStartupSync } from './split/startup-sync';
 import { republishForNewConsumer } from './startup-sync-backfill';
 import { WalletStartupSync } from './wallet/startup-sync';
 
-/** Long after the first screen is drawn: neither of these is something the user waits for. */
+/** Long after the first screen is drawn: none of these is something the user waits for. */
 const UPKEEP_DELAY_MS = 8000;
 
 function upkeep() {
@@ -25,6 +26,11 @@ function upkeep() {
     republishForNewConsumer();
   } catch (error) {
     logAppError('republish', error);
+  }
+  try {
+    tidyPictures();
+  } catch (error) {
+    logAppError('prints-tidy', error);
   }
   takeDailySnapshot().catch((error: unknown) => logAppError('snapshot', error));
 }
@@ -37,7 +43,10 @@ function optimize() {
   }
 }
 
-/** Renders nothing. Each app's own sync, plus the day's copy of the database. */
+/**
+ * Renders nothing. Each app's own sync, plus the day's copy of the database and the pictures of prints
+ * whose time is over.
+ */
 export function StartupSync() {
   const today = useToday();
 
