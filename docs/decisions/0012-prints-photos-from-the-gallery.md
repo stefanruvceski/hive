@@ -15,8 +15,9 @@ Prints opened photos through `expo-file-system`, which on Android can only open 
 3. **Shared photos open the editor, never the printer.** Nothing is printed until the user presses Print.
 4. **Every share has a route of its own,** `/prints/shared/<id>` (agent). A link to a route that is open already gives that screen new params, so with `/prints/edit` an unfinished sheet would get the new photos. Now it stays open under the new one.
 5. **The route carries an id, the photos wait in memory** (agent). Only `content://` addresses of pictures are taken: a path could point at Hive's own files.
-6. **`+native-intent` asks for shared photos at every start,** not only when the link says so (agent). When Android closed Hive in the background, a share starts it again without the link.
-7. **After the print, a shared sheet leads to Prints and not back** (agent): back is outside Prints, where nobody sees how the print goes.
+6. **Shared photos are looked for whenever Hive comes to the front** (agent), in `prints/startup-sync.tsx`, not only when a link tells of them. `expo-sharing` looks its link up by name in Android's resources, and release builds delete what nobody refers to: a share to an open Hive only brought it to the front (seen on an emulator, 2026-12-28; a development build has the link). Keeping the resource would need a new build; this does not.
+7. **`+native-intent` asks for shared photos at every start,** not only when the link says so (agent). When Android closed Hive in the background, a share starts it again without the link.
+8. **After the print, a shared sheet leads to Prints and not back** (agent): back is outside Prints, where nobody sees how the print goes.
 
 ## Consequences
 

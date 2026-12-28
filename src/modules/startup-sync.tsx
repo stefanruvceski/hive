@@ -12,6 +12,7 @@ import { FeederStartupSync } from './feeder/startup-sync';
 import { HabitsStartupSync } from './habits/startup-sync';
 import { HealthStartupSync } from './health/startup-sync';
 import { MoneyStartupSync } from './money/startup-sync';
+import { PrintsStartupSync } from './prints/startup-sync';
 import { SplitStartupSync } from './split/startup-sync';
 import { republishForNewConsumer } from './startup-sync-backfill';
 import { WalletStartupSync } from './wallet/startup-sync';
@@ -60,6 +61,7 @@ export function StartupSync() {
       <WalletStartupSync />
       <SplitStartupSync />
       <FeederStartupSync />
+      <PrintsStartupSync />
     </>
   );
 }
