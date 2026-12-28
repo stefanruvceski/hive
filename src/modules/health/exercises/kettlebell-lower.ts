@@ -1,5 +1,5 @@
 // Kettlebell: swings, hinges, squats, lunges, hips and calves.
-import { bothSides, holds, lifts, reps, sequence, swingWith } from './build';
+import { arcs, bothSides, holds, lifts, reps, sequence, swingWith } from './build';
 import {
   at,
   bridge,
@@ -7,6 +7,7 @@ import {
   freeLeft,
   type Pose,
   hinge,
+  legBehind,
   lie,
   pickUp,
   racks,
@@ -313,28 +314,24 @@ const hinges: readonly Exercise[] = [
       'Tip forward from the hip while the right leg goes straight back.',
       'Hips stay level. Come up by squeezing the glute of the standing leg.',
     ],
-    move: reps(
-      {
-        ...stand,
-        handR: at.reach(11, 65, 1),
-        palmR: -20,
-        ...freeLeft,
-        footL: [0.05, -0.03, 4],
-        footR: [-0.09, -0.12, -4, 0.03, 10],
-        weightR: 0,
+    move: arcs(
+      (down) => {
+        const hip = [0, 0.95 - 0.06 * down, -0.03 - 0.1 * down] as const;
+        return {
+          hip,
+          pelvis: [74 * down, 0, 0],
+          spine: [2 * down, 0, 0],
+          head: [-11 * down, 0, 0],
+          handR: at.reach(11 - 8 * down, 65 - 105 * down, 1),
+          palmR: -20 - 20 * down,
+          ...freeLeft,
+          handL: at.reach(12 + 18 * down, 58 + 12 * down, 0.96),
+          footL: [0.05, -0.03, 4],
+          footR: legBehind(hip, 6 + 72 * down, -0.1),
+          weightR: 0,
+        };
       },
-      {
-        hip: [0, 0.89, -0.13],
-        pelvis: [74, 0, 0],
-        spine: [2, 0, 0],
-        head: [-11, 0, 0],
-        handR: at.reach(3, -40, 1),
-        palmR: -40,
-        handL: at.reach(30, 70, 0.95),
-        footR: [-0.1, -1.22, -4, 0.66, 82],
-        weightR: 0,
-      },
-      {},
+      { down: 1.4, hold: 0.25, up: 1.05, rest: 0.5 },
       { hangs: true },
     ),
   },

@@ -21,5 +21,5 @@ export function bestMoment(move: Move, main: readonly string[]) {
   const hardest = move.keys.reduce((best, key) =>
     (key.effort ?? 0) > (best.effort ?? 0) ? key : best,
   );
-  return { time: hardest.t, turn: bestTurn(main) };
+  return { time: hardest.t, turn: move.seenFrom ?? bestTurn(main) };
 }

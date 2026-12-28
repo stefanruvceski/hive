@@ -1,15 +1,19 @@
 // Dumbbells and barbell, for days without a bell.
-import { lifts, reps } from './build';
+import { arcs, lifts, reps } from './build';
 import {
   at,
+  behindHead,
+  bentOver,
   feet,
   freeLeft,
+  hug,
   type Pose,
   splitDown,
   splitFeet,
   splitUp,
   squat,
   stand,
+  wings,
 } from './poses';
 import type { Exercise } from './types';
 
@@ -92,10 +96,9 @@ const dumbbells: readonly Exercise[] = [
       'Open them in a wide arc with soft elbows.',
       'Squeeze them back together.',
     ],
-    move: reps(
-      { ...onBench, hand: at.chest(0.12, -0.02, 0.6), palm: 0 },
-      { ...onBench, hand: at.chest(0.62, -0.04, 0.12), palm: 15 },
-      {},
+    move: arcs(
+      (down) => ({ ...onBench, hand: hug(82 * down), palm: 0 }),
+      { down: 1.4, hold: 0.25, up: 1.05, rest: 0.5 },
       { ...pair, ...bench },
     ),
   },
@@ -145,9 +148,8 @@ const dumbbells: readonly Exercise[] = [
       'Open the arms to the sides, thumbs forward.',
       'Lower without swinging.',
     ],
-    move: lifts(
-      { ...bent, hand: at.reach(3, 40, 0.98), palm: 0, ...feet(0.16, 10) },
-      { ...bent, hand: at.chest(0.72, -0.02, 0.16), palm: -10 },
+    move: arcs(
+      (up) => ({ ...bentOver, hand: wings(3 + 80 * up), palm: 50 * up, ...feet(0.16, 10) }),
       { hold: 0.4 },
       pair,
     ),
@@ -224,11 +226,16 @@ const dumbbells: readonly Exercise[] = [
       'Lower it behind the neck.',
       'Straighten the arm.',
     ],
-    move: lifts(
-      { ...stand, handR: at.chest(0.2, 0.29, 0), palmR: 0, ...freeLeft, ...feet(0.15) },
-      { ...stand, handR: at.reach(178, 4, 1.3), palmR: 0 },
+    move: arcs(
+      (up) => ({
+        ...stand,
+        handR: behindHead(120 * (1 - up), 0.1 + 0.08 * up),
+        palmR: 0,
+        ...freeLeft,
+        ...feet(0.15),
+      }),
       {},
-      { gear: 'dumbbell' },
+      { gear: 'dumbbell', behind: true },
     ),
   },
   {

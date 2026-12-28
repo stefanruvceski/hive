@@ -1,7 +1,7 @@
 // Compares a movement with the limits of a real body. The test runs every exercise through this,
 // so a new one cannot bend a joint the wrong way.
 import { fromRod, type Rod } from './arm';
-import { type LimitedJoint, limits, type Range, shoulderTurnRange } from './limits';
+import { armBehindRange, type LimitedJoint, limits, type Range, shoulderTurnRange } from './limits';
 import { type BodyPose, bellRadius, type Rig } from './rig';
 import { type Side, sides } from './skeleton';
 import type { Move, Tracks } from './types';
@@ -22,6 +22,7 @@ const TOLERANCE = 5;
 function rangeOf(name: string, angles: Record<string, number>): Range | undefined {
   const side = name.slice(-1);
   const joint = name.replace(/[LR]$/, '');
+  if (joint === 'armBehind') return armBehindRange(angles[`elevation${side}`] ?? 0);
   if (joint === 'shoulderTurn') return shoulderTurnRange(angles[`elevation${side}`] ?? 0);
   return joint in limits ? limits[joint as LimitedJoint] : undefined;
 }

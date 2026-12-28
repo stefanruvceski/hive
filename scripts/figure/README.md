@@ -29,6 +29,14 @@ A few things the keys can say that are easy to miss (`types.ts` has all of them)
   floor. Without it the bell is glued to the hand, also when the hand lets go.
 - `shrug` lifts the shoulders. The hands follow when they hang at `at.reach(…, 1)`.
 - Straight legs swing in an arc: give `straightLegs(hip, angle)` at a few angles, or the knees bend.
+- Between two keys a hand goes in a straight line. Where it should go around a shoulder or an elbow
+  (raises, flies, extensions) use `arcs` with a pose for every share of the way, as `wings`, `hug` and
+  `behindHead` do. A straight leg swings the same way (`legBehind`, `straightLegs`).
+- `behind` is for a weight that goes behind the head: the elbows stay up, as wide as the shoulders.
+- `hangs` lets a bell hang straight down. Without it a bell on a raised arm floats in line with the arm.
+- In a curl the elbow is under the bell, so `hangs` is wrong there: let it hang with `swing` (about 110).
+- Upside down (`bottomsUpR`) the forearm is upright under the bell, or it would tip over.
+- `seenFrom` turns the figure when a movement is hard to read from the side of its muscles.
 - A bell over the hand stops on the forearm by itself, whatever `swing` says and however heavy it is.
   Held by the horns it leans out in front of the forearms, or `behind` them; `upsideDown` puts the ball
   above the hands, as in a halo.
@@ -49,7 +57,11 @@ exercise, also those without a photograph:
   not at the breastbone with the elbow behind the back.
 - **A pull ends at the collarbones, elbows above the hands** (`hangs`, or `pulls` when the bell swings).
 - **Elbows never cross** in front of the body. If they do, the rig started from the wrong side.
-- **A windmill or bent press goes down until the trunk is almost level**, with the eyes on the bell.
+- **A windmill or bent press goes down until the trunk is almost level**, with the eyes on the bell. The
+  leg under the bell is straight and the chest turns open, so one shoulder is above the other
+  (`millDown`). A chest that faces the floor is a twist the wrong way.
+- **Elbows never meet behind the neck or the back.** `armBehindRange` in `limits.ts` keeps a raised
+  upper arm beside the body.
 
 ## The body
 

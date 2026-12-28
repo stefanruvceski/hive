@@ -81,7 +81,10 @@ export type Move = {
   under?: boolean;
   /** Held by the horns with the ball above the hands, as in a halo. */
   upsideDown?: boolean;
-  /** Held by the horns overhead: the ball is behind the forearms, not in front of them. */
+  /**
+   * The weight goes behind the head: the elbows stay up, as wide as the shoulders. Held by the horns,
+   * the ball is behind the forearms and not in front of them.
+   */
   behind?: boolean;
   /** Hands flat on the floor or a bench. */
   planted?: boolean;
@@ -94,6 +97,8 @@ export type Move = {
   /** Knees stay straight: the hips follow the feet (planks, push-ups). */
   straightLegs?: boolean;
   props?: readonly Prop[];
+  /** Degrees around the figure where it is seen best, if the side of its muscles is not (`bestTurn`). */
+  seenFrom?: number;
 };
 
 /**

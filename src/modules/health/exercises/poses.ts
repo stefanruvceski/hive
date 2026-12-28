@@ -84,11 +84,34 @@ export const straightLegs = ([, y, z]: Point, up: number): Foot => {
     -Math.max(0, up - 60),
   ];
 };
+/** One straight leg behind the body, `back` degrees from hanging straight down, toes toward the floor. */
+export const legBehind = ([, y, z]: Point, back: number, x: number): Foot => {
+  const angle = (back * Math.PI) / 180;
+  // The hips come down a little on the standing leg: reach further, so that this one stays straight.
+  const long = LEG + 0.022;
+  const heel = back + 6;
+  const lift = (heel * Math.PI) / 180;
+  // A raised heel turns the foot about its ball; the place is told for the flat foot.
+  const [up, ahead] = [
+    BALL.down * (Math.cos(lift) - 1) + BALL.ahead * Math.sin(lift),
+    BALL.ahead * (1 - Math.cos(lift)) + BALL.down * Math.sin(lift),
+  ];
+  return [
+    x,
+    mm(z - long * Math.sin(angle) - ahead),
+    -4,
+    mm(y - long * Math.cos(angle) - ANKLE - up),
+    heel,
+  ];
+};
+/** From the ankle to the ball of the foot. */
+const BALL = { down: 0.042, ahead: 0.145 };
 /** From hip to ankle, and from ankle to floor. */
 const LEG = 0.862;
 const ANKLE = 0.07;
 
-const chest = (x: number, y: number, z: number): Place => ({ chest: [x, y, z] });
+const mm = (value: number) => Math.round(value * 1000) / 1000;
+const chest = (x: number, y: number, z: number): Place => ({ chest: [mm(x), mm(y), mm(z)] });
 const reach = (up: number, out = 0, length = 1): Place => ({ reach: [up, out, length] });
 const room = (x: number, y: number, z: number): Place => ({ room: [x, y, z] });
 
@@ -106,6 +129,81 @@ export const at = {
   relaxed: reach(12, 58, 0.97),
   /** Held at the chest with both hands. */
   goblet: chest(0, -0.03, 0.235),
+};
+
+/** Bent over with a flat back, the trunk almost level. */
+export const bentOver: Pose = body([0, 0.8, -0.3], [66, 0, 0], [4, 0, 0]);
+/**
+ * Bent over, both arms opened `up` degrees to the sides from hanging straight down. The elbows stay
+ * a little soft all the way, so the hands go around the shoulders.
+ */
+export const wings = (up: number): Place => {
+  const lean = (70 * Math.PI) / 180;
+  const angle = (up * Math.PI) / 180;
+  const low = SOFT_ARM * Math.cos(angle);
+  return chest(
+    0.2 + SOFT_ARM * Math.sin(angle),
+    -low * Math.cos(lean),
+    low * Math.sin(lean) - 0.05,
+  );
+};
+/** From the shoulder to the grip with a soft elbow. */
+const SOFT_ARM = 0.615;
+
+/**
+ * On the back, both arms opened `out` degrees to the sides from straight above the shoulders, elbows
+ * soft all the way: a fly is a hug, not a press.
+ */
+export const hug = (out: number): Place => {
+  const angle = (out * Math.PI) / 180;
+  // The shoulder rolls back as the arm opens, most of all halfway.
+  const long = SOFT_ARM - 0.005 + 0.024 * Math.sin(2 * angle);
+  return chest(
+    0.2 - 0.07 * Math.cos(angle) + long * Math.sin(angle),
+    -0.04,
+    long * Math.cos(angle) - 0.03,
+  );
+};
+
+/**
+ * Upside down: the fist at the height of the chin and the forearm upright under it, or the bell tips.
+ */
+export const bottomsUpR: Pose = { handR: chest(0.21, 0.1, 0.2), palmR: 0, swingR: 0 };
+
+/**
+ * Overhead with the elbows up beside the ears, where they stay: only the forearms fold back, `fold`
+ * degrees from straight up. At 120 the hands are behind the neck.
+ */
+export const behindHead = (fold: number, x = 0): Place => {
+  const angle = (fold * Math.PI) / 180;
+  return chest(x, 0.36 + FOREARM * Math.cos(angle), 0.06 - FOREARM * Math.sin(angle));
+};
+/** From the elbow to the grip. */
+const FOREARM = 0.36;
+
+/** Windmill, standing tall with the `raised` arm up: both feet turn 42° away from it. */
+export const millUp = (raised: 'L' | 'R'): Pose => {
+  const away = raised === 'R' ? 1 : -1;
+  const front: Foot = [away * 0.27, 0.03, away * 42];
+  const under: Foot = [away * -0.27, -0.03, away * 42];
+  return {
+    ...body([0, 0.95, -0.03], [0, 0, 0], [0, 0, 0], [-10, 0, away * -22]),
+    ...(raised === 'R' ? { footL: front, footR: under } : { footR: front, footL: under }),
+  };
+};
+/**
+ * The hip goes out under the raised arm on a straight leg and the trunk folds over the other foot. The
+ * chest turns open toward the raised arm, so that one shoulder is above the other and both arms make
+ * one upright line; the eyes are on the hand.
+ */
+export const millDown = (raised: 'L' | 'R'): Pose => {
+  const away = raised === 'R' ? 1 : -1;
+  return body(
+    [away * -0.14, 0.95, -0.09],
+    [43, away * -40, away * -2],
+    [-2, away * -18, away * -40],
+    [-8, 0, away * -66],
+  );
 };
 
 /** A hand with nothing in it, held a little out for balance. */
