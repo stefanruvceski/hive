@@ -43,6 +43,9 @@ const blockedPermissions = [
  */
 const keptPackages = ['com.swmansion.worklets', 'expo.modules.gl'];
 
+/** What the camera is for, for every plugin that writes it: the last one would win. */
+const cameraReason = 'Hive uses the camera to scan loyalty card barcodes and receipt QR codes.';
+
 const healthPermissions = [
   'android.permission.health.READ_STEPS',
   'android.permission.health.READ_SLEEP',
@@ -155,10 +158,31 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
     [
       'expo-camera',
       {
-        cameraPermission:
-          'Hive uses the camera to scan loyalty card barcodes and receipt QR codes.',
+        cameraPermission: cameraReason,
         microphonePermission: false,
         recordAudioAndroid: false,
+      },
+    ],
+    // Prints takes photos from the phone's own photo picker: no permission. The camera is Wallet's, so
+    // never `cameraPermission: false` here: that removes it from the whole app.
+    [
+      'expo-image-picker',
+      {
+        photosPermission: 'Hive puts the photos you choose on the sheet you print.',
+        cameraPermission: cameraReason,
+        microphonePermission: false,
+      },
+    ],
+    // Share → Hive in a photo app opens the photos in Prints (src/app/+native-intent.ts). Android
+    // only, like printing.
+    [
+      'expo-sharing',
+      {
+        android: {
+          enabled: true,
+          singleShareMimeTypes: ['image/*'],
+          multipleShareMimeTypes: ['image/*'],
+        },
       },
     ],
     // Keys and sign-ins of connected services (Health). No Face ID prompt: the app lock does that.

@@ -18,6 +18,7 @@ type Props = {
   swapping: boolean;
   onSelect: (id: string) => void;
   onAdd: () => void;
+  onAddFiles: () => void;
   onReplace: () => void;
   onSwap: () => void;
   onFront: () => void;
@@ -32,6 +33,7 @@ export function PhotoStrip({
   swapping,
   onSelect,
   onAdd,
+  onAddFiles,
   onReplace,
   onSwap,
   onFront,
@@ -39,6 +41,7 @@ export function PhotoStrip({
 }: Props) {
   const theme = useTheme();
   const several = sheet.photos.length > 1;
+  const room = sheet.photos.length < MAX_PHOTOS;
   return (
     <View>
       <ScrollView
@@ -64,7 +67,7 @@ export function PhotoStrip({
             />
           </Pressable>
         ))}
-        {sheet.photos.length < MAX_PHOTOS ? (
+        {room ? (
           <GlassButton
             icon={{ ios: 'plus', android: 'add', web: 'add' }}
             label="Add photos"
@@ -75,6 +78,9 @@ export function PhotoStrip({
       </ScrollView>
       <View style={styles.actions}>
         <TextButton label="Replace" onPress={onReplace} testID="prints-edit-replace" />
+        {room ? (
+          <TextButton label="Add from Files" onPress={onAddFiles} testID="prints-edit-add-files" />
+        ) : null}
         {several ? (
           <>
             <TextButton

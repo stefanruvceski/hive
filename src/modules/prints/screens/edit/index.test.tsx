@@ -5,7 +5,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PrinterConnectionError } from '@/lib/local-printer';
 
 import { PrintsEdit } from './index';
-import { forgetPhotos, type PickedPhoto, pickPhotos } from '../../data/photo-files';
+import {
+  forgetPhotos,
+  openSharedPhotos,
+  type Picked,
+  type PickedPhoto,
+  pickPhotoFiles,
+  pickPhotos,
+} from '../../data/photo-files';
 import { usePrinters, usePrinterStatus, usePrintPhoto } from '../../data/queries';
 import { saveCaption, shareSheet, suggestLook } from '../../data/sheet-files';
 import type { Sheet } from '../../domain/sheet';
@@ -20,7 +27,7 @@ jest.mock('@expo/ui/community/slider', () => {
   return { Slider: View };
 });
 jest.mock('expo-router', () => ({
-  router: { push: jest.fn(), back: jest.fn(), canGoBack: () => true },
+  router: { push: jest.fn(), back: jest.fn(), replace: jest.fn(), canGoBack: () => true },
   usePreventRemove: jest.fn(() => () => undefined),
 }));
 
@@ -45,13 +52,16 @@ beforeEach(() => {
   jest.mocked(usePrintPhoto).mockReturnValue(mutation(print));
 });
 
-async function withPhotos(...photos: PickedPhoto[]) {
-  picks(photos);
-  await render(
+const renderEdit = (share?: string) =>
+  render(
     <SafeAreaProvider initialMetrics={metrics}>
-      <PrintsEdit />
+      <PrintsEdit share={share} />
     </SafeAreaProvider>,
   );
+
+async function withPhotos(...photos: PickedPhoto[]) {
+  picks(photos);
+  await renderEdit();
   const user = userEvent.setup();
   await user.press(screen.getByTestId('prints-edit-choose'));
   await screen.findByTestId('prints-edit-sheet');
@@ -248,13 +258,24 @@ describe('several photos', () => {
 });
 
 describe('picking', () => {
+  it('offers Files too, for the first photos and for more of them', async () => {
+    await renderEdit();
+    const user = userEvent.setup();
+    jest.mocked(pickPhotoFiles).mockResolvedValueOnce({ photos: [picked('a')], leftOut: 0 });
+    await user.press(screen.getByTestId('prints-edit-choose-files'));
+    await screen.findByTestId('prints-edit-sheet');
+    expect(pickPhotoFiles).toHaveBeenLastCalledWith(9);
+
+    jest.mocked(pickPhotoFiles).mockResolvedValueOnce({ photos: [picked('b')], leftOut: 0 });
+    await user.press(screen.getByTestId('prints-edit-add-files'));
+    expect(await screen.findByTestId('prints-edit-photo-2')).toBeOnTheScreen();
+    expect(pickPhotoFiles).toHaveBeenLastCalledWith(8);
+    expect(pickPhotos).not.toHaveBeenCalled();
+  });
+
   it('says what was left out, and stays when nothing could be opened', async () => {
     jest.mocked(pickPhotos).mockResolvedValueOnce(null);
-    await render(
-      <SafeAreaProvider initialMetrics={metrics}>
-        <PrintsEdit />
-      </SafeAreaProvider>,
-    );
+    await renderEdit();
     const user = userEvent.setup();
     await user.press(screen.getByTestId('prints-edit-choose'));
     expect(screen.queryByTestId('prints-edit-error')).not.toBeOnTheScreen();
@@ -277,5 +298,95 @@ describe('picking', () => {
       expect.objectContaining({ id: 'a' }),
       expect.objectContaining({ id: 'b' }),
     ]);
+  });
+});
+
+describe('photos shared from another app', () => {
+  /** What the phone gives back is held until the test says so. */
+  const sharing = () => {
+    let give: (picked: Picked | null) => void = () => undefined;
+    jest.mocked(openSharedPhotos).mockReturnValueOnce(
+      new Promise((resolve) => {
+        give = resolve;
+      }),
+    );
+    return (value: Picked | null) => act(async () => give(value));
+  };
+
+  it('open by themselves, are only printed when asked, and lead to the list of prints', async () => {
+    const give = sharing();
+    await renderEdit('share-1');
+    expect(screen.getByTestId('prints-edit-opening')).toBeOnTheScreen();
+    expect(openSharedPhotos).toHaveBeenCalledWith('share-1', 9);
+
+    await give({ photos: [picked('a'), picked('b')], leftOut: 1 });
+    expect(screen.getByTestId('prints-edit-photo-2')).toBeOnTheScreen();
+    expect(screen.getByTestId('prints-edit-error')).toHaveTextContent(/^1 photo left out/);
+    expect(print).not.toHaveBeenCalled();
+
+    const sheet = await printed(userEvent.setup());
+    expect(sheet.photos.map(({ id }) => id)).toEqual(['a', 'b']);
+    await act(() => print.mock.calls[0]?.[1].onSuccess());
+    // Back would lead away from Prints, where nobody sees how the print goes.
+    expect(router.replace).toHaveBeenCalledWith('/prints');
+    expect(router.back).not.toHaveBeenCalled();
+  });
+
+  it('wait a moment for the printer to say which paper is in it', async () => {
+    jest.useFakeTimers();
+    const asking = { data: undefined, isLoading: true } as never;
+    jest.mocked(usePrinterStatus).mockReturnValue(asking);
+    const give = sharing();
+    await renderEdit('share-1');
+    await give({ photos: [picked('a')], leftOut: 0 });
+    expect(screen.getByTestId('prints-edit-opening')).toBeOnTheScreen();
+
+    jest
+      .mocked(usePrinterStatus)
+      .mockReturnValue(loaded({ state: 'ready', problem: null, paper: 'l' }));
+    await screen.rerender(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <PrintsEdit share="share-1" />
+      </SafeAreaProvider>,
+    );
+    await fireEvent.press(screen.getByTestId('prints-edit-tab-paper'));
+    expect(screen.getByRole('radio', { name: 'L, 89 × 119 mm' })).toBeChecked();
+    expect(openSharedPhotos).toHaveBeenCalledTimes(1);
+  });
+
+  it('do not wait long for a printer that is off', async () => {
+    jest.useFakeTimers();
+    jest.mocked(usePrinterStatus).mockReturnValue({ data: undefined, isLoading: true } as never);
+    const give = sharing();
+    await renderEdit('share-1');
+    await give({ photos: [picked('a')], leftOut: 0 });
+    expect(screen.queryByTestId('prints-edit-sheet')).not.toBeOnTheScreen();
+
+    await act(async () => jest.advanceTimersByTime(2000));
+    expect(screen.getByTestId('prints-edit-sheet')).toBeOnTheScreen();
+  });
+
+  it('that are gone, or cannot be opened, leave the choice of others', async () => {
+    const give = sharing();
+    await renderEdit('from-before');
+    await give(null);
+    expect(screen.getByTestId('prints-edit-choose')).toBeEnabled();
+    expect(screen.queryByTestId('prints-edit-error')).not.toBeOnTheScreen();
+    await screen.unmount();
+
+    const giveBroken = sharing();
+    await renderEdit('share-2');
+    await giveBroken({ photos: [], leftOut: 1 });
+    expect(screen.getByTestId('prints-edit-error')).toHaveTextContent(/could not be opened/);
+    expect(screen.getByTestId('prints-edit-choose')).toBeEnabled();
+  });
+
+  it('are deleted when they are ready only after the screen was closed', async () => {
+    const give = sharing();
+    await renderEdit('share-1');
+    await screen.unmount();
+    await give({ photos: [picked('late')], leftOut: 0 });
+
+    expect(forgetPhotos).toHaveBeenLastCalledWith([expect.objectContaining({ id: 'late' })]);
   });
 });
