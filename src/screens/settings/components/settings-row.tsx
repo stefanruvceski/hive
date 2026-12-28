@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { Icon, type IconName } from '@/components/ui/icon';
@@ -16,7 +16,7 @@ type Props = {
   icon?: IconName;
   /** Value after the label. Wraps; a `code` value stays on one line, cut in the middle. */
   value?: string;
-  /** `code` for hashes and ids (monospace, one line; a long press selects it to copy). */
+  /** `code` for hashes and ids (monospace, one line; on iOS a long press selects it to copy). */
   valueType?: 'row' | 'code';
   /** Label as a teal action ("Back Up Now") instead of plain text; `danger` in red. */
   action?: boolean | 'danger';
@@ -107,7 +107,8 @@ function RowContent({
             // Identifiers can't wrap usefully: one line, cut in the middle so both ends stay.
             numberOfLines={code ? 1 : undefined}
             ellipsizeMode="middle"
-            selectable={code}
+            // Android draws selectable text in as many lines as it needs and cuts off the second one.
+            selectable={code && Platform.OS === 'ios'}
             style={!stacked && styles.valueAtEnd}
             testID={testID}>
             {value}

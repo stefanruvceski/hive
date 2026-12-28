@@ -2,7 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, userEvent, waitFor, within } from '@testing-library/react-native';
 import { getTableName } from 'drizzle-orm';
 import { router } from 'expo-router';
-import { Alert, Share, StyleSheet } from 'react-native';
+import { Alert, Platform, Share, StyleSheet } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { showSnackbar } from '@/components/ui/snackbar';
@@ -455,6 +455,14 @@ describe('Settings rows', () => {
 
     expect(screen.getByTestId('app-info-runtime')).toHaveProp('selectable', true);
     expect(screen.getByTestId('app-info-version')).toHaveProp('selectable', false);
+  });
+
+  it('does not let them be selected on Android, which then draws them in two lines', async () => {
+    const os = jest.replaceProperty(Platform, 'OS', 'android');
+    await renderSettings();
+    os.restore();
+
+    expect(screen.getByTestId('app-info-runtime')).toHaveProp('selectable', false);
   });
 
   it('saves how numbers are written', async () => {
