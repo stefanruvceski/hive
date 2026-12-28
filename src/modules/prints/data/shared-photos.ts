@@ -9,8 +9,8 @@ const SHARE_LINK = /^[a-z][a-z\d+.-]*:\/\/expo-sharing(?:[/?#]|$)/i;
 
 let last: { id: string; uris: string[] } | null = null;
 
-/** Takes over what was shared; null when there is no photo in it. */
-function receive(): string | null {
+/** Takes over what was shared, and gives it an id; null when there is no photo in it. */
+export function receiveShared(): string | null {
   try {
     // `content://` only: what the other app has and lets Hive read. A path could be Hive's own file.
     const uris = getSharedPayloads()
@@ -35,7 +35,7 @@ export function routeOfShare({ path, initial }: { path: string; initial: boolean
   const isShare = SHARE_LINK.test(path);
   // Asked at every start: when Android closed Hive in the background, a share starts it again
   // without the link.
-  const id = isShare || initial ? receive() : null;
+  const id = isShare || initial ? receiveShared() : null;
   if (id) return `/prints/shared/${id}`;
   if (!isShare) return path;
   return initial ? '/' : null;

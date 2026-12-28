@@ -68,7 +68,7 @@ export async function pickPhotos(room: number): Promise<Picked | null> {
     mediaTypes: 'images',
     allowsMultipleSelection: true,
     selectionLimit: room,
-    // The sheet is filled in the order they are tapped.
+    // Filled in the order they are tapped, where the phone's picker can tell (Android 13 cannot).
     orderedSelection: true,
   });
   if (picked.canceled) return null;

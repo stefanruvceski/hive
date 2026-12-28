@@ -22,6 +22,7 @@ jest.mock('./feeder/startup-sync', () => ({ FeederStartupSync: () => null }));
 jest.mock('./habits/startup-sync', () => ({ HabitsStartupSync: () => null }));
 jest.mock('./health/startup-sync', () => ({ HealthStartupSync: () => null }));
 jest.mock('./money/startup-sync', () => ({ MoneyStartupSync: () => null }));
+jest.mock('./prints/startup-sync', () => ({ PrintsStartupSync: () => null }));
 jest.mock('./split/startup-sync', () => ({ SplitStartupSync: () => null }));
 jest.mock('./wallet/startup-sync', () => ({ WalletStartupSync: () => null }));
 
