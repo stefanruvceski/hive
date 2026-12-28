@@ -1,6 +1,7 @@
 // New exercises for the strength days: what Claude is asked, and how its answer is read. Pure. The
 // answer comes back by paste or from the API; nothing in it is trusted before it is checked here.
-import { isObject, objects, text } from '@/utils/json';
+import { answerFormat, claudeMessage, readClaudeJson } from '@/utils/claude-answer';
+import { objects, text } from '@/utils/json';
 
 import { addDays, mondayOf, weekdayShort } from './days';
 import { type HealthData, isLogged, planOfWeek } from './health-data';
@@ -133,11 +134,10 @@ export function newWorkoutsPrompt(question: NewWorkoutsQuestion): string {
     'EXERCISES (id | name | main muscles | level)',
     ...libraryLines(library),
     '',
-    'ANSWER FORMAT',
-    'Answer with one JSON code block and nothing else. "why" is two or three short sentences about what you changed, in the language I wrote in.',
-    '```json',
-    JSON.stringify({ why: '…', workouts: example }),
-    '```',
+    ...answerFormat(
+      { why: '…', workouts: example },
+      '"why" is two or three short sentences about what you changed, in the language I wrote in.',
+    ),
   ]
     .filter((line) => line !== false)
     .join('\n');
@@ -145,7 +145,7 @@ export function newWorkoutsPrompt(question: NewWorkoutsQuestion): string {
 
 /** Everything in one message, for the Claude app instead of the API. */
 export const newWorkoutsMessage = (prompt: string): string =>
-  `${newWorkoutsInstructions}\n\n${prompt}`;
+  claudeMessage(newWorkoutsInstructions, prompt);
 
 // ---------------------------------------------------------------- the answer
 
@@ -176,23 +176,6 @@ function within(value: unknown, [low, high, usual]: readonly [number, number, nu
   return read === null ? usual : Math.min(high, Math.max(low, Math.round(read)));
 }
 
-/** The JSON of an answer, also with words around it or quotes a chat made curly. */
-function jsonIn(answer: string): unknown {
-  const from = answer.indexOf('{');
-  const to = answer.lastIndexOf('}');
-  if (from < 0 || to < from) return null;
-  const found = answer.slice(from, to + 1).replace(/\u00a0/g, ' ');
-  const tidy = found.replace(/[“”„]/g, '"').replace(/,\s*([}\]])/g, '$1');
-  for (const candidate of [found, tidy]) {
-    try {
-      return JSON.parse(candidate) as unknown;
-    } catch {
-      // The next one, or no answer at all.
-    }
-  }
-  return null;
-}
-
 const plain = (value: string) =>
   value
     .toLowerCase()
@@ -212,19 +195,15 @@ export function readNewWorkouts(
   library: readonly ListedExercise[],
   bells: readonly number[],
 ): ReadAnswer {
-  const json = jsonIn(answer);
-  if (!isObject(json)) {
-    return {
-      ok: false,
-      message: answer.includes('{')
-        ? 'The answer is not whole. Copy all of it from Claude, to the last line.'
-        : 'There are no workouts in this answer. Copy Claude’s whole answer and paste it here.',
-    };
-  }
+  const found = readClaudeJson(
+    answer,
+    'There are no workouts in this answer. Copy Claude’s whole answer and paste it here.',
+  );
+  if (!found.ok) return found;
   const byId = new Map(library.map((exercise) => [exercise.id, exercise]));
   const byName = new Map(library.map((exercise) => [plain(exercise.name), exercise]));
   const unknown: string[] = [];
-  const given = objects(json['workouts']);
+  const given = objects(found.json['workouts']);
   const workouts = days.flatMap(({ kind }): NewWorkout[] => {
     const workout = given.find((entry) => text(entry['kind'])?.trim().toLowerCase() === kind);
     const exercises: PlannedExercise[] = [];
@@ -254,7 +233,7 @@ export function readNewWorkouts(
   }
   return {
     ok: true,
-    why: text(json['why']),
+    why: text(found.json['why']),
     workouts,
     unknown,
     untouched: days
