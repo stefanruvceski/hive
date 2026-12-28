@@ -44,7 +44,7 @@ const ground = (inset = 0, radius = 0) => {
 
 /** The part of the drawing an app icon shows: Android cuts 18 of 108 off every side. */
 const ICON = 18;
-const TILE_RADIUS = 0.225 * (size - 2 * ICON); // Layout.logo.corner
+const TILE_RADIUS = back.corner * (size - 2 * ICON);
 const svg = (body, inset = 0) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${inset} ${inset} ${size - 2 * inset} ${size - 2 * inset}">${body}</svg>\n`;
 const tile = svg(ground(ICON, TILE_RADIUS) + comb, ICON);

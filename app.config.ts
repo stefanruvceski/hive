@@ -84,6 +84,9 @@ const homeWidgets = (
   },
 }));
 
+/** The logo at the launch, in dp: the usual one and, on Android 12 and up, the chosen one. */
+const SPLASH_WIDTH = 108;
+
 // Filled in by `eas init` (or copy from https://expo.dev/accounts/<owner>/projects/hive).
 // Not secret — it only identifies the EAS project for builds and updates.
 const EAS_PROJECT_ID = '95d9b519-c2b3-42f1-9ac0-2041d75c0e12';
@@ -191,7 +194,10 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
     'react-native-health-connect',
     ['./plugins/with-android-widgets.js', homeWidgets],
     // The icons to choose from in Settings, and the one from the start (`defaultLogo`).
-    ['./plugins/with-android-app-icons.js', { usual: 'comb', drawings: logoDrawings }],
+    [
+      './plugins/with-android-app-icons.js',
+      { usual: 'comb', launchWidth: SPLASH_WIDTH, drawings: logoDrawings },
+    ],
     // Heap and metaspace of Gradle: R8 needs more than the template's 2 GB for a release build.
     ['./plugins/with-gradle-memory.js', '-Xmx4g -XX:MaxMetaspaceSize=1g'],
     // expo-blur's Android library: only JitPack has it.
@@ -202,7 +208,7 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
         // The app's own background (Colors.light/dark.background), so launch blends into Home.
         backgroundColor: '#EEF2F5',
         image: './assets/images/splash-icon.png',
-        imageWidth: 108,
+        imageWidth: SPLASH_WIDTH,
         dark: { backgroundColor: '#0A0F1C', image: './assets/images/splash-icon-dark.png' },
       },
     ],

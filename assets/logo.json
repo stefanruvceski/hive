@@ -6,7 +6,8 @@
     "glow": "#F59E0B",
     "glowOpacity": 0.28,
     "glowRadius": 40,
-    "gap": "#0B1020"
+    "gap": "#0B1020",
+    "corner": 0.225
   },
   "logos": {
     "comb": [

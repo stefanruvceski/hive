@@ -4,7 +4,7 @@ import { addEntries, iconFiles, oneColor } from './with-android-app-icons';
 import appConfig from '../app.config';
 import drawings from '../assets/logo.json';
 
-const options = { usual: defaultLogo, drawings };
+const options = { usual: defaultLogo, launchWidth: 108, drawings };
 
 const launcher = {
   action: [{ $: { 'android:name': 'android.intent.action.MAIN' } }],
@@ -54,7 +54,7 @@ test('every logo is a launcher entry, one of them on, and MainActivity only open
 test('writes the icons of the other logos, and every drawing an icon asks for', () => {
   const files = iconFiles(options);
 
-  expect(Object.keys(files)).toHaveLength(3 * (logos.length - 1));
+  expect(Object.keys(files)).toHaveLength(5 * (logos.length - 1) + 1);
   for (const { id } of logos.filter((logo) => logo.id !== 'comb')) {
     const icon = files[`mipmap-anydpi-v26/logo_${id}.xml`] ?? '';
     for (const [, name] of icon.matchAll(/@drawable\/(\w+)/g)) {
@@ -62,6 +62,27 @@ test('writes the icons of the other logos, and every drawing an icon asks for', 
     }
     const colors = drawings.logos[id].flatMap((shape) => shape.colors);
     for (const color of colors) expect(files[`drawable/logo_${id}.xml`]).toContain(color);
+  }
+});
+
+test('every other logo has its picture for the launch, with the tile in light mode only', () => {
+  const files = iconFiles(options);
+  const [application] = addEntries(manifest(), options).manifest.application;
+  const aliases: { $: Record<string, string>; 'meta-data'?: { $: Record<string, string> }[] }[] =
+    application['activity-alias'];
+  const styleOf = (id: string) =>
+    aliases.find(({ $ }) => $['android:name'] === `.logo.${id}`)?.['meta-data']?.[0]?.$[
+      'android:resource'
+    ];
+
+  // The usual one is the splash of the app itself.
+  expect(styleOf('comb')).toBeUndefined();
+  for (const { id } of logos.filter((logo) => logo.id !== 'comb')) {
+    expect(styleOf(id)).toBe(`@style/logo_${id}_launch`);
+    expect(files['values/logo_launch.xml']).toContain(`name="logo_${id}_launch"`);
+    expect(files['values/logo_launch.xml']).toContain(`@drawable/logo_${id}_launch<`);
+    expect(files[`drawable/logo_${id}_launch.xml`]).toContain(drawings.back.from);
+    expect(files[`drawable-night/logo_${id}_launch.xml`]).not.toContain(drawings.back.from);
   }
 });
 

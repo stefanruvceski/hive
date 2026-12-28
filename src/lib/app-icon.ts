@@ -12,8 +12,9 @@ const native = () => requireOptionalNativeModule<AppIconModule>('AppIcon');
 export const canChangeAppIcon = (): boolean => native() !== null;
 
 /**
- * Makes this logo the app's icon as soon as the user leaves Hive: Android closes an app whose icon
- * changes. Nothing happens when it is the icon already, or on a phone without the native part.
+ * Makes this logo the picture at Hive's launch (Android 12 and up), and the app's icon as soon as the
+ * user leaves Hive: Android closes an app whose icon changes. Nothing happens on a phone without the
+ * native part.
  */
 export async function setAppIcon(logo: LogoId): Promise<void> {
   await native()?.setWhenLeft(logo);
