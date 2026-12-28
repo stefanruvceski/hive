@@ -121,6 +121,8 @@ it('suggests a look from a small copy', async () => {
     'a',
     expect.objectContaining({ localUri: 'file:///a-small.jpg' }),
   );
+  // Only what stays on the paper: past the photo the page is white, which is not the photo's tone.
+  expect(painter.paint.mock.calls[0]?.[2]).toMatchObject({ kind: 'paper' });
 });
 
 it('saves the caption as large as it is printed', async () => {

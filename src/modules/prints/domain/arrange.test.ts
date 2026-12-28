@@ -8,7 +8,7 @@ import {
   slotAt,
   viewIn,
 } from './arrange';
-import { visibleOf } from './papers';
+import { pixelsPerMillimetre, visibleOf } from './papers';
 import {
   type Arrangement,
   changePhoto,
@@ -67,17 +67,42 @@ describe('templates', () => {
   });
 });
 
-describe('one photo', () => {
-  it('fills the whole page, with the part the printer cuts off', () => {
-    const sheet = sheetOf(1);
-    const page = sheetPage(sheet);
+/** How far a photo goes past the paper's edge, in pixels of the page. */
+const bleedOf = ({ paper, finish }: Sheet) => 1.5 * pixelsPerMillimetre(paper, finish);
 
-    expect(only(sheet)[1]).toMatchObject({
-      x: page.width / 2,
-      y: page.height / 2,
-      width: page.width,
-      height: page.height,
-    });
+describe('one photo', () => {
+  it('goes 1.5 mm past the paper on every side, on every paper and either way up', () => {
+    for (const paper of paperIds) {
+      for (const sideways of [false, true]) {
+        const sheet = sheetOf(1, { paper, sideways });
+        const page = sheetPage(sheet);
+        const area = visibleOf(page);
+        const [, slot] = only(sheet);
+
+        expect(slot).toMatchObject({ x: page.width / 2, y: page.height / 2 });
+        expect(slot.width).toBeCloseTo(area.width + 2 * bleedOf(sheet));
+        expect(slot.height).toBeCloseTo(area.height + 2 * bleedOf(sheet));
+        // Never past the page: there is nothing to draw on.
+        expect(slot.width).toBeLessThan(page.width);
+        expect(slot.height).toBeLessThan(page.height);
+      }
+    }
+  });
+
+  it('keeps nearly all of a photo of the same shape on an L', () => {
+    const sheet = sheetOf(1, { paper: 'l' });
+    const [photo, slot] = only(sheet);
+    const { width, height } = visibleOf(sheetPage(sheet));
+    const [a, b, , d, e] = photoMatrix(photo, slot);
+
+    expect(Math.abs(a * e - b * d) * width * height).toBeGreaterThan(0.93);
+  });
+
+  it('fills exactly the space inside a white border', () => {
+    const sheet = sheetOf(1, { finish: 'border' });
+    const { width, height } = sheetPage(sheet);
+
+    expect(only(sheet)[1]).toMatchObject({ width, height });
   });
 });
 
@@ -100,16 +125,21 @@ describe('a collage', () => {
   });
 
   it('goes past the paper on the outside only when there is no edge', () => {
-    const { slots, page } = layoutOf(
-      sheetOf(2, { gap: 0, edge: 0, arrangement: { kind: 'template', id: '2-rows' } }),
-    );
+    const sheet = sheetOf(2, {
+      gap: 0,
+      edge: 0,
+      arrangement: { kind: 'template', id: '2-rows' },
+    });
+    const { slots, page } = layoutOf(sheet);
+    const area = visibleOf(page);
+    const bleed = bleedOf(sheet);
     const [top, bottom] = slots;
     if (!top || !bottom) throw new Error('missing slots');
 
-    expect(top.width).toBeCloseTo(page.width);
-    expect(top.y - top.height / 2).toBeCloseTo(0);
+    expect(top.width).toBeCloseTo(area.width + 2 * bleed);
+    expect(top.y - top.height / 2).toBeCloseTo(area.y - bleed);
     expect(top.y + top.height / 2).toBeCloseTo(page.height / 2);
-    expect(bottom.y + bottom.height / 2).toBeCloseTo(page.height);
+    expect(bottom.y + bottom.height / 2).toBeCloseTo(area.y + area.height + bleed);
   });
 });
 

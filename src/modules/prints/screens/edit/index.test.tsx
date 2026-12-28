@@ -113,10 +113,12 @@ describe('one photo', () => {
     await user.press(screen.getByTestId('prints-edit-tab-paper'));
 
     expect(screen.getByRole('radio', { name: 'L, 89 × 119 mm' })).toBeChecked();
-    expect(screen.getByTestId('prints-edit-untried')).toBeOnTheScreen();
+    expect(screen.queryByTestId('prints-edit-untried')).not.toBeOnTheScreen();
     await user.press(screen.getByTestId('prints-edit-paper-postcard'));
     expect(screen.getByTestId('prints-edit-other-paper')).toHaveTextContent(/L, 89/);
     expect(screen.queryByTestId('prints-edit-untried')).not.toBeOnTheScreen();
+    await user.press(screen.getByTestId('prints-edit-paper-card'));
+    expect(screen.getByTestId('prints-edit-untried')).toBeOnTheScreen();
   });
 
   it('is adjusted, and one slide of a slider is undone in one step', async () => {

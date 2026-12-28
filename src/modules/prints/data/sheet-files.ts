@@ -107,7 +107,7 @@ export async function suggestLook({ id, preview, width, height }: PickedPhoto) {
   return offScreen(TONES, (gl, painter): Partial<Look> => {
     const sheet = { ...newSheet([newPhoto(id, { width, height })], 'postcard'), sideways: false };
     painter.load(id, { localUri: preview, width, height });
-    painter.paint(sheet, layoutOf(sheet), { kind: 'print', ...TONES });
+    painter.paint(sheet, layoutOf(sheet), { kind: 'paper', ...TONES });
     const pixels = new Uint8Array(TONES.width * TONES.height * 4);
     gl.readPixels(0, 0, TONES.width, TONES.height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     return autoLook(pixels);
