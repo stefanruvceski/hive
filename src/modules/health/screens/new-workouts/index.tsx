@@ -1,6 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 
+import { PasteAnswer } from '@/components/paste-answer';
 import { ThemedText } from '@/components/themed-text';
 import { FormError } from '@/components/ui/form-error';
 import { Field } from '@/components/ui/form-fields';
@@ -9,6 +10,7 @@ import { SegmentedControl } from '@/components/ui/segmented-control';
 import { shareText } from '@/components/ui/share-text';
 import { showSnackbar } from '@/components/ui/snackbar';
 import { TextButton } from '@/components/ui/text-button';
+import { useAcceptAnswer } from '@/components/use-accept-answer';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
 import { serviceMessage } from '@/lib/service-error';
@@ -152,20 +154,7 @@ function Request({ data, startsOn, today, wish, onWish }: RequestProps) {
         ) : null}
       </Card>
       {accounts && !accounts.coach ? (
-        <Card
-          title="Claude’s answer"
-          about="Copy the whole answer in the Claude app and paste it here."
-          testID="health-new-workouts-answer-card">
-          <Field
-            label="Answer"
-            value={answer}
-            onChangeText={setAnswer}
-            multiline
-            maxLength={20_000}
-            placeholder="Paste it here"
-            testID="health-new-workouts-answer"
-          />
-        </Card>
+        <PasteAnswer id="health-new-workouts" value={answer} onChange={setAnswer} />
       ) : null}
       {read && !read.ok ? (
         <FormError message={read.message} testID="health-new-workouts-unread" />
@@ -201,34 +190,24 @@ type PreviewProps = {
 
 function Preview({ data, startsOn, library, workouts, notes }: PreviewProps) {
   const save = useSaveWorkouts();
-  const guard = useSubmitGuard();
-  const use = (release: () => void) => {
+  const accept = useAcceptAnswer();
+  const use = () => {
     const kinds = workouts.map((workout) => workout.kind);
     const before = data.workouts.filter(
       (workout) => workout.startsOn >= startsOn && kinds.includes(workout.kind),
     );
-    save.mutate(
-      { startsOn, workouts },
-      {
-        onSuccess: () => {
-          showSnackbar({
-            message: 'The new workouts are in the plan.',
-            actionLabel: 'Undo',
-            onAction: () =>
-              save.mutate({
-                startsOn,
-                workouts: kinds.map((kind) => ({ kind, exercises: [] })),
-                replaced: before,
-              }),
-          });
-          goBack();
-        },
-        onError: () => {
-          release();
-          showSnackbar({ message: 'The workouts were not saved.', tone: 'error' });
-        },
-      },
-    );
+    accept({
+      save: (callbacks) => save.mutate({ startsOn, workouts }, callbacks),
+      undo: () =>
+        save.mutate({
+          startsOn,
+          workouts: kinds.map((kind) => ({ kind, exercises: [] })),
+          replaced: before,
+        }),
+      onSaved: goBack,
+      done: 'The new workouts are in the plan.',
+      failed: 'The workouts were not saved.',
+    });
   };
   return (
     <>
@@ -247,7 +226,7 @@ function Preview({ data, startsOn, library, workouts, notes }: PreviewProps) {
       <PrimaryButton
         label="Use these workouts"
         disabled={save.isPending}
-        onPress={() => guard(use)}
+        onPress={use}
         testID="health-new-workouts-use"
       />
     </>
