@@ -193,7 +193,7 @@ describe('Settings preferences', () => {
   });
 
   it.each([
-    [true, /icon on your phone changes too/],
+    [true, /icon on your phone changes when you leave Hive/],
     [false, /icon on your phone stays the same/],
   ])('says what happens to the icon on the phone (can change: %s)', async (can, text) => {
     jest.mocked(canChangeAppIcon).mockReturnValue(can);

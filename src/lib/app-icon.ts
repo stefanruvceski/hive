@@ -4,7 +4,7 @@ import { requireOptionalNativeModule } from 'expo';
 
 import type { LogoId } from '@/utils/logos';
 
-type AppIconModule = { set(id: string): Promise<boolean> };
+type AppIconModule = { setWhenLeft(id: string): Promise<void> };
 
 const native = () => requireOptionalNativeModule<AppIconModule>('AppIcon');
 
@@ -12,9 +12,9 @@ const native = () => requireOptionalNativeModule<AppIconModule>('AppIcon');
 export const canChangeAppIcon = (): boolean => native() !== null;
 
 /**
- * Shows this logo as the app's icon. Does nothing when it is there already, or when the phone can't
- * change it; throws when the phone could and didn't.
+ * Makes this logo the app's icon as soon as the user leaves Hive: Android closes an app whose icon
+ * changes. Nothing happens when it is the icon already, or on a phone without the native part.
  */
 export async function setAppIcon(logo: LogoId): Promise<void> {
-  await native()?.set(logo);
+  await native()?.setWhenLeft(logo);
 }

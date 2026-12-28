@@ -13,11 +13,14 @@ it('does nothing on a phone without the native part (iOS)', async () => {
 });
 
 it('asks the phone for the icon, and does not hide that it failed', async () => {
-  const set = jest.fn().mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('no'));
-  mockedModule.mockReturnValue({ set });
+  const setWhenLeft = jest
+    .fn()
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error('no'));
+  mockedModule.mockReturnValue({ setWhenLeft });
 
   expect(canChangeAppIcon()).toBe(true);
   await expect(setAppIcon('beehive')).resolves.toBeUndefined();
-  expect(set).toHaveBeenCalledWith('beehive');
+  expect(setWhenLeft).toHaveBeenCalledWith('beehive');
   await expect(setAppIcon('letter')).rejects.toThrow('no');
 });

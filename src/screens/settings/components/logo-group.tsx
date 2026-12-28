@@ -25,7 +25,7 @@ export function LogoGroup({ logo, onChange }: Props) {
       title="Logo"
       footnote={
         canChangeAppIcon()
-          ? 'The icon on your phone changes too. If it leaves the home screen, add it again from the list of apps.'
+          ? 'The icon on your phone changes when you leave Hive. If it disappears from the home screen, add it again from the list of apps.'
           : 'Shown inside Hive. The icon on your phone stays the same.'
       }
       padded
