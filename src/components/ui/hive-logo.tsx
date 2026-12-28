@@ -11,10 +11,14 @@ import Svg, {
 } from 'react-native-svg';
 
 import { Layout } from '@/constants/theme';
+import type { LogoId } from '@/utils/logos';
 
-import logo from '../../../assets/logo.json';
+import drawings from '../../../assets/logo.json';
 
-const { size: SIDE, back, cells } = logo;
+const { size: SIDE, back } = drawings;
+/** A gap belongs to the shape after it: that much is kept free around it (the beehive's door). */
+type Shape = { colors: string[]; line: number[]; d: string; gap?: string };
+const shapesOf: Record<LogoId, Shape[]> = drawings.logos;
 /** An app icon shows the drawing without this much of every side, and so does the tile. */
 const EDGE = 18;
 const TILE = SIDE - 2 * EDGE;
@@ -22,22 +26,34 @@ const TILE = SIDE - 2 * EDGE;
 /** SVG ids are global on some renderers, so two logos on one screen must not share them. */
 const useSvgId = () => `logo-${useId().replace(/:/g, '')}`;
 
-/** The honeycomb without its tile, for use inside another `Svg`; `side` wide, its middle at 0, 0. */
-export function HiveComb({ side, ...rest }: { side: number } & GProps) {
+/** A logo without its tile, for use inside another `Svg`; `side` wide, its middle at 0, 0. */
+export function HiveMark({ logo, side, ...rest }: { logo: LogoId; side: number } & GProps) {
   const id = useSvgId();
+  const shapes = shapesOf[logo];
   return (
     <G {...rest}>
       <Defs>
-        {cells.map(({ from, to }, index) => (
-          <LinearGradient key={index} id={`${id}-${index}`} x1="0" y1="0" x2="1" y2="1">
-            <Stop offset="0" stopColor={from} />
-            <Stop offset="1" stopColor={to} />
+        {shapes.map(({ colors, line: [x1, y1, x2, y2] }, index) => (
+          <LinearGradient
+            key={index}
+            id={`${id}-${index}`}
+            gradientUnits="userSpaceOnUse"
+            x1={x1}
+            y1={y1}
+            x2={x2}
+            y2={y2}>
+            {colors.map((color, stop) => (
+              <Stop key={stop} offset={stop / (colors.length - 1)} stopColor={color} />
+            ))}
           </LinearGradient>
         ))}
       </Defs>
       <G transform={`scale(${side / TILE}) translate(${-SIDE / 2} ${-SIDE / 2})`}>
-        {cells.map(({ d }, index) => (
-          <Path key={index} d={d} fill={`url(#${id}-${index})`} />
+        {shapes.map(({ d, gap }, index) => (
+          <G key={index}>
+            {gap ? <Path d={gap} fill={back.gap} /> : null}
+            <Path d={d} fill={`url(#${id}-${index})`} />
+          </G>
         ))}
       </G>
     </G>
@@ -45,10 +61,10 @@ export function HiveComb({ side, ...rest }: { side: number } & GProps) {
 }
 
 /**
- * Hive's logo as on the app icon, the same in both color schemes. It always stands beside the name,
- * so a screen reader skips it. Drawn from assets/logo.json, like the icons (`pnpm logo:render`).
+ * One of Hive's logos as on the app icon, the same in both color schemes. It always stands beside a
+ * name, so a screen reader skips it. Drawn from assets/logo.json, like the icons.
  */
-export function HiveLogo({ size = Layout.logo.size }: { size?: number }) {
+export function HiveLogo({ logo, size = Layout.logo.size }: { logo: LogoId; size?: number }) {
   const id = useSvgId();
   const tile = { x: EDGE, y: EDGE, width: TILE, height: TILE, rx: TILE * Layout.logo.corner };
   return (
@@ -58,7 +74,7 @@ export function HiveLogo({ size = Layout.logo.size }: { size?: number }) {
       viewBox={`${EDGE} ${EDGE} ${TILE} ${TILE}`}
       aria-hidden
       importantForAccessibility="no-hide-descendants"
-      testID="hive-logo">
+      testID={`hive-logo-${logo}`}>
       <Defs>
         <LinearGradient id={`${id}-back`} x1="0" y1="0" x2="1" y2="1">
           <Stop offset="0" stopColor={back.from} />
@@ -76,7 +92,7 @@ export function HiveLogo({ size = Layout.logo.size }: { size?: number }) {
       </Defs>
       <Rect {...tile} fill={`url(#${id}-back)`} />
       <Rect {...tile} fill={`url(#${id}-glow)`} />
-      <HiveComb side={TILE} x={SIDE / 2} y={SIDE / 2} />
+      <HiveMark logo={logo} side={TILE} x={SIDE / 2} y={SIDE / 2} />
     </Svg>
   );
 }

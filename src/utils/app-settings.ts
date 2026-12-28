@@ -1,6 +1,7 @@
 // App-wide preferences from Settings and how they are stored: one `settings` row per key, value as
 // JSON. Pure, so the parsing rules are tested without a database.
 
+import { defaultLogo, isLogoId, type LogoId } from '@/utils/logos';
 import { defaultNumberFormat, type NumberFormat } from '@/utils/number-format';
 
 export type Appearance = 'system' | 'dark' | 'light';
@@ -8,6 +9,8 @@ export type DateFormat = 'eu' | 'iso' | 'us';
 
 export type AppSettings = {
   appearance: Appearance;
+  /** Hive's logo, inside the app and (on Android) as its icon on the phone. */
+  logo: LogoId;
   /** Show the Today section on Home (#33). */
   showToday: boolean;
   /** How every app writes dates. */
@@ -33,6 +36,7 @@ export type SettingChange = {
 
 export const defaultAppSettings: AppSettings = {
   appearance: 'system',
+  logo: defaultLogo,
   showToday: true,
   dateFormat: 'eu',
   numberFormat: defaultNumberFormat,
@@ -48,6 +52,7 @@ export const numberFormats: readonly NumberFormat[] = ['sr', 'en'];
 
 const isValid: { [K in keyof AppSettings]: (value: unknown) => value is AppSettings[K] } = {
   appearance: (value): value is Appearance => appearances.includes(value as Appearance),
+  logo: isLogoId,
   showToday: (value): value is boolean => typeof value === 'boolean',
   dateFormat: (value): value is DateFormat => dateFormats.includes(value as DateFormat),
   numberFormat: (value): value is NumberFormat => numberFormats.includes(value as NumberFormat),

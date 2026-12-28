@@ -10,6 +10,7 @@ import { Spacing } from '@/constants/theme';
 import { isUnlocked, unlock } from '@/hooks/use-app-lock';
 import { useAppSettings, useSetAppSetting } from '@/hooks/use-app-settings';
 import { isApiConfigured } from '@/lib/api';
+import { canChangeAppIcon } from '@/lib/app-icon';
 import { replaceFromBackup } from '@/lib/backup/db';
 import { listSnapshots } from '@/lib/db/snapshots';
 import { deleteAllData } from '@/lib/db/wipe';
@@ -58,6 +59,7 @@ jest.mock('@/lib/error-log', () => ({
   readErrorLog: jest.fn(() => []),
 }));
 jest.mock('@/components/ui/snackbar', () => ({ showSnackbar: jest.fn() }));
+jest.mock('@/lib/app-icon', () => ({ canChangeAppIcon: jest.fn(() => true) }));
 jest.mock('@/hooks/use-app-lock', () => ({ isUnlocked: jest.fn(() => false), unlock: jest.fn() }));
 // Every table, all empty: a file without them is refused as incomplete.
 const backupText = JSON.stringify({
@@ -143,6 +145,7 @@ describe('Settings preferences', () => {
     for (const id of [
       'settings-home',
       'settings-appearance-group',
+      'settings-logo-group',
       'settings-date-format-group',
       'settings-backup',
       'app-info-card',
@@ -172,6 +175,31 @@ describe('Settings preferences', () => {
     await renderSettings();
 
     expect(screen.getByTestId('settings-appearance-dark')).toBeChecked();
+  });
+
+  it('saves the chosen logo and shows it in About', async () => {
+    mockSettings({ data: { ...defaultAppSettings, logo: 'letter' }, isPending: false });
+    await renderSettings();
+
+    expect(screen.getByRole('radio', { name: 'Letter H' })).toBeChecked();
+    expect(screen.getByRole('radio', { name: 'Comb' })).not.toBeChecked();
+    expect(
+      within(screen.getByTestId('settings-brand')).getByTestId('hive-logo-letter', {
+        includeHiddenElements: true,
+      }),
+    ).toBeTruthy();
+    await userEvent.setup().press(screen.getByTestId('settings-logo-beehive'));
+    expect(mutate).toHaveBeenCalledWith({ key: 'logo', value: 'beehive' });
+  });
+
+  it.each([
+    [true, /icon on your phone changes too/],
+    [false, /icon on your phone stays the same/],
+  ])('says what happens to the icon on the phone (can change: %s)', async (can, text) => {
+    jest.mocked(canChangeAppIcon).mockReturnValue(can);
+    await renderSettings();
+
+    expect(screen.getByText(text)).toBeOnTheScreen();
   });
 
   it('turns Show Today off, with the row label shown once', async () => {
