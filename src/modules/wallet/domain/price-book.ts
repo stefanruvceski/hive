@@ -96,7 +96,7 @@ export function priceKey(raw: string): string {
 type UnitClass = 'KG' | 'G' | 'L' | 'ML' | 'PIECE';
 
 /** What a price is per; null when the receipt does not say. */
-function unitClass(unit: string | null): UnitClass | null {
+export function unitClass(unit: string | null): UnitClass | null {
   if (unit === null || unit.trim() === '') return null;
   const u = unit.trim().toUpperCase();
   if (u === 'KG' || u === 'G' || u === 'ML') return u;

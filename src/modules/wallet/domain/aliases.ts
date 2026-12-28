@@ -50,6 +50,44 @@ export function unmerge(groups: readonly AliasGroup[], key: string): AliasGroup[
   return g ? groups.filter((it) => it !== g) : [...groups];
 }
 
+/** Names many products at once: the later `keys` of each join its first one. */
+export const applyNames = (
+  groups: readonly AliasGroup[],
+  names: readonly { keys: readonly string[]; name: string }[],
+): AliasGroup[] =>
+  names.reduce<AliasGroup[]>(
+    (all, { keys: [first, ...others], name }) =>
+      first === undefined
+        ? all
+        : rename(
+            others.reduce((joined, key) => merge(joined, first, key), all),
+            first,
+            name,
+          ),
+    [...groups],
+  );
+
+/**
+ * Undo of `applyNames`: what holds one of `keys` is again as it was `before`. Everything else keeps
+ * what was changed since, and a spelling filed there meanwhile stays there.
+ */
+export function putBack(
+  groups: readonly AliasGroup[],
+  keys: readonly string[],
+  before: readonly AliasGroup[],
+): AliasGroup[] {
+  const named = new Set(keys);
+  const undone = groups.filter((group) => group.keys.some((key) => named.has(key)));
+  const kept = groups.filter((group) => !undone.includes(group));
+  const taken = new Set(kept.flatMap((group) => group.keys));
+  const touched = new Set([...keys, ...undone.flatMap((group) => group.keys)]);
+  const restored = before
+    .filter((group) => group.keys.some((key) => touched.has(key)))
+    .map((group) => ({ ...group, keys: group.keys.filter((key) => !taken.has(key)) }))
+    .filter((group) => group.keys.length > (group.name === null ? 1 : 0));
+  return [...kept, ...restored];
+}
+
 /** The order-free id of two keys that were marked "not the same". */
 export const pair = (a: string, b: string): string => [a, b].sort().join('|');
 

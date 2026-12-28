@@ -14,3 +14,7 @@ tags:
     id: 'wallet-prices-screen'
 - assertVisible:
     id: 'wallet-prices-empty'
+# Nothing to name without products. With them the way in is `wallet-prices-clear-names`; products come
+# only from receipts the tax office answered for, so the whole way is covered by the screen's own test.
+- assertNotVisible:
+    id: 'wallet-prices-clear-names'

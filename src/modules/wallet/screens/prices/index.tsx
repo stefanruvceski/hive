@@ -24,6 +24,7 @@ import {
   useUnmergeShop,
 } from '../../data/price-queries';
 import { groupOf } from '../../domain/aliases';
+import { toName } from '../../domain/clear-names';
 import { searchProducts } from '../../domain/price-book';
 import { slug } from '../../domain/price-chart';
 import { formatAmount } from '../../domain/receipt-stats';
@@ -135,6 +136,12 @@ function Products({ book, viewPicker }: { book: PriceBook; viewPicker: ReactElem
               clear();
             }}
             testID="wallet-prices-merge"
+          />
+        ) : toName(book).length > 0 ? (
+          <TextButton
+            label="Clear names with Claude"
+            onPress={() => router.push('/wallet/clear-names')}
+            testID="wallet-prices-clear-names"
           />
         ) : null}
       </View>
@@ -311,7 +318,13 @@ function Shops({ book }: { book: PriceBook }) {
 
 const styles = StyleSheet.create({
   list: { gap: Spacing.two },
-  actions: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  actions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    columnGap: Spacing.three,
+  },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

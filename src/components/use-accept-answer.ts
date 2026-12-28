@@ -6,7 +6,7 @@ type Accept<Before> = {
   save: (callbacks: { onSuccess: (before: Before) => void; onError: () => void }) => void;
   undo: (before: Before) => void;
   /** Closes the screen, or takes the accepted answer off it. */
-  onSaved: () => void;
+  onSaved: (before: Before) => void;
   /** Said once it is saved, next to Undo. */
   done: string;
   failed: string;
@@ -23,7 +23,7 @@ export function useAcceptAnswer(): <Before>(accept: Accept<Before>) => void {
       save({
         onSuccess: (before) => {
           showSnackbar({ message: done, actionLabel: 'Undo', onAction: () => undo(before) });
-          onSaved();
+          onSaved(before);
         },
         onError: () => {
           release();
