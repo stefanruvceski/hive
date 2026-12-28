@@ -16,13 +16,19 @@ function Form() {
     <>
       <Pressable testID="type" onPress={() => setName('Rent')} />
       <Pressable testID="save" onPress={() => leave(() => router.back())} />
+      <Pressable testID="save-and-show" onPress={() => leave(() => router.replace('/list'))} />
     </>
   );
 }
 
 async function openForm() {
   await renderRouter(
-    { _layout: () => <Stack />, index: () => <Text>Home</Text>, form: Form },
+    {
+      _layout: () => <Stack />,
+      index: () => <Text>Home</Text>,
+      list: () => <Text>List</Text>,
+      form: Form,
+    },
     { initialUrl: '/' },
   );
   await act(async () => router.push('/form'));
@@ -42,6 +48,17 @@ it('closes a changed form after a save, without asking', async () => {
   await press('save');
   expect(screen).toHavePathname('/');
   expect(Alert.alert).not.toHaveBeenCalled();
+});
+
+it('gives way to another screen after a save, without asking', async () => {
+  await openForm();
+  await press('type');
+  await press('save-and-show');
+  expect(screen).toHavePathname('/list');
+  expect(Alert.alert).not.toHaveBeenCalled();
+
+  await back();
+  expect(screen).toHavePathname('/');
 });
 
 it('keeps a changed form open on Back, and closes it on Discard', async () => {

@@ -10,7 +10,6 @@ import { TextButton } from '@/components/ui/text-button';
 import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useConfirmDiscard } from '@/hooks/use-confirm-discard';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
-import { goBack } from '@/utils/navigation';
 
 import { AdjustTab } from './adjust-tab';
 import type { CaptionDrawing } from './caption-art';
@@ -52,16 +51,21 @@ type Tab = (typeof tabs)[number]['value'];
 /** The sheet never takes more than this much of the screen, so the tools stay in reach. */
 const SHEET_SHARE = 0.4;
 
+/** The phone's photo picker, or Files for what is not in it. */
+export type PhotoSource = 'library' | 'files';
+
 type Props = {
   first: PickedPhoto[];
   paper: PaperId;
-  onPick: (room: number, use: (photos: PickedPhoto[]) => void) => void;
+  onPick: (from: PhotoSource, room: number, use: (photos: PickedPhoto[]) => void) => void;
+  /** Leaves the screen once the print is on its way. */
+  onPrinted: () => void;
   error: string | null;
   onError: (error: string | null) => void;
 };
 
 /** Everything that can be done to a sheet, and the button that prints it. */
-export function SheetEditor({ first, paper, onPick, error, onError }: Props) {
+export function SheetEditor({ first, paper, onPick, onPrinted, error, onError }: Props) {
   const insets = useSafeAreaInsets();
   const window = useWindowDimensions();
   const printer = usePrinters().data?.[0];
@@ -100,8 +104,8 @@ export function SheetEditor({ first, paper, onPick, error, onError }: Props) {
     setPicked(id);
   };
 
-  const add = () =>
-    onPick(MAX_PHOTOS - sheet.photos.length, (added) => {
+  const add = (from: PhotoSource) =>
+    onPick(from, MAX_PHOTOS - sheet.photos.length, (added) => {
       setPhotos((known) => [...known, ...added]);
       change((s) =>
         addPhotos(
@@ -111,7 +115,7 @@ export function SheetEditor({ first, paper, onPick, error, onError }: Props) {
       );
     });
   const replace = () =>
-    onPick(1, ([next]) => {
+    onPick('library', 1, ([next]) => {
       if (!next) return;
       setPhotos((known) => [...known, next]);
       change((s) => replacePhoto(s, selected, next));
@@ -162,7 +166,7 @@ export function SheetEditor({ first, paper, onPick, error, onError }: Props) {
         (ready) =>
           print.mutate(
             { printer, sheet, files: ready, copies },
-            { onSuccess: () => leave(() => goBack()), onError: stop },
+            { onSuccess: () => leave(onPrinted), onError: stop },
           ),
         stop,
       );
@@ -250,7 +254,8 @@ export function SheetEditor({ first, paper, onPick, error, onError }: Props) {
           selected={selected}
           swapping={swapping}
           onSelect={select}
-          onAdd={add}
+          onAdd={() => add('library')}
+          onAddFiles={() => add('files')}
           onReplace={replace}
           onSwap={() => setSwapping(!swapping)}
           onFront={() => change((s) => toFront(s, selected))}

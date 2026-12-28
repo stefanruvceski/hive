@@ -29,6 +29,7 @@ export const holders: readonly Holder[] = [
       'expo-haptics',
       'expo-image',
       'expo-image-manipulator',
+      'expo-image-picker',
       'expo-keep-awake',
       'expo-linking',
       'expo-local-authentication',
