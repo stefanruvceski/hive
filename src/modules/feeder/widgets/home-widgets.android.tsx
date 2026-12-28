@@ -23,6 +23,7 @@ import type { FeederWidgetContent } from '../domain/widget-content';
 
 // The names below are also in app.config.ts. A widget on someone's home screen is found by its name:
 // never rename one.
+// A changed look goes into plugins/with-widget-previews.js too: the widget picker shows that copy.
 
 type Palette = { back: string; text: string; soft: string; tint: string };
 type Look = { colors: { light: Palette; dark: Palette }; url: string };
