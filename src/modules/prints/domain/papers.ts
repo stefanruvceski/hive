@@ -10,7 +10,13 @@ type Paper = {
   size: Size;
   /** The printer's own white border on each side, in the same unit. */
   border: { x: number; y: number };
-  /** False until one has come out of a real printer. */
+  /**
+   * What a borderless print loses on each side, in the same unit: the printer enlarges the picture
+   * past the paper's edge, and the tear-off strips take the rest. Measured from a photo of one
+   * print, about 0.5 mm accurate.
+   */
+  lost: { x: number; y: number };
+  /** False until one has come out of a real printer: `lost` is then the postcard's. */
   tried: boolean;
 };
 
@@ -20,6 +26,7 @@ export const papers = {
     media: 'jpn_hagaki_100x148mm',
     size: { width: 10000, height: 14800 },
     border: { x: 250, y: 370 },
+    lost: { x: 350, y: 465 },
     tried: true,
   },
   l: {
@@ -27,13 +34,15 @@ export const papers = {
     media: 'om_dsc-photo_89x119mm',
     size: { width: 8900, height: 11900 },
     border: { x: 250, y: 340 },
-    tried: false,
+    lost: { x: 395, y: 510 },
+    tried: true,
   },
   card: {
     label: 'Card, 54 × 86 mm',
     media: 'om_card_54x86mm',
     size: { width: 5400, height: 8600 },
     border: { x: 250, y: 640 },
+    lost: { x: 350, y: 465 },
     tried: false,
   },
 } as const satisfies Record<PaperId, Paper>;
@@ -45,13 +54,6 @@ export const paperOfMedia = (media: unknown): PaperId | null =>
   Object.keys(papers)
     .filter(isPaperId)
     .find((id) => papers[id].media === media) ?? null;
-
-/**
- * What a borderless print loses on each side: the printer enlarges the picture past the paper's
- * edge, and the postcard's tear-off strips take the rest. Measured on a postcard (2026-12-27, from a
- * photo, about 0.5 mm accurate); assumed to be the same for the other papers until they are tried.
- */
-const LOST = { x: 350, y: 465 };
 
 /** What to ask for as `media-col` margins: the only two pairs the printer offers for a paper. */
 export const pageMargins = (id: PaperId, finish: Finish) =>
@@ -68,12 +70,12 @@ export type Page = Size & {
 
 /** With a border the printer fits the picture inside it, so the picture has that area's shape. */
 export function pageFor(id: PaperId, finish: Finish): Page {
-  const { size, border } = papers[id];
+  const { size, border, lost } = papers[id];
   return finish === 'borderless'
     ? {
         width: dots(size.width),
         height: dots(size.height),
-        lost: { x: dots(LOST.x), y: dots(LOST.y) },
+        lost: { x: dots(lost.x), y: dots(lost.y) },
       }
     : {
         width: dots(size.width - 2 * border.x),

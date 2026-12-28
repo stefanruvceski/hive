@@ -17,8 +17,12 @@ describe('pageFor', () => {
     });
   });
 
-  it('knows the other papers', () => {
-    expect(pageFor('l', 'borderless')).toMatchObject({ width: 1051, height: 1406 });
+  it('knows the other papers, and that an L loses more than a postcard', () => {
+    expect(pageFor('l', 'borderless')).toEqual({
+      width: 1051,
+      height: 1406,
+      lost: { x: 47, y: 60 },
+    });
     expect(pageFor('card', 'borderless')).toMatchObject({ width: 638, height: 1016 });
   });
 
