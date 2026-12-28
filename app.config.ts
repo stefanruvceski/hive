@@ -168,6 +168,8 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
     ['./plugins/with-android-widgets.js', homeWidgets],
     // The icons to choose from in Settings, and the one from the start (`defaultLogo`).
     ['./plugins/with-android-app-icons.js', { usual: 'comb', drawings: logoDrawings }],
+    // Heap and metaspace of Gradle: R8 needs more than the template's 2 GB for a release build.
+    ['./plugins/with-gradle-memory.js', '-Xmx4g -XX:MaxMetaspaceSize=1g'],
     // expo-blur's Android library: only JitPack has it.
     ['./plugins/with-jitpack-libraries.js', ['com.github.Dimezis']],
     [
