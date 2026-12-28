@@ -30,9 +30,12 @@ A few things the keys can say that are easy to miss (`types.ts` has all of them)
 - `shrug` lifts the shoulders. The hands follow when they hang at `at.reach(…, 1)`.
 - Straight legs swing in an arc: give `straightLegs(hip, angle)` at a few angles, or the knees bend.
 - Between two keys a hand goes in a straight line. Where it should go around a shoulder or an elbow
-  (raises, extensions) use `arcs` with a pose for every share of the way, as `wings` and `behindHead` do.
+  (raises, flies, extensions) use `arcs` with a pose for every share of the way, as `wings`, `hug` and
+  `behindHead` do. A straight leg swings the same way (`legBehind`, `straightLegs`).
 - `behind` is for a weight that goes behind the head: the elbows stay up, as wide as the shoulders.
 - `hangs` lets a bell hang straight down. Without it a bell on a raised arm floats in line with the arm.
+- In a curl the elbow is under the bell, so `hangs` is wrong there: let it hang with `swing` (about 110).
+- Upside down (`bottomsUpR`) the forearm is upright under the bell, or it would tip over.
 - `seenFrom` turns the figure when a movement is hard to read from the side of its muscles.
 - A bell over the hand stops on the forearm by itself, whatever `swing` says and however heavy it is.
   Held by the horns it leans out in front of the forearms, or `behind` them; `upsideDown` puts the ball

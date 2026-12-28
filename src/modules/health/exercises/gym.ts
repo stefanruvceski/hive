@@ -6,6 +6,7 @@ import {
   bentOver,
   feet,
   freeLeft,
+  hug,
   type Pose,
   splitDown,
   splitFeet,
@@ -95,10 +96,9 @@ const dumbbells: readonly Exercise[] = [
       'Open them in a wide arc with soft elbows.',
       'Squeeze them back together.',
     ],
-    move: reps(
-      { ...onBench, hand: at.chest(0.12, -0.02, 0.6), palm: 0 },
-      { ...onBench, hand: at.chest(0.62, -0.04, 0.12), palm: 15 },
-      {},
+    move: arcs(
+      (down) => ({ ...onBench, hand: hug(82 * down), palm: 0 }),
+      { down: 1.4, hold: 0.25, up: 1.05, rest: 0.5 },
       { ...pair, ...bench },
     ),
   },

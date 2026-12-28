@@ -12,6 +12,7 @@ import {
 } from './build';
 import {
   at,
+  bottomsUpR,
   feet,
   freeLeft,
   halfHinge,
@@ -716,7 +717,7 @@ const cores: readonly Exercise[] = [
         pelvis: [32, 0, -16],
         spine: [8, 0, -26],
         head: [-7, 0, 0],
-        both: at.room(-0.4, 0.66, 0.24),
+        both: at.reach(44, -50, 1),
         footL: [0.22, -0.03, 12, 0, 14],
         footR: [-0.22, -0.03, -18],
       },
@@ -725,7 +726,7 @@ const cores: readonly Exercise[] = [
         pelvis: [0, 0, 16],
         spine: [-2, 0, 26],
         head: [0, 0, 0],
-        both: at.chest(0.2, 0.2, 0.4),
+        both: at.reach(122, 42, 1),
         footL: [0.22, -0.03, 18, 0, 0],
         footR: [-0.22, -0.03, 6, 0, 26],
       },
@@ -958,7 +959,7 @@ const carries: readonly Exercise[] = [
       'Forearm upright, handle crushed.',
       'Walk slowly; the bell tells you when you lose tension.',
     ],
-    move: walk({ handR: at.chest(0.18, -0.04, 0.24), palmR: 0, swingR: 0, ...freeLeft }),
+    move: walk({ ...bottomsUpR, ...freeLeft }),
   },
   {
     ...carryBase,
@@ -1110,11 +1111,11 @@ const complexes: readonly Exercise[] = [
           1,
         ],
         [0.26, { ...stand, both: at.reach(50, 0, 0.95), swing: 0 }, 1],
-        [0.34, { ...stand, both: at.chest(0, -0.02, 0.25), swing: 0 }, 0.6],
+        [0.34, { ...stand, both: at.chest(0, -0.02, 0.25), swing: -120 }, 0.6],
         [1, { ...squat, both: at.chest(0, -0.02, 0.25), knee: 6 }, 1],
         [0.15, { ...squat, both: at.chest(0, -0.02, 0.25) }, 1],
         [0.95, { ...stand, both: at.chest(0, -0.02, 0.25), knee: 0 }, 0.8],
-        [0.4, { ...stand, both: at.reach(56, 0, 0.93) }, 0.4],
+        [0.4, { ...stand, both: at.reach(56, 0, 0.93), swing: 0 }, 0.4],
         [
           0.42,
           { hip: [0, 0.845, -0.2], pelvis: [42, 0, 0], head: [-8, 0, 0], both: at.reach(4, 0, 1) },

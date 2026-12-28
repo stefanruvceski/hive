@@ -84,6 +84,28 @@ export const straightLegs = ([, y, z]: Point, up: number): Foot => {
     -Math.max(0, up - 60),
   ];
 };
+/** One straight leg behind the body, `back` degrees from hanging straight down, toes toward the floor. */
+export const legBehind = ([, y, z]: Point, back: number, x: number): Foot => {
+  const angle = (back * Math.PI) / 180;
+  // The hips come down a little on the standing leg: reach further, so that this one stays straight.
+  const long = LEG + 0.022;
+  const heel = back + 6;
+  const lift = (heel * Math.PI) / 180;
+  // A raised heel turns the foot about its ball; the place is told for the flat foot.
+  const [up, ahead] = [
+    BALL.down * (Math.cos(lift) - 1) + BALL.ahead * Math.sin(lift),
+    BALL.ahead * (1 - Math.cos(lift)) + BALL.down * Math.sin(lift),
+  ];
+  return [
+    x,
+    mm(z - long * Math.sin(angle) - ahead),
+    -4,
+    mm(y - long * Math.cos(angle) - ANKLE - up),
+    heel,
+  ];
+};
+/** From the ankle to the ball of the foot. */
+const BALL = { down: 0.042, ahead: 0.145 };
 /** From hip to ankle, and from ankle to floor. */
 const LEG = 0.862;
 const ANKLE = 0.07;
@@ -127,6 +149,26 @@ export const wings = (up: number): Place => {
 };
 /** From the shoulder to the grip with a soft elbow. */
 const SOFT_ARM = 0.615;
+
+/**
+ * On the back, both arms opened `out` degrees to the sides from straight above the shoulders, elbows
+ * soft all the way: a fly is a hug, not a press.
+ */
+export const hug = (out: number): Place => {
+  const angle = (out * Math.PI) / 180;
+  // The shoulder rolls back as the arm opens, most of all halfway.
+  const long = SOFT_ARM - 0.005 + 0.024 * Math.sin(2 * angle);
+  return chest(
+    0.2 - 0.07 * Math.cos(angle) + long * Math.sin(angle),
+    -0.04,
+    long * Math.cos(angle) - 0.03,
+  );
+};
+
+/**
+ * Upside down: the fist at the height of the chin and the forearm upright under it, or the bell tips.
+ */
+export const bottomsUpR: Pose = { handR: chest(0.21, 0.1, 0.2), palmR: 0, swingR: 0 };
 
 /**
  * Overhead with the elbows up beside the ears, where they stay: only the forearms fold back, `fold`

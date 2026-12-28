@@ -152,6 +152,41 @@ describe('exercise library', () => {
       }
     });
 
+    it('goes around a joint without bending and stretching on the way', () => {
+      const widest = { 'kb-chest-fly': 35, 'db-fly': 35, 'kb-woodchop': 35, 'kb-front-raise': 20 };
+      for (const [id, most] of Object.entries(widest)) {
+        for (const { angles } of posesOf(id)) expect(angles['elbowR']).toBeLessThan(most);
+      }
+      for (const { angles } of posesOf('kb-rdl-single-leg')) {
+        expect(angles['kneeR']).toBeLessThan(20);
+      }
+      const kick = posesOf('kb-triceps-kickback').map(({ angles }) => angles['elbowR'] ?? 0);
+      expect(Math.max(...kick)).toBeGreaterThan(80);
+      expect(Math.min(...kick)).toBeLessThan(22);
+    });
+
+    it('lets a bell hang down at the top of a raise or a curl', () => {
+      for (const id of ['kb-front-raise', 'kb-curl', 'kb-curl-concentration']) {
+        const top = posesOf(id).reduce((a, b) => (b.hands.R.grip.y > a.hands.R.grip.y ? b : a));
+        for (const { down } of top.gear) expect(down.y).toBeLessThan(-0.85);
+      }
+    });
+
+    it('stands an upside-down bell on an upright forearm', () => {
+      for (const { hands, gear } of posesOf('kb-carry-bottoms-up')) {
+        const { grip, elbow } = hands.R;
+        expect(Math.hypot(grip.x - elbow.x, grip.z - elbow.z)).toBeLessThan(0.15);
+        for (const { down } of gear) expect(down.y).toBeGreaterThan(0.9);
+      }
+    });
+
+    it('takes a halo around the back of the head and not over it', () => {
+      const back = posesOf('kb-halo').reduce((a, b) =>
+        b.hands.R.grip.z < a.hands.R.grip.z ? b : a,
+      );
+      expect(back.hands.R.grip.y).toBeLessThan(heightOf(back, 'headTop') - 0.08);
+    });
+
     it.each([
       ['kb-windmill', 'R', 'L'],
       ['kb-bent-press', 'R', 'L'],
