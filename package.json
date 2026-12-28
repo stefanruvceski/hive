@@ -101,6 +101,7 @@
     "db:generate": "drizzle-kit generate",
     "figure:bake": "node scripts/figure/bake.mjs",
     "figure:thumbs": "node scripts/figure/thumbs.mjs",
+    "logo:render": "node scripts/logo/render.mjs",
     "build:dev:ios": "eas build --profile development-simulator --platform ios --local",
     "build:dev:android": "eas build --profile development --platform android --local",
     "build:preview": "eas build --profile preview --platform all",

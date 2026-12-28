@@ -13,6 +13,7 @@ import Svg, {
   Text,
 } from 'react-native-svg';
 
+import { HiveComb } from '@/components/ui/hive-logo';
 import { AppTints, Colors, Fonts, Layout } from '@/constants/theme';
 
 import { pictureSize } from '../../../data/share-picture';
@@ -158,6 +159,7 @@ export function ShareCard({ pictureRef, content, style, route }: Props) {
 
       {zones.length > 0 ? <Zones seconds={zones} tint={tint} /> : null}
 
+      <HiveComb side={64} x={W - M - 96} y={H - 67} />
       <Text {...text} x={W - M} y={H - 56} fontSize={30} textAnchor="end" fill={theme.textTertiary}>
         Hive
       </Text>

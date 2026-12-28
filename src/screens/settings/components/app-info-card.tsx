@@ -1,5 +1,9 @@
 import { router } from 'expo-router';
+import { StyleSheet, View } from 'react-native';
 
+import { ThemedText } from '@/components/themed-text';
+import { HiveLogo } from '@/components/ui/hive-logo';
+import { Layout, Spacing } from '@/constants/theme';
 import { isApiConfigured } from '@/lib/api';
 import { getAppInfo } from '@/lib/app-info';
 
@@ -35,6 +39,21 @@ function ServerRow() {
       : health.data.status;
 
   return <SettingsRow label="Server" value={serverValue} testID="app-info-server" />;
+}
+
+/** What this app is: the logo, the name and one line. */
+function Brand() {
+  return (
+    <View style={styles.brand} accessible testID="settings-brand">
+      <HiveLogo />
+      <View style={styles.brandText}>
+        <ThemedText type="headline">Hive</ThemedText>
+        <ThemedText type="body" themeColor="textSecondary">
+          Your small apps in one place.
+        </ThemedText>
+      </View>
+    </View>
+  );
 }
 
 function UpdateRow() {
@@ -81,6 +100,7 @@ export function AppInfoCard() {
     <>
       <Help />
       <SettingsGroup title="About" testID="app-info-card" titleTestID="settings-about">
+        <Brand />
         {updatesAvailable && <UpdateRow />}
         {rows.map((row) => (
           <SettingsRow
@@ -102,3 +122,16 @@ export function AppInfoCard() {
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  brand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Layout.listRow.gap,
+    padding: Layout.listRow.paddingHorizontal,
+  },
+  brandText: {
+    flex: 1,
+    gap: Spacing.half,
+  },
+});
