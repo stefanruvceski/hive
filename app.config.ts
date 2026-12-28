@@ -1,5 +1,7 @@
 import type { ConfigContext, ExpoConfig } from 'expo/config';
 
+import logoDrawings from './assets/logo.json';
+
 /**
  * App variants let the dev, preview and production builds be installed side by side
  * on the same device. Select with APP_VARIANT (set per EAS build profile in eas.json).
@@ -164,6 +166,8 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
     // Health reads sleep, steps, HRV and weight from Health Connect, and writes strength workouts.
     'react-native-health-connect',
     ['./plugins/with-android-widgets.js', homeWidgets],
+    // The icons to choose from in Settings, and the one from the start (`defaultLogo`).
+    ['./plugins/with-android-app-icons.js', { usual: 'comb', drawings: logoDrawings }],
     // expo-blur's Android library: only JitPack has it.
     ['./plugins/with-jitpack-libraries.js', ['com.github.Dimezis']],
     [

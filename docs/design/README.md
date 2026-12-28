@@ -16,18 +16,23 @@ The approved look of Hive's screens. Implement from here; don't invent screen de
 
 ## Logo
 
-![Hive's logo: seven honeycomb cells on navy](logo.svg)
+![The four logos: a comb of seven cells, a hexagon with an H, a beehive, the comb of hive-poc](logos.svg)
 
-Seven cells, one in the middle and six around it: honey, lighter at the top left, and one in the accent
-teal, on navy with a honey glow. It is the comb of [hive-poc](https://github.com/stefanruvceski/hive-poc)
-(eleven smaller cells in eight colors) made to be read at the size of a phone icon (approved 2026-12-28).
-Its one source is [assets/logo.json](../../assets/logo.json). The app draws it with `HiveLogo` (`HiveComb` inside another
-`Svg`); `pnpm logo:render` makes the app icon, Android's three icon layers, the splash, the notification
-icon and `logo.svg`. Never edit those pictures by hand.
+The first one, a comb of seven cells with one in the accent teal, is Hive's logo until another is chosen
+in Settings → Logo (approved 2026-12-28). In this order: Comb, Letter H, Beehive, and Original, the comb of
+[hive-poc](https://github.com/stefanruvceski/hive-poc). All of them are honey on navy with a honey glow.
 
-- It stands beside the name: the first-run card on Home, Settings → About, Health's share picture.
-- On a light background it stays on its navy tile; the pale cells are lost without it.
-- One color (Android's themed icon, notifications): the comb alone, white.
+Their one source is [assets/logo.json](../../assets/logo.json). The app draws them with `HiveLogo`
+(`HiveMark` inside another `Svg`) and asks `useLogo()` which one. `pnpm logo:render` makes the app icon,
+the splash, the notification icon and the pictures in this folder; `plugins/with-android-app-icons.js`
+makes the other icons during the build ([ADR 0011](../decisions/0011-choose-the-logo.md)). Never edit
+those pictures by hand.
+
+- A logo stands beside the name: the first-run card on Home, Settings → About, Health's share picture.
+- On a light background it stays on its navy tile; the pale parts are lost without it.
+- One color (Android's themed icon, notifications): the drawing alone, white.
+- The choice in Settings: four tiles of 48 in a row (two in a row from 1.5× text), a 3 pt `accentStrong`
+  ring 3 pt around the chosen one, the name under each. It has no canvas.
 
 ## Screens (iteration 3, approved 2026-10-31)
 

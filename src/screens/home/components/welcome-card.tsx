@@ -8,6 +8,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { TextButton } from '@/components/ui/text-button';
 import { Layout, Spacing } from '@/constants/theme';
 import { useSetAppSetting } from '@/hooks/use-app-settings';
+import { useLogo } from '@/hooks/use-logo';
 
 /**
  * The first run: what Hive is, and the two things worth doing before anything else. It is in
@@ -15,12 +16,13 @@ import { useSetAppSetting } from '@/hooks/use-app-settings';
  * change in Customize, or "Not now".
  */
 export function WelcomeCard({ width }: { width: number }) {
+  const logo = useLogo();
   const save = useSetAppSetting();
 
   return (
     <GlassCard style={[styles.card, { width }]} testID="home-welcome">
       <View style={styles.title}>
-        <HiveLogo />
+        <HiveLogo logo={logo} />
         <ThemedText type="headline" role="heading" style={styles.name}>
           Welcome to Hive
         </ThemedText>

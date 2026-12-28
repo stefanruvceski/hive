@@ -7,6 +7,7 @@ import { type Appearance, type DateFormat, formatDateExample } from '@/utils/app
 import { joinNumber, type NumberFormat } from '@/utils/number-format';
 
 import { AppLockGroup } from './app-lock-group';
+import { LogoGroup } from './logo-group';
 import { SettingsGroup } from './settings-group';
 import { SettingsRow } from './settings-row';
 
@@ -69,6 +70,8 @@ export function Preferences() {
           testID="settings-appearance"
         />
       </SettingsGroup>
+
+      <LogoGroup logo={data.logo} onChange={(value) => save.mutate({ key: 'logo', value })} />
 
       <SettingsGroup
         title="Date Format"

@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import { StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { AppIconSync } from '@/components/app-icon-sync';
 import { AppLockGate, AppLockLayer } from '@/components/app-lock';
 import { AppearanceGate } from '@/components/appearance-gate';
 import { ErrorFallback, ScreenErrorFallback } from '@/components/error-fallback';
@@ -85,6 +86,7 @@ function Shell() {
     <ThemeProvider value={navigationTheme[scheme]}>
       {/* What the apps do without being opened: reminders, recurring entries, waiting receipts. */}
       <StartupSync />
+      <AppIconSync />
       <Stack
         screenLayout={({ route, children }) => (
           <AppLockGate guarded={isLocked(route.name)}>{children}</AppLockGate>

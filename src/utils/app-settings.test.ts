@@ -15,6 +15,7 @@ describe('parseAppSettings', () => {
   it('reads stored values', () => {
     const rows = [
       toSettingRow({ key: 'appearance', value: 'dark' }),
+      toSettingRow({ key: 'logo', value: 'beehive' }),
       toSettingRow({ key: 'showToday', value: false }),
       toSettingRow({ key: 'dateFormat', value: 'iso' }),
       toSettingRow({ key: 'backupFolder', value: 'file:///b/' }),
@@ -25,6 +26,7 @@ describe('parseAppSettings', () => {
     ];
     expect(parseAppSettings(rows)).toEqual({
       appearance: 'dark',
+      logo: 'beehive',
       showToday: false,
       dateFormat: 'iso',
       numberFormat: 'en',
@@ -38,6 +40,7 @@ describe('parseAppSettings', () => {
   it('ignores unknown keys and keeps the default for malformed or invalid values', () => {
     const rows = [
       { key: 'appearance', value: '"sepia"' },
+      { key: 'logo', value: '"a logo of a later Hive"' },
       { key: 'showToday', value: 'not json' },
       { key: 'dateFormat', value: '42' },
       { key: 'numberFormat', value: '"de"' },

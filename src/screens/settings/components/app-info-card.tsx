@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from '@/components/themed-text';
 import { HiveLogo } from '@/components/ui/hive-logo';
 import { Layout, Spacing } from '@/constants/theme';
+import { useLogo } from '@/hooks/use-logo';
 import { isApiConfigured } from '@/lib/api';
 import { getAppInfo } from '@/lib/app-info';
 
@@ -45,7 +46,7 @@ function ServerRow() {
 function Brand() {
   return (
     <View style={styles.brand} accessible testID="settings-brand">
-      <HiveLogo />
+      <HiveLogo logo={useLogo()} />
       <View style={styles.brandText}>
         <ThemedText type="headline">Hive</ThemedText>
         <ThemedText type="body" themeColor="textSecondary">

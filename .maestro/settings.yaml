@@ -1,4 +1,4 @@
-# Settings: open it from Home, switch Appearance and Number Format, open Licences, come back.
+# Settings: open it from Home, switch Appearance, Logo and Number Format, open Licences, come back.
 # Run locally: pnpm test:e2e   (needs a dev build installed on the simulator/emulator)
 appId: com.ruvceski.hive.dev
 tags:
@@ -14,6 +14,16 @@ tags:
 # Native segmented control: the option text is the behavior under test.
 - tapOn: 'Light'
 - tapOn: 'System'
+- scrollUntilVisible:
+    element:
+      id: 'settings-logo-beehive'
+- tapOn:
+    id: 'settings-logo-beehive'
+- assertVisible:
+    id: 'settings-logo-beehive'
+    checked: true
+- tapOn:
+    id: 'settings-logo-comb'
 - scrollUntilVisible:
     element:
       id: 'settings-number-format-en'

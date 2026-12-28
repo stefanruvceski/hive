@@ -13,8 +13,9 @@ import Svg, {
   Text,
 } from 'react-native-svg';
 
-import { HiveComb } from '@/components/ui/hive-logo';
+import { HiveMark } from '@/components/ui/hive-logo';
 import { AppTints, Colors, Fonts, Layout } from '@/constants/theme';
+import { useLogo } from '@/hooks/use-logo';
 
 import { pictureSize } from '../../../data/share-picture';
 import { linePath } from '../../../domain/chart';
@@ -39,6 +40,7 @@ type Props = {
 /** The picture itself, always dark, drawn once and used both as the preview and as the file. */
 export function ShareCard({ pictureRef, content, style, route }: Props) {
   const window = useWindowDimensions();
+  const logo = useLogo();
   const width = Math.min(window.width - 2 * Layout.screenMargin, 420);
   const tint = style.color === 'accent' ? theme.accent : AppTints[style.color].dark;
   const map = route ? routeMap(route, W - 2 * M, MAP.height, 70) : null;
@@ -159,7 +161,7 @@ export function ShareCard({ pictureRef, content, style, route }: Props) {
 
       {zones.length > 0 ? <Zones seconds={zones} tint={tint} /> : null}
 
-      <HiveComb side={64} x={W - M - 96} y={H - 67} />
+      <HiveMark logo={logo} side={64} x={W - M - 96} y={H - 67} />
       <Text {...text} x={W - M} y={H - 56} fontSize={30} textAnchor="end" fill={theme.textTertiary}>
         Hive
       </Text>
