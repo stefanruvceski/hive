@@ -108,8 +108,6 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
     : undefined,
   ios: {
     bundleIdentifier: bundleId,
-    // TODO: restore './assets/expo.icon' (Icon Composer file) once it is copied from the original
-    // repo; until then iOS falls back to the top-level `icon` PNG so builds don't fail.
     supportsTablet: false,
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
@@ -118,7 +116,8 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
   android: {
     package: bundleId,
     adaptiveIcon: {
-      backgroundColor: '#E6F4FE',
+      // Under the background image; seen only where that can't be drawn.
+      backgroundColor: '#0A0F1C',
       foregroundImage: './assets/images/android-icon-foreground.png',
       backgroundImage: './assets/images/android-icon-background.png',
       monochromeImage: './assets/images/android-icon-monochrome.png',
@@ -136,7 +135,15 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
     'expo-router',
     'expo-sqlite',
     // Local reminders only: no push token, no APNs entitlement.
-    ['expo-notifications', { enableRemoteNotifications: false }],
+    [
+      'expo-notifications',
+      {
+        enableRemoteNotifications: false,
+        // Android draws the icon's shape in this color (Colors.light.accentStrong).
+        icon: './assets/images/notification-icon.png',
+        color: '#0F766E',
+      },
+    ],
     // App lock (Settings): Face ID needs its reason written in the native build.
     [
       'expo-local-authentication',
@@ -165,8 +172,8 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
         // The app's own background (Colors.light/dark.background), so launch blends into Home.
         backgroundColor: '#EEF2F5',
         image: './assets/images/splash-icon.png',
-        imageWidth: 76,
-        dark: { backgroundColor: '#0A0F1C' },
+        imageWidth: 108,
+        dark: { backgroundColor: '#0A0F1C', image: './assets/images/splash-icon-dark.png' },
       },
     ],
     // Release builds: R8 shrinks and minifies the Java/Kotlin code and drops unused resources.

@@ -14,6 +14,21 @@ The approved look of Hive's screens. Implement from here; don't invent screen de
 | `canvas/<Screen>.dc.html`                | Each screen's source, byte-identical to the canvas           |
 | [today-widgets.html](today-widgets.html) | Today widgets: every app, both themes, long and short text   |
 
+## Logo
+
+![Hive's logo: seven honeycomb cells on navy](logo.svg)
+
+Seven cells, one in the middle and six around it: honey, lighter at the top left, and one in the accent
+teal, on navy with a honey glow. It is the comb of [hive-poc](https://github.com/stefanruvceski/hive-poc)
+(eleven smaller cells in eight colors) made to be read at the size of a phone icon (approved 2026-12-28).
+Its one source is [assets/logo.json](../../assets/logo.json). The app draws it with `HiveLogo` (`HiveComb` inside another
+`Svg`); `pnpm logo:render` makes the app icon, Android's three icon layers, the splash, the notification
+icon and `logo.svg`. Never edit those pictures by hand.
+
+- It stands beside the name: the first-run card on Home, Settings → About, Health's share picture.
+- On a light background it stays on its navy tile; the pale cells are lost without it.
+- One color (Android's themed icon, notifications): the comb alone, white.
+
 ## Screens (iteration 3, approved 2026-10-31)
 
 Each screen exists in dark (`<Screen>.dc.html`) and light (`<Screen>Light.dc.html`, the same screen with

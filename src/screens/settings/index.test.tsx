@@ -146,6 +146,7 @@ describe('Settings preferences', () => {
       'settings-date-format-group',
       'settings-backup',
       'app-info-card',
+      'settings-brand',
     ]) {
       expect(screen.getByTestId(id)).toBeOnTheScreen();
     }

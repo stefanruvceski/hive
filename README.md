@@ -1,3 +1,5 @@
+<img src="docs/design/logo.svg" width="96" alt="" />
+
 # Hive
 
 A personal "home" for small apps (modules — Health, Habits, Money…) on iOS and Android, with all

@@ -3,9 +3,10 @@ import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
 import { GlassCard } from '@/components/ui/glass-card';
+import { HiveLogo } from '@/components/ui/hive-logo';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { TextButton } from '@/components/ui/text-button';
-import { Spacing } from '@/constants/theme';
+import { Layout, Spacing } from '@/constants/theme';
 import { useSetAppSetting } from '@/hooks/use-app-settings';
 
 /**
@@ -18,9 +19,12 @@ export function WelcomeCard({ width }: { width: number }) {
 
   return (
     <GlassCard style={[styles.card, { width }]} testID="home-welcome">
-      <ThemedText type="section" role="heading">
-        Welcome to Hive
-      </ThemedText>
+      <View style={styles.title}>
+        <HiveLogo />
+        <ThemedText type="headline" role="heading" style={styles.name}>
+          Welcome to Hive
+        </ThemedText>
+      </View>
       <ThemedText type="body" themeColor="textSecondary">
         Your small apps in one place. Everything you enter stays on this phone, so back it up now
         and then in Settings.
@@ -50,6 +54,14 @@ const styles = StyleSheet.create({
   card: {
     padding: Spacing.three,
     gap: Spacing.two,
+  },
+  title: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Layout.listRow.gap,
+  },
+  name: {
+    flex: 1,
   },
   links: {
     flexDirection: 'row',
