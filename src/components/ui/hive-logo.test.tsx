@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { Layout } from '@/constants/theme';
 
 import { HiveLogo } from './hive-logo';
+import logo from '../../../assets/logo.json';
 
 /** Every `id` and every `url(#…)` in what was drawn. */
 const idsIn = (tree: unknown) => {
@@ -38,9 +39,10 @@ describe('HiveLogo', () => {
     );
 
     const { defined, used } = idsIn(screen.toJSON());
-    // Eleven cells, the tile and its glow, twice.
-    expect(defined).toHaveLength(26);
-    expect(new Set(defined).size).toBe(26);
+    // Every cell, the tile and its glow, twice.
+    const gradients = 2 * (logo.cells.length + 2);
+    expect(defined).toHaveLength(gradients);
+    expect(new Set(defined).size).toBe(gradients);
     expect(new Set(used)).toEqual(new Set(defined));
   });
 });

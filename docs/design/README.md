@@ -16,11 +16,12 @@ The approved look of Hive's screens. Implement from here; don't invent screen de
 
 ## Logo
 
-![Hive's logo: eleven honeycomb cells on navy](logo.svg)
+![Hive's logo: seven honeycomb cells on navy](logo.svg)
 
-Eleven cells in an uneven comb, from [hive-poc](https://github.com/stefanruvceski/hive-poc): honey, with
-one cell each in cyan, emerald, blue and violet, on navy with a honey glow. Its one source is
-[assets/logo.json](../../assets/logo.json). The app draws it with `HiveLogo` (`HiveComb` inside another
+Seven cells, one in the middle and six around it: honey, lighter at the top left, and one in the accent
+teal, on navy with a honey glow. It is the comb of [hive-poc](https://github.com/stefanruvceski/hive-poc)
+(eleven smaller cells in eight colors) made to be read at the size of a phone icon (approved 2026-12-28).
+Its one source is [assets/logo.json](../../assets/logo.json). The app draws it with `HiveLogo` (`HiveComb` inside another
 `Svg`); `pnpm logo:render` makes the app icon, Android's three icon layers, the splash, the notification
 icon and `logo.svg`. Never edit those pictures by hand.
 
