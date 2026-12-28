@@ -5,7 +5,7 @@ import { ThemedText } from '@/components/themed-text';
 import { Group } from '@/components/ui/form-fields';
 import { KeyValueRow } from '@/components/ui/key-value-row';
 import { TextButton } from '@/components/ui/text-button';
-import { Spacing } from '@/constants/theme';
+import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useFormatDate } from '@/hooks/use-format-date';
 import { goBack } from '@/utils/navigation';
 
@@ -15,7 +15,7 @@ import { type PrintDetails, useSettlePrint, useSharePrint } from '../../../data/
 import { storedProblemText } from '../../../domain/errors';
 import { finishText, isGoing, statusText } from '../../../domain/job-text';
 import { keptUntil } from '../../../domain/kept';
-import { papers } from '../../../domain/papers';
+import { pageFor, papers, visibleOf } from '../../../domain/papers';
 import { localStamp, tookText } from '../../../domain/when';
 
 /** The picture never takes more of the screen than this. */
@@ -27,7 +27,7 @@ type Props = {
 };
 
 export function Details({ print, onError }: Props) {
-  const height = useWindowDimensions().height * PICTURE_SHARE;
+  const window = useWindowDimensions();
   const formatDate = useFormatDate();
   const share = useSharePrint();
   const { archive, putBack, remove } = useListActions();
@@ -51,7 +51,7 @@ export function Details({ print, onError }: Props) {
         <Image
           source={{ uri: picture }}
           contentFit="contain"
-          style={{ height }}
+          style={{ height: pictureHeight(print, window) }}
           accessibilityLabel="The printed sheet"
           testID="prints-job-picture"
         />
@@ -72,11 +72,6 @@ export function Details({ print, onError }: Props) {
         </ThemedText>
       </View>
       {status === 'unknown' ? <Settle id={id} /> : null}
-      <Group title="Details">
-        {rows.map(([label, value, name]) => (
-          <KeyValueRow key={name} label={label} value={value} testID={`prints-job-${name}`} />
-        ))}
-      </Group>
       {picture ? <PrintAgain print={print} onError={onError} /> : null}
       <View style={styles.actions}>
         {picture ? (
@@ -108,8 +103,24 @@ export function Details({ print, onError }: Props) {
           </>
         )}
       </View>
+      <Group title="Details">
+        {rows.map(([label, value, name]) => (
+          <KeyValueRow key={name} label={label} value={value} testID={`prints-job-${name}`} />
+        ))}
+      </Group>
     </>
   );
+}
+
+/** As high as the sheet is at the width of the screen, so a wide one leaves no gap. */
+function pictureHeight(
+  { paper, finish, sideways }: PrintDetails,
+  window: { width: number; height: number },
+): number {
+  const page = visibleOf(pageFor(paper, finish));
+  const shape = sideways ? page.height / page.width : page.width / page.height;
+  const width = Math.min(window.width, MaxContentWidth) - 2 * Layout.screenMargin;
+  return Math.min(width / shape, window.height * PICTURE_SHARE);
 }
 
 /** Hive lost the connection, so it asks the one who can see the printer. */

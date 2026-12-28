@@ -44,8 +44,8 @@ export function PrintsHome() {
           header={<Start printer={printers.data?.[0]} />}
           empty={
             <EmptyState
-              title="No prints yet"
-              description="Photos you print on your SELPHY show up here."
+              title="Nothing in the list"
+              description="What you print on your SELPHY shows up here. Archived prints are in the menu above."
               testID="prints-empty"
             />
           }
