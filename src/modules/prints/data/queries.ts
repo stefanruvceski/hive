@@ -5,7 +5,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { and, desc, eq, inArray, isNotNull, isNull, notInArray, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNotNull, isNull, ne, notInArray, or } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
 import { logAppError } from '@/lib/error-log';
@@ -26,8 +26,8 @@ import {
   printsWithFiles,
   sharePicture,
 } from './picture-files';
-import { ask } from './printer-client';
-import { type JobStatus, type PaperId, printsJobs, printsPrinters } from './schema';
+import { ask, askJobs } from './printer-client';
+import { type Doubt, type JobStatus, type PaperId, printsJobs, printsPrinters } from './schema';
 import { renderSheet, type SheetFiles } from './sheet-files';
 import { layoutOf } from '../domain/arrange';
 import {
@@ -36,11 +36,16 @@ import {
   PrinterNotReadyError,
   PrinterRefusedError,
 } from '../domain/errors';
+import { isGoing } from '../domain/job-text';
 import { overdue } from '../domain/kept';
+import { type Outcome, recordOf } from '../domain/outcome';
 import {
   cancelRequest,
+  findJob,
+  type FoundJob,
   identityRequest,
   jobRequest,
+  jobsRequest,
   type PrinterStatus,
   printRequest,
   readIdentity,
@@ -50,6 +55,7 @@ import {
   statusRequest,
 } from '../domain/selphy';
 import type { Sheet } from '../domain/sheet';
+import { longestMs } from '../domain/when';
 
 export type Printer = typeof printsPrinters.$inferSelect;
 export type PrintJob = typeof printsJobs.$inferSelect;
@@ -65,6 +71,7 @@ export const printsKeys = {
   jobs: () => [...printsKeys.all, 'jobs'] as const,
   list: (archived: boolean) => [...printsKeys.jobs(), 'list', archived] as const,
   job: (id: string) => [...printsKeys.jobs(), 'one', id] as const,
+  record: () => [...printsKeys.jobs(), 'record'] as const,
   open: () => [...printsKeys.all, 'open'] as const,
 };
 
@@ -127,6 +134,27 @@ export const printQuery = (id: string) =>
 /** One print; null when it was deleted. */
 export function usePrint(id: string) {
   return useQuery(printQuery(id));
+}
+
+const printRecordQuery = () =>
+  queryOptions({
+    queryKey: printsKeys.record(),
+    queryFn: async () =>
+      getDb()
+        .select({
+          status: printsJobs.status,
+          problem: printsJobs.problem,
+          doubt: printsJobs.doubt,
+        })
+        .from(printsJobs)
+        .orderBy(desc(printsJobs.createdAt))
+        .all(),
+    select: recordOf,
+  });
+
+/** What went wrong with the prints in the list and in the archive, counted. */
+export function usePrintRecord() {
+  return useQuery(printRecordQuery());
 }
 
 /** Being off or on another Wi-Fi is an ordinary state of a printer, not an error. */
@@ -226,11 +254,17 @@ export type PrintAgainInput = { job: PrintJob; printer: Printer; copies: number 
 /** Prints being sent right now: a row that says so without being here was cut off. */
 const sendingNow = new Set<string>();
 
-const endJob = (id: string, status: JobStatus, problem: string | null = null) =>
+const goingStatuses: JobStatus[] = ['sending', 'printing'];
+
+/** What Hive found out about a print. */
+type News = { status: JobStatus } & Partial<Pick<PrintJob, 'problem' | 'doubt' | 'printerJobId'>>;
+
+/** Only while it is going: once the user said how it ended, news that comes later changes nothing. */
+const store = (id: string, news: News) =>
   getDb()
     .update(printsJobs)
-    .set({ status, problem, finishedAt: new Date().toISOString() })
-    .where(eq(printsJobs.id, id))
+    .set({ ...news, ...(isGoing(news) ? {} : { finishedAt: new Date().toISOString() }) })
+    .where(and(eq(printsJobs.id, id), inArray(printsJobs.status, goingStatuses)))
     .run();
 
 /** Refuses before a sheet is used: a problem, another job, or other paper than the crop is for. */
@@ -302,11 +336,25 @@ async function send(order: PageOrder): Promise<JobStatus> {
       deletePictures([id]);
       throw error;
     }
-    // The photo may have arrived: only the user can see whether it prints. Never sent again.
-    endJob(id, 'unknown');
-    return 'unknown';
+    // The photo may have arrived. It is never sent again: the printer is asked whether it has it.
+    sendingNow.delete(id);
+    return lookForLost(id);
   } finally {
     sendingNow.delete(id);
+  }
+}
+
+/** Never throws: an error here would tell the user that nothing was printed. */
+async function lookForLost(id: string): Promise<JobStatus> {
+  try {
+    store(id, { status: 'printing', doubt: 'no-answer' });
+    const job = getDb().select().from(printsJobs).where(eq(printsJobs.id, id)).get();
+    const news = job ? await newsOf(job, Date.now()) : null;
+    if (news) store(id, news);
+    return news?.status ?? 'printing';
+  } catch (error) {
+    logAppError('prints-lost', error);
+    return 'printing';
   }
 }
 
@@ -347,26 +395,84 @@ export function usePrintAgain() {
 /** After this long without news a print counts as unknown: 18 copies take about 20 minutes. */
 const GIVE_UP_MS = 45 * 60_000;
 
-/** `job-id` names no job: finished long ago, or the printer was switched off since. */
-const NOT_FOUND = 0x0406;
+/** From here on the printer says that it cannot answer now, not that the question was wrong. */
+const NOT_NOW = 0x0500;
+
+/** The printer answered, but what it says is no news about the job it was asked about. */
+const isNoUse = (error: unknown) =>
+  error instanceof IppFormatError ||
+  (error instanceof PrinterRefusedError && error.status < NOT_NOW);
+
+const unsure = (doubt: Doubt): News => ({ status: 'unknown', doubt, problem: null });
+
+/** A failed job does not say why: the reason is in the printer's status. */
+async function endOf(printer: Printer, status: JobStatus): Promise<News> {
+  const problem =
+    status === 'failed' ? readPrinterStatus(await ask(printer, statusRequest)).problem : null;
+  return { status, problem, doubt: null };
+}
+
+/** How the job with this number stands; `unknown` when the printer no longer has it. */
+async function progressOf(printer: Printer, id: string, number: number): Promise<JobStatus> {
+  try {
+    return readJobProgress(await ask(printer, (uri) => jobRequest(uri, number)), id);
+  } catch (error) {
+    if (isNoUse(error)) return 'unknown';
+    throw error;
+  }
+}
+
+/** Looks for a print by its name. In this order, so one that ends in between is not missed. */
+async function findByName(printer: Printer, id: string): Promise<FoundJob | null> {
+  for (const which of ['not-completed', 'completed'] as const) {
+    try {
+      const found = findJob(await askJobs(printer, (uri) => jobsRequest(uri, which)), id);
+      if (found) return found;
+    } catch (error) {
+      if (!isNoUse(error)) throw error;
+    }
+  }
+  return null;
+}
+
+/** Older than any print can be, while the printer has nothing to do and nothing to complain about. */
+async function isLongOver(printer: Printer, job: PrintJob, now: number): Promise<boolean> {
+  if (now - Date.parse(job.createdAt) <= longestMs(job.copies)) return false;
+  const { state, problem } = readPrinterStatus(await ask(printer, statusRequest));
+  return state === 'ready' && problem === null;
+}
+
+/** What the printer says about a print: by its number first, then by its name. */
+async function askAbout(printer: Printer, job: PrintJob, now: number): Promise<News | null> {
+  let doubt: Doubt;
+  if (job.printerJobId === null) {
+    doubt = job.status === 'sending' ? 'closed' : (job.doubt ?? 'no-number');
+  } else {
+    const status = await progressOf(printer, job.id, job.printerJobId);
+    if (status !== 'printing' && status !== 'unknown') return endOf(printer, status);
+    if (status === 'printing' && !(await isLongOver(printer, job, now))) return null;
+    doubt = status === 'printing' ? 'no-end' : 'forgotten';
+  }
+  const found = await findByName(printer, job.id);
+  if (!found || found.status === 'unknown') return unsure(doubt);
+  if (found.status !== 'printing') return endOf(printer, found.status);
+  if (doubt === 'no-end') return unsure(doubt);
+  return { status: 'printing', printerJobId: found.number, doubt: null };
+}
 
 /** What became of one print, or null while there is no news. */
-async function newsOf(job: PrintJob, now: number): Promise<[JobStatus, string | null] | null> {
-  if (job.status === 'sending') return sendingNow.has(job.id) ? null : ['unknown', null];
+async function newsOf(job: PrintJob, now: number): Promise<News | null> {
+  if (sendingNow.has(job.id)) return null;
+  const cutOff = job.status === 'sending';
+  const doubt = cutOff ? 'closed' : job.doubt;
   const printer = job.printerId ? printerById(job.printerId) : undefined;
-  const { printerJobId } = job;
-  if (!printer || printerJobId === null) return ['unknown', null];
+  if (!printer) return unsure(doubt ?? 'gave-up');
   try {
-    const answer = await ask(printer, (uri) => jobRequest(uri, printerJobId));
-    const status = readJobProgress(answer, job.id);
-    if (status !== 'failed') return status === 'printing' ? null : [status, null];
-    return [status, readPrinterStatus(await ask(printer, statusRequest)).problem];
+    return await askAbout(printer, job, now);
   } catch (error) {
-    if (error instanceof PrinterRefusedError) {
-      return error.status === NOT_FOUND ? ['unknown', null] : null;
-    }
-    if (!isConnectionTrouble(error)) throw error;
-    return now - Date.parse(job.createdAt) > GIVE_UP_MS ? ['unknown', null] : null;
+    if (!isConnectionTrouble(error) && !(error instanceof PrinterRefusedError)) throw error;
+    if (now - Date.parse(job.createdAt) > GIVE_UP_MS) return unsure(doubt ?? 'gave-up');
+    return cutOff ? { status: 'printing', doubt: 'closed' } : null;
   }
 }
 
@@ -375,16 +481,18 @@ async function followPrints(queryClient: QueryClient): Promise<number> {
   const open = getDb()
     .select()
     .from(printsJobs)
-    .where(inArray(printsJobs.status, ['sending', 'printing']))
+    .where(inArray(printsJobs.status, goingStatuses))
     .all();
   let ended = 0;
+  let changed = false;
   for (const job of open) {
     const news = await newsOf(job, Date.now());
     if (!news) continue;
-    endJob(job.id, ...news);
-    ended += 1;
+    store(job.id, news);
+    changed = true;
+    if (!isGoing(news)) ended += 1;
   }
-  if (ended > 0) await queryClient.invalidateQueries({ queryKey: printsKeys.jobs() });
+  if (changed) await queryClient.invalidateQueries({ queryKey: printsKeys.jobs() });
   return open.length - ended;
 }
 
@@ -426,7 +534,7 @@ export function tidyPictures(now = Date.now()): void {
 }
 
 /** A print that is still going stays in the list, where it is followed. */
-const ended = notInArray(printsJobs.status, ['sending', 'printing']);
+const ended = notInArray(printsJobs.status, goingStatuses);
 
 const useJobsRefresh = () => {
   const queryClient = useQueryClient();
@@ -481,15 +589,53 @@ export function useUndeletePrints() {
   });
 }
 
-/** The user looked at the printer: only they can tell how a print without an answer ended. */
+/** What saying how a print ended changes, to put it back with Undo. */
+export type BeforeSettled = Pick<
+  PrintJob,
+  'id' | 'status' | 'problem' | 'doubt' | 'settledAt' | 'hiveSaid'
+>;
+
+/**
+ * The user says how a print ended, whatever Hive made of it: they have the paper in their hands.
+ * Only one whose photo is still going out has to wait. Null when there was nothing to change.
+ */
 export function useSettlePrint() {
   return useMutation({
-    mutationFn: async ({ id, printed }: { id: string; printed: boolean }): Promise<void> => {
-      getDb()
-        .update(printsJobs)
-        .set({ status: printed ? 'completed' : 'failed' })
-        .where(and(eq(printsJobs.id, id), eq(printsJobs.status, 'unknown')))
+    mutationFn: async ({
+      id,
+      outcome,
+    }: {
+      id: string;
+      outcome: Outcome;
+    }): Promise<BeforeSettled | null> => {
+      const db = getDb();
+      const where = and(eq(printsJobs.id, id), ne(printsJobs.status, 'sending'));
+      const job = db.select().from(printsJobs).where(where).get();
+      if (!job) return null;
+      const { status, problem, doubt, settledAt, hiveSaid } = job;
+      // It came out and Hive never heard: that counts as not knowing, too.
+      const missed = outcome.printed && isGoing(job) ? 'no-end' : null;
+      db.update(printsJobs)
+        .set({
+          status: outcome.printed ? 'completed' : 'failed',
+          problem: outcome.printed ? null : outcome.reason,
+          doubt: doubt ?? missed,
+          settledAt: new Date().toISOString(),
+          hiveSaid: settledAt === null ? status : hiveSaid,
+        })
+        .where(where)
         .run();
+      return { id, status, problem, doubt, settledAt, hiveSaid };
+    },
+    onSettled: useJobsRefresh(),
+  });
+}
+
+/** Undo: as it was before the user said so. One that was still going is followed again. */
+export function useUnsettlePrint() {
+  return useMutation({
+    mutationFn: async ({ id, ...before }: BeforeSettled): Promise<void> => {
+      getDb().update(printsJobs).set(before).where(eq(printsJobs.id, id)).run();
     },
     onSettled: useJobsRefresh(),
   });

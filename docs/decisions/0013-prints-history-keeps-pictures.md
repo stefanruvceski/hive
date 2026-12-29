@@ -16,7 +16,7 @@ The list of prints only said when something was printed and on which paper. It g
 3. **After 30 days the picture goes, the row stays.** It goes when Hive starts, whether or not Prints is opened.
 4. **Archive and delete have Undo instead of a question** (agent). The picture of a deleted print goes a minute later, when Undo is no longer on screen, or at the next start.
 5. **A print that is still going cannot be put away** (agent): it is followed, and stopped, in the list.
-6. **For "Check the printer" the user says how it ended** (agent). Only they can tell (ADR 0008, point 4).
+6. **For "Check the printer" the user says how it ended** (agent). Only they can tell (ADR 0008, point 4). (Changed by [ADR 0014](0014-prints-the-user-says-how-it-ended.md): they can say it about every print.)
 7. **Files that apps keep live in one folder, `src/lib/kept-files.ts`** (agent), so "Delete all data" takes them without knowing the apps.
 
 ## Consequences

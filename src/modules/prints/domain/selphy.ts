@@ -84,6 +84,14 @@ export function readJobProgress(attributes: IppAttributes, id: string): JobStatu
   return (typeof code === 'number' ? jobStates[code] : undefined) ?? 'unknown';
 }
 
+export type FoundJob = { number: number | null; status: JobStatus };
+
+/** The print `id` in the printer's list of jobs, by the name Hive gave it; null when it is not there. */
+export function findJob(jobs: readonly IppAttributes[], id: string): FoundJob | null {
+  const job = jobs.find((attributes) => attributes['job-name']?.[0] === id);
+  return job ? { number: readJobNumber(job), status: readJobProgress(job, id) } : null;
+}
+
 export type PrinterIdentity = { name: string; uuid: string | null };
 
 /** Null: this is a printer, but not a SELPHY CP1500. */
@@ -171,6 +179,14 @@ export const printRequest = (
 
 export const jobRequest = (printerUri: string, jobId: number) =>
   request('get-job-attributes', printerUri, [integer('job-id', jobId), user]);
+
+/** The printer's own list: what it still has to do, or what it is done with. */
+export const jobsRequest = (printerUri: string, which: 'not-completed' | 'completed') =>
+  request('get-jobs', printerUri, [
+    user,
+    keyword('requested-attributes', 'job-id', 'job-name', 'job-state'),
+    keyword('which-jobs', which),
+  ]);
 
 export const cancelRequest = (printerUri: string, jobId: number) =>
   request('cancel-job', printerUri, [integer('job-id', jobId), user]);

@@ -134,6 +134,20 @@ describe('decodeResponse', () => {
     expect(attributes).toEqual({ l: ['en'], f: ['image/jpeg'], m: [{ t: [-5] }] });
   });
 
+  it('keeps the jobs of a list apart', () => {
+    const text = (name: string, value: string) =>
+      '42' + `000${name.length}${hex(new TextEncoder().encode(name))}0001` + value;
+    const { jobs, attributes } = decodeResponse(
+      bytesOf(
+        `0101 0000 00000001 01 ${text('c', '75')} 02 ${text('n', '61')} 02 ${text('n', '62')} 03`,
+      ),
+    );
+
+    expect(jobs).toEqual([{ n: ['a'] }, { n: ['b'] }]);
+    expect(attributes).toMatchObject({ c: ['u'] });
+    expect(decodeResponse(cp1500PrinterAnswer()).jobs).toEqual([]);
+  });
+
   it.each([
     ['nothing', ''],
     ['a header alone', '0101 0000 00000001'],

@@ -1,7 +1,7 @@
 import { getDb } from '@/lib/db/client';
 import { openTestDatabase } from '@/lib/db/testing';
 import { readQuery, runMutation } from '@/lib/db/testing/hooks';
-import { charset, encodeRequest, integer, nameText } from '@/lib/ipp/message';
+import { charset, decodeResponse, encodeRequest, integer, nameText } from '@/lib/ipp/message';
 import { cp1500PrinterAnswer } from '@/lib/ipp/testing/cp1500-answer';
 import { askPrinter, findPrinters, PrinterConnectionError } from '@/lib/local-printer';
 
@@ -27,9 +27,11 @@ import {
   usePrinterStatus,
   usePrintJobs,
   usePrintPhoto,
+  usePrintRecord,
   useSavePrinter,
   useSettlePrint,
   useUndeletePrints,
+  useUnsettlePrint,
 } from './queries';
 import { printsJobs, printsPrinters } from './schema';
 import { newPhoto, newSheet } from '../domain/sheet';
@@ -54,7 +56,7 @@ jest.mock('@/lib/local-printer', () => ({
 
 const mockedAsk = jest.mocked(askPrinter);
 
-const Operation = { print: 0x0002, cancel: 0x0008, job: 0x0009, printer: 0x000b };
+const Operation = { print: 0x0002, cancel: 0x0008, job: 0x0009, jobs: 0x000a, printer: 0x000b };
 type Answer = Uint8Array | Error;
 
 /** An IPP answer has the shape of a request, with its status where the operation is. */
@@ -82,6 +84,12 @@ function printerSays(answers: { [operation: number]: (request: Uint8Array) => An
   });
   return asked;
 }
+
+/** The printer's own list with one job in it: `which` part of the list it is in, and its state. */
+const listed = (which: string, name: () => string, state: number) => (request: Uint8Array) =>
+  decodeResponse(request).attributes['which-jobs']?.[0] === which
+    ? answer(0, [integer('job-id', 7), nameText('job-name', name()), integer('job-state', state)])
+    : answer(0, []);
 
 const accepted = () => answer(0, [integer('job-id', 4)]);
 const lost = () => new PrinterConnectionError('no-answer');
@@ -146,6 +154,41 @@ describe('printing', () => {
     await expect(runMutation(usePrintPhoto, order)).resolves.toBe('unknown');
     expect(asked.filter((operation) => operation === Operation.print)).toHaveLength(1);
     expect(await jobs()).toMatchObject([{ status: 'unknown' }]);
+  });
+
+  it('finds a print whose answer was lost in the list of the printer', async () => {
+    let name = '';
+    const asked = printerSays({
+      [Operation.print]: (request) => {
+        name = String(decodeResponse(request).attributes['job-name']?.[0]);
+        return lost();
+      },
+      [Operation.jobs]: listed('not-completed', () => name, 5),
+      [Operation.job]: () => answer(0, [nameText('job-name', name), integer('job-state', 9)]),
+    });
+
+    await expect(runMutation(usePrintPhoto, order)).resolves.toBe('printing');
+    expect(await jobs()).toMatchObject([{ status: 'printing', printerJobId: 7, doubt: null }]);
+    await follow();
+    expect(await jobs()).toMatchObject([{ status: 'completed', doubt: null }]);
+    expect(asked.filter((operation) => operation === Operation.print)).toHaveLength(1);
+  });
+
+  it('goes on looking when the Wi-Fi is gone too, and never says that nothing was printed', async () => {
+    let name = '';
+    printerSays({
+      [Operation.print]: (request) => {
+        name = String(decodeResponse(request).attributes['job-name']?.[0]);
+        return lost();
+      },
+      [Operation.jobs]: off,
+    });
+    await expect(runMutation(usePrintPhoto, order)).resolves.toBe('printing');
+    expect(await jobs()).toMatchObject([{ status: 'printing', doubt: 'no-answer' }]);
+
+    printerSays({ [Operation.jobs]: listed('completed', () => name, 9) });
+    await expect(follow()).resolves.toBe(0);
+    expect(await jobs()).toMatchObject([{ status: 'completed', doubt: null }]);
   });
 
   it.each([
@@ -305,19 +348,51 @@ describe('the list', () => {
     expect(await readQuery(() => usePrint('deleted'))).toBeNull();
   });
 
-  it('believes the user about a print without an answer, and only about that', async () => {
-    add('1', { status: 'unknown' });
-    add('2', { status: 'unknown' });
-    add('3', { status: 'canceled' });
+  it('believes the user about every print, except while its photo is going out', async () => {
+    add('1', { status: 'unknown', doubt: 'forgotten' });
+    add('2', { status: 'completed' });
+    add('3', { status: 'printing' });
+    add('4', { status: 'sending' });
+    add('5', { status: 'failed', problem: 'paper-jam' });
 
-    await runMutation(useSettlePrint, { id: '1', printed: true });
-    await runMutation(useSettlePrint, { id: '2', printed: false });
-    await runMutation(useSettlePrint, { id: '3', printed: true });
+    await runMutation(useSettlePrint, { id: '1', outcome: { printed: true } });
+    const failed = { printed: false, reason: 'colors' } as const;
+    await runMutation(useSettlePrint, { id: '2', outcome: failed });
+    await runMutation(useSettlePrint, { id: '3', outcome: { printed: true } });
+    const none = await runMutation(useSettlePrint, { id: '4', outcome: { printed: true } });
+    await runMutation(useSettlePrint, { id: '5', outcome: { printed: true } });
+    expect(none).toBeNull();
+    const settledAt = expect.any(String);
     expect(await jobs()).toMatchObject([
-      { status: 'canceled' },
-      { status: 'failed' },
-      { status: 'completed' },
+      { status: 'completed', problem: null, hiveSaid: 'failed', doubt: null, settledAt },
+      { status: 'sending', hiveSaid: null, settledAt: null },
+      { status: 'completed', hiveSaid: 'printing', doubt: 'no-end', settledAt },
+      { status: 'failed', problem: 'colors', hiveSaid: 'completed', doubt: null, settledAt },
+      { status: 'completed', hiveSaid: 'unknown', doubt: 'forgotten', settledAt },
     ]);
+  });
+
+  it('remembers what Hive said first, and puts everything back with Undo', async () => {
+    add('1', { status: 'unknown', doubt: 'closed' });
+    const first = await jobs();
+
+    const before = await runMutation(useSettlePrint, { id: '1', outcome: { printed: true } });
+    await runMutation(useSettlePrint, { id: '1', outcome: { printed: false, reason: 'marks' } });
+    expect(await jobs()).toMatchObject([{ status: 'failed', hiveSaid: 'unknown' }]);
+    if (!before) throw new Error('nothing to undo');
+    await runMutation(useUnsettlePrint, before);
+    expect(await jobs()).toEqual(first);
+  });
+
+  it('counts what went wrong, the archive too', async () => {
+    add('1');
+    add('2', { status: 'failed', problem: 'colors', archivedAt: '2026-12-27T10:00:00.000Z' });
+
+    expect(await readQuery(usePrintRecord)).toMatchObject({
+      printed: 1,
+      ended: 2,
+      reasons: [{ label: 'Wrong colors', count: 1 }],
+    });
   });
 });
 
@@ -374,13 +449,102 @@ describe('following a print', () => {
     ]);
   });
 
-  it('settles a print that was cut off when Hive closed', async () => {
+  it('looks for a print that was cut off when Hive closed', async () => {
+    going({ status: 'sending', printerJobId: null });
+    printerSays({ [Operation.jobs]: off });
+    await expect(follow()).resolves.toBe(1);
+    expect(await jobs()).toMatchObject([{ status: 'printing', doubt: 'closed' }]);
+
+    printerSays({ [Operation.jobs]: listed('completed', () => 'j1', 9) });
+    await follow();
+    expect(await jobs()).toMatchObject([{ status: 'completed', doubt: null }]);
+  });
+
+  it('asks the user when the printer does not have it either', async () => {
     going({ status: 'sending', printerJobId: null });
     const asked = printerSays({});
 
     await follow();
-    expect(await jobs()).toMatchObject([{ status: 'unknown' }]);
+    expect(await jobs()).toMatchObject([{ status: 'unknown', doubt: 'closed' }]);
+    expect(asked).toEqual([Operation.jobs, Operation.jobs]);
+  });
+
+  it.each([
+    ['refuses the question', () => answer(0x0407, [])],
+    ['gives an answer nobody can read', () => Uint8Array.of(1, 1, 0)],
+    ['gave the number to another job', () => jobSays(9, 'other')],
+  ])('finds a print by its name when the printer %s', async (_, reply) => {
+    going();
+    printerSays({
+      [Operation.job]: reply,
+      [Operation.jobs]: listed('completed', () => 'j1', 9),
+    });
+
+    await expect(follow()).resolves.toBe(0);
+    expect(await jobs()).toMatchObject([{ status: 'completed', doubt: null }]);
+  });
+
+  it('says why a print it found by its name failed', async () => {
+    going();
+    printerSays({
+      [Operation.job]: () => answer(0x0406, []),
+      [Operation.jobs]: listed('completed', () => 'j1', 8),
+      [Operation.printer]: stopped('marker-supply-empty-error'),
+    });
+
+    await follow();
+    expect(await jobs()).toMatchObject([{ status: 'failed', problem: 'no-ribbon' }]);
+  });
+
+  it('waits when the printer cannot answer now', async () => {
+    going();
+    printerSays({ [Operation.job]: () => answer(0x0507, []) });
+
+    await expect(follow()).resolves.toBe(1);
+    expect(await jobs()).toMatchObject([{ status: 'printing' }]);
+  });
+
+  it('does not say Printing for ever: a ready printer is not printing it', async () => {
+    const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+    going({ createdAt: minutesAgo(4) });
+    printerSays({ [Operation.job]: () => jobSays(5) });
+    await expect(follow()).resolves.toBe(1);
+
+    // Six minutes for one copy, and the printer waits for paper: that can still come out.
+    getDb()
+      .update(printsJobs)
+      .set({ createdAt: minutesAgo(6) })
+      .run();
+    printerSays({
+      [Operation.job]: () => jobSays(5),
+      [Operation.printer]: stopped('media-empty-error'),
+    });
+    await expect(follow()).resolves.toBe(1);
+
+    printerSays({ [Operation.job]: () => jobSays(5) });
+    await expect(follow()).resolves.toBe(0);
+    expect(await jobs()).toMatchObject([{ status: 'unknown', doubt: 'no-end' }]);
+  });
+
+  it('leaves a print alone once the user said how it ended', async () => {
+    going();
+    const before = await runMutation(useSettlePrint, { id: 'j1', outcome: { printed: true } });
+    const asked = printerSays({ [Operation.job]: () => jobSays(8) });
+    await expect(follow()).resolves.toBe(0);
     expect(asked).toEqual([]);
+    expect(await jobs()).toMatchObject([{ status: 'completed' }]);
+    if (!before) throw new Error('nothing to undo');
+    await runMutation(useUnsettlePrint, before);
+
+    // Said while the printer was being asked: its answer comes too late.
+    printerSays({
+      [Operation.job]: () => {
+        getDb().update(printsJobs).set({ status: 'completed' }).run();
+        return jobSays(8);
+      },
+    });
+    await follow();
+    expect(await jobs()).toMatchObject([{ status: 'completed', problem: null }]);
   });
 
   it('asks the printer to stop', async () => {

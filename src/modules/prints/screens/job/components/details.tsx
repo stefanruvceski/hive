@@ -1,4 +1,5 @@
 import { Image } from 'expo-image';
+import { useState } from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -10,11 +11,12 @@ import { useFormatDate } from '@/hooks/use-format-date';
 import { goBack } from '@/utils/navigation';
 
 import { PrintAgain } from './print-again';
+import { OutcomeSheet } from '../../../components/outcome-sheet';
 import { useListActions } from '../../../components/use-list-actions';
-import { type PrintDetails, useSettlePrint, useSharePrint } from '../../../data/queries';
-import { storedProblemText } from '../../../domain/errors';
-import { finishText, isGoing, statusText } from '../../../domain/job-text';
+import { type PrintDetails, useSharePrint } from '../../../data/queries';
+import { finishText, isGoing } from '../../../domain/job-text';
 import { keptUntil } from '../../../domain/kept';
+import { doubtLine, problemLine, settledLine, statusLabel } from '../../../domain/outcome';
 import { pageFor, papers, visibleOf } from '../../../domain/papers';
 import { localStamp, tookText } from '../../../domain/when';
 
@@ -31,8 +33,13 @@ export function Details({ print, onError }: Props) {
   const formatDate = useFormatDate();
   const share = useSharePrint();
   const { archive, putBack, remove } = useListActions();
-  const { id, status, problem, picture, printer, archivedAt } = print;
-  const took = tookText(print);
+  const [editing, setEditing] = useState(false);
+  const { id, status, picture, printer, archivedAt } = print;
+  const problem = problemLine(print);
+  const doubt = doubtLine(print);
+  const settled = settledLine(print);
+  // When the user said how it ended, Hive had not seen the end itself.
+  const took = settled ? null : tookText(print);
   const when = (moment: string | number) => formatDate(localStamp(moment));
 
   const rows: [label: string, value: string, name: string][] = [
@@ -58,20 +65,39 @@ export function Details({ print, onError }: Props) {
       ) : null}
       <View>
         <ThemedText type="headline" aria-live="polite" testID="prints-job-status">
-          {statusText[status]}
+          {statusLabel(print)}
         </ThemedText>
         {problem ? (
           <ThemedText themeColor="danger" testID="prints-job-problem">
-            {storedProblemText(problem)}
+            {problem}
           </ThemedText>
         ) : null}
+        {doubt ? (
+          <ThemedText type="footnote" themeColor="textSecondary" testID="prints-job-doubt">
+            {status === 'unknown' ? `${doubt} Look at the printer and say how it went.` : doubt}
+          </ThemedText>
+        ) : null}
+        {settled ? (
+          <ThemedText type="footnote" themeColor="textSecondary" testID="prints-job-settled">
+            {settled}
+          </ThemedText>
+        ) : null}
+        {/* While the photo is going out there is nothing to say yet. */}
+        {status === 'sending' ? null : (
+          <TextButton
+            label="Edit status"
+            align="start"
+            onPress={() => setEditing(true)}
+            testID="prints-job-edit-status"
+          />
+        )}
         <ThemedText type="footnote" themeColor="textSecondary" testID="prints-job-kept">
           {picture
             ? `The picture stays on this phone until ${formatDate(localStamp(keptUntil(print.createdAt)).slice(0, 10))}.`
             : 'The picture of this print is not on this phone, so it cannot be printed again.'}
         </ThemedText>
       </View>
-      {status === 'unknown' ? <Settle id={id} /> : null}
+      <OutcomeSheet print={print} open={editing} onClose={() => setEditing(false)} />
       {picture ? <PrintAgain print={print} onError={onError} /> : null}
       <View style={styles.actions}>
         {picture ? (
@@ -121,32 +147,6 @@ function pictureHeight(
   const shape = sideways ? page.height / page.width : page.width / page.height;
   const width = Math.min(window.width, MaxContentWidth) - 2 * Layout.screenMargin;
   return Math.min(width / shape, window.height * PICTURE_SHARE);
-}
-
-/** Hive lost the connection, so it asks the one who can see the printer. */
-function Settle({ id }: { id: string }) {
-  const settle = useSettlePrint();
-  return (
-    <Group title="Was it printed?">
-      <ThemedText type="footnote" themeColor="textSecondary">
-        The connection was lost before the printer answered. Look at the printer.
-      </ThemedText>
-      <View style={styles.actions}>
-        <TextButton
-          label="It was printed"
-          onPress={() => settle.mutate({ id, printed: true })}
-          disabled={settle.isPending}
-          testID="prints-job-printed"
-        />
-        <TextButton
-          label="It was not"
-          onPress={() => settle.mutate({ id, printed: false })}
-          disabled={settle.isPending}
-          testID="prints-job-not-printed"
-        />
-      </View>
-    </Group>
-  );
 }
 
 const styles = StyleSheet.create({

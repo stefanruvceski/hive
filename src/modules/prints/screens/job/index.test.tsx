@@ -18,6 +18,7 @@ import {
   useSettlePrint,
   useSharePrint,
   useUndeletePrints,
+  useUnsettlePrint,
 } from '../../data/queries';
 import { job, loaded, metrics, mutation, printer } from '../test-data';
 
@@ -35,6 +36,7 @@ const archive = jest.fn();
 const remove = jest.fn();
 const undelete = jest.fn();
 const settle = jest.fn();
+const unsettle = jest.fn();
 const share = jest.fn();
 
 beforeEach(() => {
@@ -50,6 +52,7 @@ beforeEach(() => {
   jest.mocked(useDeletePrints).mockReturnValue(mutation(remove));
   jest.mocked(useUndeletePrints).mockReturnValue(mutation(undelete));
   jest.mocked(useSettlePrint).mockReturnValue(mutation(settle));
+  jest.mocked(useUnsettlePrint).mockReturnValue(mutation(unsettle));
   jest.mocked(useSharePrint).mockReturnValue(mutation(share));
 });
 
@@ -137,12 +140,61 @@ it('cannot be printed or shared without its picture', async () => {
   expect(screen.getByTestId('prints-job-delete')).toBeOnTheScreen();
 });
 
-it('asks how a print without an answer ended', async () => {
-  const { user } = await open({ status: 'unknown' });
-  await user.press(screen.getByTestId('prints-job-printed'));
-  expect(settle).toHaveBeenLastCalledWith({ id: 'j1', printed: true });
-  await user.press(screen.getByTestId('prints-job-not-printed'));
-  expect(settle).toHaveBeenLastCalledWith({ id: 'j1', printed: false });
+it('asks how a print without an answer ended, and why it failed', async () => {
+  const { user } = await open({ status: 'unknown', doubt: 'forgotten' });
+  expect(screen.getByTestId('prints-job-doubt')).toHaveTextContent(/no longer knows this print/);
+  await user.press(screen.getByRole('button', { name: 'Edit status' }));
+  expect(screen.getByTestId('prints-outcome-save')).toBeDisabled();
+
+  await user.press(screen.getByRole('radio', { name: 'Failed' }));
+  expect(screen.getByTestId('prints-outcome-save')).toBeDisabled();
+  await user.press(screen.getByRole('radio', { name: 'Wrong colors' }));
+  await user.press(screen.getByTestId('prints-outcome-save'));
+  await user.press(screen.getByTestId('prints-outcome-save'));
+  expect(settle).toHaveBeenCalledTimes(1);
+  expect(settle).toHaveBeenLastCalledWith(
+    { id: 'j1', outcome: { printed: false, reason: 'colors' } },
+    expect.anything(),
+  );
+
+  // Not saved: it can be tried again, also with the other answer.
+  await act(() => settle.mock.calls[0]?.[1].onError());
+  await user.press(screen.getByRole('radio', { name: 'Printed' }));
+  expect(screen.queryByRole('radio', { name: 'Wrong colors' })).not.toBeOnTheScreen();
+  await user.press(screen.getByTestId('prints-outcome-save'));
+  expect(settle).toHaveBeenLastCalledWith(
+    { id: 'j1', outcome: { printed: true } },
+    expect.anything(),
+  );
+
+  const before = { id: 'j1', status: 'unknown' };
+  await act(() => settle.mock.calls[1]?.[1].onSuccess(before));
+  expect(screen.queryByTestId('prints-outcome-save')).not.toBeOnTheScreen();
+  expect(screen.getByTestId('snackbar')).toHaveTextContent(/Marked as printed/);
+  await user.press(screen.getByTestId('snackbar-action'));
+  expect(unsettle).toHaveBeenCalledWith(before, expect.anything());
+});
+
+it('can correct every print, but not while its photo is going out', async () => {
+  const { user } = await open({
+    status: 'failed',
+    problem: 'marks',
+    settledAt: '2026-12-27T14:00:00.000Z',
+    hiveSaid: 'completed',
+  });
+  expect(screen.getByTestId('prints-job-problem')).toHaveTextContent('Lines or spots');
+  expect(screen.getByTestId('prints-job-settled')).toHaveTextContent(/You said so.*“Printed”/);
+  expect(screen.queryByTestId('prints-job-took')).not.toBeOnTheScreen();
+  await user.press(screen.getByTestId('prints-job-edit-status'));
+  expect(screen.getByRole('radio', { name: 'Failed' })).toBeChecked();
+  expect(screen.getByRole('radio', { name: 'Lines or spots' })).toBeChecked();
+  await user.press(screen.getByTestId('prints-outcome-cancel'));
+  expect(screen.queryByTestId('prints-outcome-save')).not.toBeOnTheScreen();
+  expect(settle).not.toHaveBeenCalled();
+  await screen.unmount();
+
+  await open({ status: 'sending', finishedAt: null });
+  expect(screen.queryByTestId('prints-job-edit-status')).not.toBeOnTheScreen();
 });
 
 it('is put away or deleted, closes, and offers Undo', async () => {

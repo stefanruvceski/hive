@@ -14,6 +14,7 @@ const operations = {
   'validate-job': 0x0004,
   'cancel-job': 0x0008,
   'get-job-attributes': 0x0009,
+  'get-jobs': 0x000a,
   'get-printer-attributes': 0x000b,
 } as const;
 export type IppOperation = keyof typeof operations;
@@ -69,8 +70,10 @@ export type IppResponse = {
   /** Below 0x0100: it worked. */
   status: number;
   requestId: number;
-  /** Of every group together: no answer Hive asks for repeats a name in two of them. */
+  /** Of every group together, for an answer about one thing. In a list of jobs the last one wins. */
   attributes: IppAttributes;
+  /** One for each job in the answer, in the printer's order. */
+  jobs: IppAttributes[];
 };
 
 const int32 = (value: number) => {
@@ -226,16 +229,23 @@ export function decodeResponse(bytes: Uint8Array): IppResponse {
   const status = reader.uint16();
   const requestId = reader.uint32();
   const attributes: IppAttributes = {};
+  const jobs: IppAttributes[] = [];
+  let job: IppAttributes | undefined;
   let current: IppValue[] | undefined;
   for (;;) {
     const tag = reader.uint8();
-    if (tag === Tag.end) return { status, requestId, attributes };
+    if (tag === Tag.end) return { status, requestId, attributes, jobs };
     if (tag < Tag.firstValue) {
       current = undefined;
+      job = tag === Tag.jobGroup ? {} : undefined;
+      if (job) jobs.push(job);
       continue;
     }
     const raw = reader.value(tag);
-    if (raw.name !== '') current = attributes[raw.name] = [];
+    if (raw.name !== '') {
+      current = attributes[raw.name] = [];
+      if (job) job[raw.name] = current;
+    }
     if (!current) throw new IppFormatError('A value comes before its name');
     current.push(tag === Tag.beginCollection ? collectionValue(reader, 1) : plainValue(raw));
   }

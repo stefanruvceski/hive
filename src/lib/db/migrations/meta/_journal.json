@@ -225,6 +225,13 @@
       "when": 1798463855993,
       "tag": "0031_prints_history",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "6",
+      "when": 1798537975366,
+      "tag": "0032_prints_outcome",
+      "breakpoints": true
     }
   ]
 }
