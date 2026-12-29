@@ -1,5 +1,7 @@
-# Free supply-chain and secret scanning (works on private repos, no paid Code Security).
-# Dependency review and CodeQL are worth adding if the repo becomes public.
+# Free supply-chain and secret scanning.
+# On a PR the two dependency checks compare with main and fail only for advisories the PR brings in:
+# an advisory published today for a package already on main is no reason to stop an unrelated PR.
+# Those are the job of advisories.yml, which scans everything daily and keeps one issue about it.
 name: Security
 
 on:
@@ -19,35 +21,100 @@ permissions:
 jobs:
   audit:
     name: pnpm audit (prod, high+)
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # The PR's merge commit; its first parent is main.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          fetch-depth: 2
           persist-credentials: false
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version-file: .nvmrc
 
-      - name: Audit production dependencies
-        run: pnpm audit --prod --audit-level=high
+      - name: Audit production dependencies, compared with main
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          git worktree add --detach "$RUNNER_TEMP/main" HEAD^1
+          # pnpm exits with 1 for findings as well as for errors; without a report jq stops the job.
+          audit() {
+            (cd "$1" && pnpm audit --prod --json > "$RUNNER_TEMP/audit.json") || true
+            jq -r '.advisories | .[] | select(.severity == "high" or .severity == "critical")
+              | "\(.module_name) (\(.severity)) \(.url)"' "$RUNNER_TEMP/audit.json" | sort -u
+          }
+          audit "$RUNNER_TEMP/main" > "$RUNNER_TEMP/before.txt"
+          audit "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/after.txt"
+          echo "Already on main: $(wc -l < "$RUNNER_TEMP/before.txt")"
+          comm -13 "$RUNNER_TEMP/before.txt" "$RUNNER_TEMP/after.txt" > "$RUNNER_TEMP/new.txt"
+          sed 's/^/::error::New in this PR: /' "$RUNNER_TEMP/new.txt"
+          [ ! -s "$RUNNER_TEMP/new.txt" ]
 
   osv:
     name: OSV-Scanner
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
+      # The PR's merge commit; its first parent is main.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
+          fetch-depth: 2
           persist-credentials: false
 
-      - uses: google/osv-scanner-action/osv-scanner-action@b1d267aea5211fa648d9d442fa64b90dbdcbdd36 # v2.7.0
+      - name: Take main's lockfile
+        run: git checkout HEAD^1 -- pnpm-lock.yaml osv-scanner.toml
+
+      - name: Scan main
+        id: before
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        continue-on-error: true
         with:
           scan-args: |-
             --lockfile=pnpm-lock.yaml
+            --format=json
+            --output-file=before.json
+
+      - name: Take the PR's lockfile
+        run: git checkout HEAD -- pnpm-lock.yaml osv-scanner.toml
+
+      - name: Scan the PR
+        id: after
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        continue-on-error: true
+        with:
+          scan-args: |-
+            --lockfile=pnpm-lock.yaml
+            --format=json
+            --output-file=after.json
+
+      - name: Compare
+        env:
+          BEFORE: ${{ steps.before.outcome }}
+          AFTER: ${{ steps.after.outcome }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          # The scanner fails for findings as well as for errors: a failure without findings is an error.
+          list() {
+            jq -r '.results[].packages[] | .package.name as $name | .vulnerabilities[]
+              | "\($name) https://osv.dev/\(.id)"' "$1.json" | sort -u > "$RUNNER_TEMP/$1.txt"
+            if [ "$2" != success ] && [ ! -s "$RUNNER_TEMP/$1.txt" ]; then
+              echo "::error::The scan \"$1\" did not finish"
+              exit 1
+            fi
+          }
+          list before "$BEFORE"
+          list after "$AFTER"
+          echo "Already on main: $(wc -l < "$RUNNER_TEMP/before.txt")"
+          comm -13 "$RUNNER_TEMP/before.txt" "$RUNNER_TEMP/after.txt" > "$RUNNER_TEMP/new.txt"
+          sed 's/^/::error::New in this PR: /' "$RUNNER_TEMP/new.txt"
+          [ ! -s "$RUNNER_TEMP/new.txt" ]
 
   gitleaks:
     name: Secret scan (gitleaks)
@@ -60,6 +127,6 @@ jobs:
           persist-credentials: false
 
       # Free for personal accounts; an organization owner needs GITLEAKS_LICENSE.
-      - uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
