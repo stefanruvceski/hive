@@ -1,0 +1,50 @@
+# Checks the workflows themselves when a PR changes them: actionlint for mistakes that otherwise show
+# only when a workflow runs, zizmor for security (these workflows hold EXPO_TOKEN). Not a required
+# check: a required one that doesn't run would block every PR that leaves `.github/` alone.
+name: Workflow lint
+
+on:
+  pull_request:
+    paths: ['.github/**']
+
+concurrency:
+  group: workflow-lint-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: actionlint and zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: actionlint
+        env:
+          VERSION: 1.7.12
+          SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          # `ls` is fine for the SDK's own folder names.
+          SHELLCHECK_OPTS: --exclude=SC2012
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSLo actionlint.tar.gz \
+            "https://github.com/rhysd/actionlint/releases/download/v$VERSION/actionlint_${VERSION}_linux_amd64.tar.gz"
+          echo "$SHA256  actionlint.tar.gz" | sha256sum -c
+          tar xzf actionlint.tar.gz actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint" -color
+
+      - name: zizmor
+        if: always()
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          # Findings on the PR and in the log instead of the Security tab.
+          advanced-security: false
+          annotations: true
+          min-severity: medium

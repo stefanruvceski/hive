@@ -15,16 +15,36 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: Typecheck, lint, test
+  # Side by side: one after the other they took six minutes.
+  checks:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Lint
+            run: pnpm lint
+          # Thresholds in package.json are a ratchet: raise them as coverage grows, never lower them.
+          - name: Unit tests (coverage ratchet)
+            run: pnpm test:coverage --ci
+          # Upstream Expo patch releases only warn on regular PRs (#21); every other doctor check fails
+          # the job. Renovate dependency PRs run the strict check, since they are what fixes the drift.
+          # The export checks that the app compiles. No EXPO_PUBLIC_* env on purpose: EAS Update
+          # bundles get none either (#18).
+          - name: Expo doctor, types, docs, bundle
+            run: |
+              pnpm ${{ startsWith(github.head_ref, 'renovate/') && 'doctor:expo' || 'doctor:ci' }}
+              pnpm typecheck
+              pnpm docs:check
+              pnpm exec expo export --platform android
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -34,24 +54,22 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Upstream Expo patch releases only warn on regular PRs (#21); every other doctor check fails
-      # the job. Renovate dependency PRs run the strict check, since they are what fixes the drift.
-      - name: Expo doctor
-        run: pnpm ${{ startsWith(github.head_ref, 'renovate/') && 'doctor:expo' || 'doctor:ci' }}
+      - name: ${{ matrix.name }}
+        env:
+          RUN: ${{ matrix.run }}
+        run: bash -euo pipefail -c "$RUN"
 
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Agent docs (links, scripts, length)
-        run: pnpm docs:check
-
-      # Thresholds in package.json are a ratchet: raise them as coverage grows, never lower them.
-      - name: Unit tests (coverage ratchet)
-        run: pnpm test:coverage --ci
-
-      - name: Export Android bundle (smoke check that the app compiles)
-        # No EXPO_PUBLIC_* env on purpose: EAS Update bundles get none either (#18).
-        run: pnpm exec expo export --platform android
+  # The one check the ruleset asks for (.github/rulesets/main.json): keep its name.
+  check:
+    name: Typecheck, lint, test
+    needs: checks
+    if: always() # a skipped check would count as passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Did every check pass?
+        env:
+          RESULT: ${{ needs.checks.result }}
+        run: |
+          echo "Checks: $RESULT"
+          [ "$RESULT" = success ]

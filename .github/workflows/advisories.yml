@@ -1,0 +1,67 @@
+# Scans every locked dependency once a day and keeps one issue about what it finds: opened with the
+# first finding, updated while there are any, closed when the scan is clean. PRs are stopped only by
+# advisories they bring in themselves (security.yml). Exceptions, with an expiry: osv-scanner.toml.
+name: Advisories
+
+on:
+  schedule:
+    - cron: '37 4 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: advisories
+  cancel-in-progress: false
+
+jobs:
+  scan:
+    name: Full dependency scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # the one issue
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+
+      - name: Scan
+        id: scan
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.1
+        continue-on-error: true
+        with:
+          scan-args: |-
+            --lockfile=pnpm-lock.yaml
+            --format=markdown
+            --output-file=advisories.md
+
+      - name: Open, update or close the issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULT: ${{ steps.scan.outcome }}
+        run: |
+          set -euo pipefail
+          ISSUE=$(gh issue list --label advisories --state open --json number --jq '.[0].number // empty')
+          if [ "$RESULT" = success ]; then
+            if [ -n "$ISSUE" ]; then gh issue close "$ISSUE" --comment 'The daily scan is clean.'; fi
+            exit 0
+          fi
+          # The scanner fails for findings as well as for errors.
+          grep -q 'osv\.dev/' advisories.md || { echo '::error::The scan did not finish'; exit 1; }
+          {
+            echo 'Found by the daily scan of pnpm-lock.yaml. This issue is updated every day and closes'
+            echo 'itself. What to do: docs/agent-rules/13-security.md § 10.'
+            echo
+            cat advisories.md
+          } > "$RUNNER_TEMP/body.md"
+          if [ -n "$ISSUE" ]; then
+            gh issue edit "$ISSUE" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh label create advisories --color D93F0B --force \
+              --description 'Known vulnerabilities in locked dependencies'
+            gh issue create --title 'Known vulnerabilities in dependencies' --label advisories \
+              --body-file "$RUNNER_TEMP/body.md"
+          fi

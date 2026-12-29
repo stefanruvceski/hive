@@ -12,7 +12,7 @@
 - [ ] Minimum permissions, each with a specific user-facing purpose string.
 - [ ] No secrets in `eas.json`, `EXPO_PUBLIC_*`, or committed `.env` files ([13 §1](13-security.md)).
 
-Adding a dependency or touching `app.config.ts` / `eas.json` / `.eas/` is "ask first" (AGENTS.md) and CODEOWNERS-reviewed.
+Adding a dependency or touching `app.config.ts` / `eas.json` / `.eas/` is "ask first" (AGENTS.md).
 
 ---
 

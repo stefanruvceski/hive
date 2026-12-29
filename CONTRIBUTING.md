@@ -4,7 +4,7 @@
 2. Branch from `main`: `feat/<short-name>`, `fix/<short-name>`.
 3. Commit with Conventional Commits. The pre-commit hook runs lint-staged and typecheck.
 4. Open a PR using the template. CI and an EAS Update preview run automatically.
-5. One approving review from a code owner is required. Agent-authored PRs start as drafts.
+5. No approval is required: the maintainer reviews and merges. Agent-authored PRs start as drafts.
 6. Squash-merge. Merging to `main` deploys (OTA update, or store build when native code changed).
 
 Adding a dependency:

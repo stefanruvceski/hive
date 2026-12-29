@@ -11,7 +11,7 @@
 - [ ] OAuth = `expo-auth-session` (PKCE) + system browser; never a WebView or embedded client secret (§5).
 - [ ] API routes authenticate and authorize per resource on the server (§7–8).
 - [ ] Only the pipeline publishes OTA updates (§9).
-- [ ] New dependencies are vetted by hand (§10); audit/OSV/gitleaks run on every PR **(CI)**.
+- [ ] New dependencies are vetted by hand (§10); audit/OSV (advisories new in the PR) and gitleaks run on every PR **(CI)**.
 - [ ] No PII or tokens in logs, analytics, or crash reports (§12, [14 §6](14-errors-resilience.md)).
 
 ---
@@ -106,9 +106,10 @@ Install mechanics: [08 §4](08-native-config.md).
 **Automated — don't re-implement:**
 
 - `pnpm-workspace.yaml`: `minimumReleaseAge: 4320` (no versions younger than 3 days) and dependency build scripts blocked (`onlyBuiltDependencies: []`; reviewed skips in `ignoredBuiltDependencies`).
-- `.github/workflows/security.yml` (PR, `main`, weekly): `pnpm audit --prod --audit-level=high`, OSV-Scanner on `pnpm-lock.yaml`, gitleaks.
+- `.github/workflows/security.yml`: PRs fail for advisories they bring in (`pnpm audit` prod high+, OSV-Scanner), not for those already on `main`; gitleaks on PRs, `main` and weekly.
+- `.github/workflows/advisories.yml`: daily OSV scan of the whole lockfile, reported in one issue (label `advisories`).
 - Renovate: 3-day `minimumReleaseAge`, GitHub Actions pinned to SHA digests, Expo SDK grouped behind dashboard approval.
-- CODEOWNERS: maintainer review on `package.json`, `pnpm-workspace.yaml`, `renovate.json` and other guardrail files.
+- CODEOWNERS: requests maintainer review (does not block) on `package.json`, `pnpm-workspace.yaml`, `renovate.json` and other guardrail files.
 
 **Still manual — your job when adding a dependency:**
 
@@ -116,7 +117,7 @@ Install mechanics: [08 §4](08-native-config.md).
 - If it needs an install script, read the script before adding it to `onlyBuiltDependencies`, and say why in the PR.
 - No deps from git URLs or tarballs of unknown provenance.
 - `pnpm-lock.yaml` is the integrity record: commit it, never hand-edit or delete/regenerate it, never `--no-lockfile`.
-- Triage audit findings (fix, upgrade, or document the false positive); CI gates only prod high+.
+- Triage audit findings (fix, upgrade, or document the false positive), also those in the `advisories` issue: nothing else blocks on them.
   An unfixable finding in dev/build tooling is excepted in both `osv-scanner.toml` (with `reason`
   and `ignoreUntil`) and `pnpm-workspace.yaml` `auditConfig.ignoreGhsas` — never for code that
   ships in the app bundle.

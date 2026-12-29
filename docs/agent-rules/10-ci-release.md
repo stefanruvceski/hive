@@ -12,14 +12,14 @@
 - [ ] NEVER trigger EAS **cloud** builds — Free plan limits. Local builds are free and unlimited.
 - [ ] Conventional Commits; small PRs, one concern each; agent-opened PRs are drafts.
 - [ ] NEVER commit `ios/`, `android/`, `.env`, credentials, or `google-service-account.json` (CI: gitleaks).
-- [ ] Edits to `.github/`, `.eas/`, `.claude/`, lint/TS/Jest config, `eas.json`, `app.config.ts` need the maintainer (hook asks; CODEOWNERS + ruleset require review).
+- [ ] Edits to `.github/`, `.eas/`, `.claude/`, lint/TS/Jest config, `eas.json`, `app.config.ts` need the maintainer (hook asks; call them out in the PR).
 
 ## 1. The pipeline
 
 ```mermaid
 graph LR
   PR[PR opened / pushed] --> CI["ci.yml: doctor, typecheck, lint, test:coverage, android export"]
-  PR --> SEC["security.yml: pnpm audit, OSV-Scanner, gitleaks"]
+  PR --> SEC["security.yml: new advisories (pnpm audit, OSV-Scanner), gitleaks"]
   PR --> FPL["fingerprint.yml: label fingerprint:changed / :compatible"]
   PR --> PREV["preview.yml: eas update --auto → QR comment"]
   CI & SEC --> M[squash-merge to main]
@@ -30,15 +30,17 @@ graph LR
 
 **GitHub Actions** ([.github/workflows/](../../.github/workflows/), free Linux runners, all actions SHA-pinned, least-privilege `permissions`):
 
-- [ci.yml](../../.github/workflows/ci.yml) — `pnpm install --frozen-lockfile`, `pnpm doctor:expo`, `pnpm typecheck`, `pnpm lint`, `pnpm test:coverage --ci`, `pnpm docs:check`, `expo export --platform android` (bundle smoke check — web is not a target; runs with no `EXPO_PUBLIC_*` env on purpose, like EAS Update bundles).
-- [security.yml](../../.github/workflows/security.yml) — `pnpm audit --prod --audit-level=high`, OSV-Scanner on `pnpm-lock.yaml`, gitleaks. Also weekly on a schedule.
-- [fingerprint.yml](../../.github/workflows/fingerprint.yml) — labels the PR `fingerprint:changed` (merge ⇒ store build) or `fingerprint:compatible` (merge ⇒ OTA). This label is the authoritative "requires store release" signal; don't guess.
+- [ci.yml](../../.github/workflows/ci.yml) — three jobs side by side and one, `Typecheck, lint, test`, that passes when all three did: `pnpm install --frozen-lockfile`, `pnpm doctor:expo`, `pnpm typecheck`, `pnpm lint`, `pnpm test:coverage --ci`, `pnpm docs:check`, `expo export --platform android` (bundle smoke check — web is not a target; runs with no `EXPO_PUBLIC_*` env on purpose, like EAS Update bundles).
+- [security.yml](../../.github/workflows/security.yml) — on PRs `pnpm audit` (prod, high+) and OSV-Scanner on `pnpm-lock.yaml`, both compared with `main`: only advisories the PR brings in fail it. gitleaks on PRs, `main` and weekly.
+- [advisories.yml](../../.github/workflows/advisories.yml) — daily OSV scan of everything locked; keeps one issue labelled `advisories` and closes it when clean.
+- [workflow-lint.yml](../../.github/workflows/workflow-lint.yml) — actionlint and zizmor, when a PR touches `.github/`. Not a required check.
+- [fingerprint.yml](../../.github/workflows/fingerprint.yml) — labels the PR `fingerprint:changed` (merge ⇒ store build) or `fingerprint:compatible` (merge ⇒ OTA), from the fingerprints of the PR and of the `main` it merges into; the job summary lists what changed. This label is the authoritative "requires store release" signal; don't guess. For `changed` it also builds a release APK (R8, x86_64), checks 16 KB pages and the target API level, and runs the Maestro `smoke` flow on an emulator. Not a required check: emulators on hosted runners hang now and then.
 - [preview.yml](../../.github/workflows/preview.yml) — EAS Update preview (`APP_VARIANT=development`) + QR comment. Reviewers open it in a **development build**; no native build is made, so a PR adding native code won't work in its preview — say so in the PR.
 - [preview-ota.yml](../../.github/workflows/preview-ota.yml) — on every push to `main`, `APP_VARIANT=preview eas update --channel preview --auto`. Installed preview builds with the same native fingerprint pick it up; after a native change none match until a new preview build is installed.
 - [preview-apk.yml](../../.github/workflows/preview-apk.yml) — on every push to `main`: when no GitHub release has the current native fingerprint, builds the preview APK on the runner (`eas build --local`, no EAS quota) and publishes it as `preview-<runtime version>`. Public, preview variant and 64-bit phones only; never production. The tag is what the app compares, so keep its shape.
 - [copilot-setup-steps.yml](../../.github/workflows/copilot-setup-steps.yml) — environment for the Copilot cloud agent.
 
-**Branch protection** — [.github/rulesets/main.json](../../.github/rulesets/main.json) (applied manually via `gh api`, see its [README](../../.github/rulesets/README.md)): PR-only, squash merges, linear history, code-owner review, last-push approval by a human; required checks = the CI job and the three security jobs. Keep check names in sync with job `name:` fields when renaming. [CODEOWNERS](../../.github/CODEOWNERS) covers the guardrail paths.
+**Branch protection** — [.github/rulesets/main.json](../../.github/rulesets/main.json) (applied manually via `gh api`, see its [README](../../.github/rulesets/README.md)): PR-only, squash merges, linear history, no required approvals (solo maintainer); required checks = the CI job and the three security jobs. Keep check names in sync with job `name:` fields when renaming. [CODEOWNERS](../../.github/CODEOWNERS) lists the guardrail paths and requests the review, but does not block.
 
 **EAS Workflow on merge** — [.eas/workflows/deploy-to-production.yml](../../.eas/workflows/deploy-to-production.yml), per platform: `fingerprint` → `get-build` (production build with that hash?) → yes: `update` to `production` branch; no: `build` → `require-approval` (`approve_android_submit` / `approve_ios_submit`) → `submit`. Treat this file as protected.
 

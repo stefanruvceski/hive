@@ -1,13 +1,12 @@
 # Tells reviewers and agents whether a PR changes native code (docs/agent-rules/10):
 # `fingerprint:changed` ⇒ merging means a store build + submit, not an OTA update.
-# The run on main keeps the fingerprint database (Actions cache) current.
+# Both sides are computed here, from the PR and from the main it merges into. expo-github-action
+# compared with a database in the Actions cache; when that could not be read, every PR was `changed`.
 name: Fingerprint
 
 on:
   pull_request:
     types: [opened, synchronize, reopened]
-  push:
-    branches: ['main']
 
 concurrency:
   group: fingerprint-${{ github.ref }}
@@ -23,15 +22,83 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: write # fingerprint database lives in the Actions cache
-      pull-requests: write # PR comment + label
+      pull-requests: write # PR label
+    outputs:
+      build: ${{ steps.compare.outputs.build }}
+    steps:
+      # The PR's merge commit; its first parent is main.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Compare the PR with main
+        id: compare
+        env:
+          APP_VARIANT: production
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/main" HEAD^1
+          generate() {
+            cd "$1"
+            pnpm install --frozen-lockfile --ignore-scripts
+            pnpm exec fingerprint fingerprint:generate > "$RUNNER_TEMP/$2.json"
+          }
+          generate "$RUNNER_TEMP/main" before
+          generate "$GITHUB_WORKSPACE" after
+          pnpm exec fingerprint fingerprint:diff "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json" \
+            > "$RUNNER_TEMP/diff.json"
+          if [ "$(jq length "$RUNNER_TEMP/diff.json")" = 0 ]; then LABEL=compatible; else LABEL=changed; fi
+          echo "label=$LABEL" >> "$GITHUB_OUTPUT"
+          if [ "$LABEL" = changed ] || ! git diff --quiet HEAD^1 HEAD -- \
+            .github/workflows/fingerprint.yml .github/gradle .maestro/smoke.yaml; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
+          {
+            echo "### Native fingerprint: $LABEL"
+            jq -r '.[] | (.afterSource // .addedSource // .removedSource // .beforeSource) as $s
+              | "- \(.op): `\($s.filePath // $s.id)` (\($s.reasons | join(", ")))"' "$RUNNER_TEMP/diff.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Label the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          LABEL: ${{ steps.compare.outputs.label }}
+        run: |
+          gh label create 'fingerprint:changed' --color B60205 --force \
+            --description 'Native change: merge ships a store build, not OTA'
+          gh label create 'fingerprint:compatible' --color 0E8A16 --force \
+            --description 'JS-only: merge ships an OTA update'
+          if [ "$LABEL" = compatible ]; then OTHER=changed; else OTHER=compatible; fi
+          gh pr edit "$PR" --add-label "fingerprint:$LABEL" --remove-label "fingerprint:$OTHER"
+
+  # Only for native changes (or changes to this job): builds what users get, a release APK with R8,
+  # and starts it. Without it a broken native build shows only after the merge, in preview-apk.yml.
+  # The development variant has the app id of the Maestro flows; a release build has its JS inside, so
+  # it needs no Metro and no dev client. No EXPO_TOKEN either: Gradle signs it with the debug key.
+  android:
+    name: Android release build + smoke test
+    needs: fingerprint
+    if: needs.fingerprint.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      APP_VARIANT: development
+      APK: android/app/build/outputs/apk/release/app-release.apk
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
-          fetch-depth: 0
           persist-credentials: false
 
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -41,26 +108,78 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - id: fingerprint
-        uses: expo/expo-github-action/fingerprint@c7b66a9c327a43a8fa7c0158e7f30d6040d2481e # v8
-        with:
-          # Only installs the action's own sqlite3 tool. pnpm 10 blocks its build script, leaving
-          # no native binding ("Could not locate the bindings file"); our deps are installed above.
-          packager: npm
-
-      - name: Label the PR
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          DIFF: ${{ steps.fingerprint.outputs.fingerprint-diff }}
+      - name: Build
         run: |
-          gh label create 'fingerprint:changed' --color B60205 --force \
-            --description 'Native change: merge ships a store build, not OTA'
-          gh label create 'fingerprint:compatible' --color 0E8A16 --force \
-            --description 'JS-only: merge ships an OTA update'
-          if [ "$DIFF" = "[]" ]; then
-            gh pr edit "$PR" --add-label 'fingerprint:compatible' --remove-label 'fingerprint:changed'
-          else
-            gh pr edit "$PR" --add-label 'fingerprint:changed' --remove-label 'fingerprint:compatible'
-          fi
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          mkdir -p ~/.gradle/init.d
+          cp .github/gradle/central-mirror.gradle ~/.gradle/init.d/
+          pnpm exec expo prebuild --platform android --no-install
+          cd android
+          # The emulator's architecture only.
+          ./gradlew :app:assembleRelease -PreactNativeArchitectures=x86_64
+          ./gradlew --stop
+
+      # Google Play refuses updates without 16 KB page support from 1 February 2027, and apps under
+      # its target API level (36 since 31 August 2026):
+      # https://developer.android.com/guide/practices/page-sizes
+      - name: Check what Google Play asks for
+        run: |
+          set -euo pipefail
+          TOOLS=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+          "$TOOLS/zipalign" -c -P 16 4 "$APK" || { echo "::error::Not aligned to 16 KB in the APK"; exit 1; }
+          unzip -qo "$APK" 'lib/*' -d "$RUNNER_TEMP/libs"
+          FAILED=0
+          for LIB in "$RUNNER_TEMP"/libs/lib/*/*.so; do
+            SEGMENTS=$(readelf -lW "$LIB" | grep '^ *LOAD')
+            if grep -qvE '0x(4000|8000|10000)$' <<< "$SEGMENTS"; then
+              echo "::error::$(basename "$LIB") does not support 16 KB pages"
+              FAILED=1
+            fi
+          done
+          BADGING=$("$TOOLS/aapt2" dump badging "$APK")
+          TARGET=$(grep -oP "targetSdkVersion:'\K[0-9]+" <<< "$BADGING")
+          [ "$TARGET" -ge 36 ] || { echo "::error::Target API level $TARGET is under 36"; FAILED=1; }
+          exit "$FAILED"
+
+      - name: Install Maestro
+        env:
+          VERSION: 2.14.0
+          SHA256: 8ec4d45b57d8fe1cabac5063fba93fe8badd1b0768a01918be2c192b28b96500
+        run: |
+          set -euo pipefail
+          curl -fsSLo "$RUNNER_TEMP/maestro.zip" \
+            "https://github.com/mobile-dev-inc/maestro/releases/download/cli-$VERSION/maestro.zip"
+          echo "$SHA256  $RUNNER_TEMP/maestro.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/maestro.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Allow the emulator to use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Start the app and run the smoke flow
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: 'true'
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000'
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          # Every line runs in a shell of its own.
+          script: |
+            adb install "$APK"
+            maestro test .maestro --include-tags=smoke --debug-output "$RUNNER_TEMP/maestro-output"
+
+      - name: Keep Maestro's log and screenshots
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: maestro-output
+          path: ${{ runner.temp }}/maestro-output
+          if-no-files-found: ignore
+          retention-days: 7
