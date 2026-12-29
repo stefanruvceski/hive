@@ -26,6 +26,25 @@ export const jobStatuses = [
 ] as const;
 export type JobStatus = (typeof jobStatuses)[number];
 
+/**
+ * Why Hive lost track of a print. On one that is still going: Hive looks for it at the printer.
+ * - `no-answer`: the connection was lost while the photo went out.
+ * - `closed`: Hive was closed then.
+ * - `no-number`: the printer took it without giving it a number.
+ * - `forgotten`: the printer no longer knows it, or gives its number to another job.
+ * - `no-end`: the printer is ready again but never said that it ended.
+ * - `gave-up`: the printer was out of reach for too long.
+ */
+export const doubts = [
+  'no-answer',
+  'closed',
+  'no-number',
+  'forgotten',
+  'no-end',
+  'gave-up',
+] as const;
+export type Doubt = (typeof doubts)[number];
+
 export const printsPrinters = sqliteTable('prints_printers', {
   id: text('id').primaryKey(),
   /** The printer's own id (`printer-uuid`): the same printer after the router gave it a new address. */
@@ -54,10 +73,16 @@ export const printsJobs = sqliteTable(
     /** The sheet lay on its side; its page was turned for the printer. */
     sideways: integer('sideways', { mode: 'boolean' }).notNull().default(false),
     status: text('status', { enum: jobStatuses }).notNull(),
-    /** The printer's own reason when it failed, e.g. `media-jam-error`. */
+    /** Why it failed: what the printer said (`PrinterProblem`), or what the user chose (`FailReason`). */
     problem: text('problem'),
+    /** Why Hive did not know how it ended; null when it did. */
+    doubt: text('doubt', { enum: doubts }),
     createdAt: text('created_at').notNull(),
     finishedAt: text('finished_at'),
+    /** When the user said how it ended. From then on Hive leaves it alone (docs/decisions/0014). */
+    settledAt: text('settled_at'),
+    /** What Hive had made of it before the user said so. */
+    hiveSaid: text('hive_said', { enum: jobStatuses }),
     /** When it was put away from the list; null while it is in it. */
     archivedAt: text('archived_at'),
   },

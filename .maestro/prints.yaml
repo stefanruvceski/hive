@@ -1,6 +1,7 @@
-# Prints: opens from its Home card, leads to the archived prints, offers to find the printer, and
-# turns down an address that is not one. The editor opens only with a photo, and Maestro cannot drive
-# the photo picker or share a photo to Hive; printing needs a real SELPHY and paper.
+# Prints: opens from its Home card, leads to the archived prints and to Print problems, offers to find
+# the printer, and turns down an address that is not one. The editor opens only with a photo, and
+# Maestro cannot drive the photo picker or share a photo to Hive; printing needs a real SELPHY and
+# paper, so saying how a print ended is covered by Jest.
 appId: com.ruvceski.hive.dev
 tags:
   - prints
@@ -18,6 +19,16 @@ tags:
     id: 'prints-archive-screen'
 - tapOn:
     id: 'prints-archive-back'
+- assertVisible:
+    id: 'prints-screen'
+- tapOn:
+    id: 'prints-menu'
+- tapOn:
+    id: 'prints-to-problems'
+- assertVisible:
+    id: 'prints-problems-screen'
+- tapOn:
+    id: 'prints-problems-back'
 - assertVisible:
     id: 'prints-screen'
 - runFlow:

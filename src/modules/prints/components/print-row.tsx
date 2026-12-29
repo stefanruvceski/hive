@@ -14,8 +14,8 @@ import { useTheme } from '@/hooks/use-theme';
 import type { SwipeSide } from '@/utils/swipe';
 
 import type { ListedPrint } from '../data/queries';
-import { storedProblemText } from '../domain/errors';
-import { isGoing, orderText, statusText } from '../domain/job-text';
+import { isGoing, orderText } from '../domain/job-text';
+import { doubtLine, problemLine, statusLabel } from '../domain/outcome';
 import { localStamp } from '../domain/when';
 
 type Props = {
@@ -35,7 +35,9 @@ export function PrintRow({ print, open, onOpenChange, onMove, onDelete, children
   const theme = useTheme();
   const ripple = useRipple();
   const formatDate = useFormatDate();
-  const { id, status, problem, archivedAt, picture } = print;
+  const { id, status, archivedAt, picture } = print;
+  const problem = problemLine(print);
+  const doubt = doubtLine(print);
   const when = formatDate(localStamp(print.createdAt));
   return (
     // No blur: one per row of a scrolling list costs frames.
@@ -88,7 +90,7 @@ export function PrintRow({ print, open, onOpenChange, onMove, onDelete, children
             </View>
             <View style={styles.text}>
               <ThemedText aria-live={isGoing(print) ? 'polite' : undefined}>
-                {statusText[status]}
+                {statusLabel(print)}
               </ThemedText>
               <ThemedText type="footnote" themeColor="textSecondary">
                 {orderText(print)}
@@ -98,20 +100,19 @@ export function PrintRow({ print, open, onOpenChange, onMove, onDelete, children
               </ThemedText>
               {problem ? (
                 <ThemedText type="footnote" themeColor="danger">
-                  {storedProblemText(problem)}
+                  {problem}
                 </ThemedText>
               ) : null}
-              {status === 'unknown' ? (
+              {doubt ? (
                 <ThemedText type="footnote" themeColor="textSecondary">
-                  The connection was lost, so Hive does not know whether it was printed. Open it to
-                  say so.
+                  {status === 'unknown' ? `${doubt} Open it to say how it went.` : doubt}
                 </ThemedText>
               ) : null}
             </View>
           </Pressable>
         )}
       </SwipeRow>
-      {children}
+      <View style={styles.under}>{children}</View>
     </GlassSurface>
   );
 }
@@ -134,4 +135,6 @@ const styles = StyleSheet.create({
   },
   picture: { width: '100%', height: '100%' },
   text: { flex: 1 },
+  // Lines up with the picture.
+  under: { paddingHorizontal: Spacing.three },
 });

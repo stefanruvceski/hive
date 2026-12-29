@@ -3,7 +3,9 @@ import { cp1500PrinterAnswer } from '@/lib/ipp/testing/cp1500-answer';
 
 import {
   cancelRequest,
+  findJob,
   jobRequest,
+  jobsRequest,
   printRequest,
   readIdentity,
   readJobProgress,
@@ -92,7 +94,31 @@ describe('readJobProgress', () => {
   });
 });
 
+describe('findJob', () => {
+  it('finds a print by its name, whatever its number', () => {
+    const jobs: IppAttributes[] = [
+      { 'job-id': [1], 'job-name': ['other'], 'job-state': [5] },
+      { 'job-id': [2], 'job-name': ['mine'], 'job-state': [9] },
+      { 'job-id': [3], 'job-state': [9] },
+    ];
+
+    expect(findJob(jobs, 'mine')).toEqual({ number: 2, status: 'completed' });
+    expect(findJob(jobs, 'gone')).toBeNull();
+  });
+});
+
 describe('requests', () => {
+  it('asks for the names in the list: without that a printer gives only numbers', () => {
+    const request = jobsRequest(uri, 'completed');
+
+    expect([request[2], request[3]]).toEqual([0x00, 0x0a]);
+    expect(sent(request)).toMatchObject({
+      'printer-uri': [uri],
+      'requested-attributes': ['job-id', 'job-name', 'job-state'],
+      'which-jobs': ['completed'],
+    });
+  });
+
   it('asks for a borderless print by leaving no margins', () => {
     const photo = Uint8Array.of(0xff, 0xd8);
     const request = printRequest(uri, {

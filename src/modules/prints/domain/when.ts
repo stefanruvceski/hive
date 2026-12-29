@@ -15,6 +15,10 @@ export function localStamp(moment: string | number): string {
 const SLOWEST_COPY = 2;
 const SLOWEST_START = 3;
 
+/** No print takes longer than this, unless the printer waits for something. */
+export const longestMs = (copies: number): number =>
+  (copies * SLOWEST_COPY + SLOWEST_START) * 60_000;
+
 /**
  * "2 min". Null when it did not come out, or took longer than a print can: `finishedAt` is when Hive
  * heard of the end, which is much later when Hive was closed in between.
@@ -26,7 +30,7 @@ export function tookText(job: {
   finishedAt: string | null;
 }): string | null {
   if (job.status !== 'completed' || job.finishedAt === null) return null;
-  const minutes = (Date.parse(job.finishedAt) - Date.parse(job.createdAt)) / 60_000;
-  if (!(minutes >= 0 && minutes <= job.copies * SLOWEST_COPY + SLOWEST_START)) return null;
-  return `${Math.max(1, Math.round(minutes))} min`;
+  const took = Date.parse(job.finishedAt) - Date.parse(job.createdAt);
+  if (!(took >= 0 && took <= longestMs(job.copies))) return null;
+  return `${Math.max(1, Math.round(took / 60_000))} min`;
 }

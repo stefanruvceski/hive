@@ -57,7 +57,7 @@ export function PrintsHome() {
   );
 }
 
-/** What keeps the list short. */
+/** What keeps the list short, and what it adds up to. */
 function Tidy({ ended }: { ended: PrintJob[] }) {
   const { archive } = useListActions();
   const items: OverflowMenuItem[] = [
@@ -66,6 +66,12 @@ function Tidy({ ended }: { ended: PrintJob[] }) {
       icon: { ios: 'archivebox', android: 'archive', web: 'archive' },
       onPress: () => router.push('/prints/archive'),
       testID: 'prints-archived',
+    },
+    {
+      label: 'Print problems',
+      icon: { ios: 'exclamationmark.triangle', android: 'warning', web: 'warning' },
+      onPress: () => router.push('/prints/problems'),
+      testID: 'prints-to-problems',
     },
   ];
   if (ended.length > 0) {

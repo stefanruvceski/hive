@@ -149,6 +149,28 @@ describe('PrintsHome', () => {
     expect(router.push).toHaveBeenCalledWith('/prints/archive');
   });
 
+  it('says why Hive does not know, and leads to what goes wrong', async () => {
+    const settledAt = '2026-12-28T10:00:00.000Z';
+    jest
+      .mocked(usePrintJobs)
+      .mockReturnValue(
+        loaded([
+          job({ status: 'unknown', doubt: 'forgotten' }),
+          job({ id: 'j2', status: 'printing', doubt: 'no-answer', finishedAt: null }),
+          job({ id: 'j3', status: 'failed', problem: 'colors', settledAt }),
+        ]),
+      );
+    await renderScreen();
+
+    expect(screen.getByTestId('prints-open-j1')).toHaveTextContent(/no longer knows this print/);
+    expect(screen.getByText('Asking the printer')).toBeOnTheScreen();
+    expect(screen.getByText('Wrong colors')).toBeOnTheScreen();
+    const user = userEvent.setup();
+    await user.press(screen.getByTestId('prints-menu'));
+    await user.press(screen.getByTestId('prints-to-problems'));
+    expect(router.push).toHaveBeenCalledWith('/prints/problems');
+  });
+
   it('says that an iPhone cannot print yet', async () => {
     jest.mocked(canReachPrinters).mockReturnValue(false);
     await renderScreen();
