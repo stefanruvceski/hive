@@ -87,7 +87,11 @@ export const defaultGoals: Goal[] = [
 /** Everything Health may remind about. */
 export const noticeKinds = {
   morning: { title: 'Morning plan', about: '06:00, today’s workout', on: true },
-  'pre-workout': { title: 'Before the workout', about: '30 minutes before', on: true },
+  'pre-workout': {
+    title: 'Before the workout',
+    about: '30 minutes before, for early workouts instead of the morning plan',
+    on: true,
+  },
   evening: { title: 'Not trained yet', about: '19:00, if the workout isn’t done', on: true },
   missed: { title: 'Missed yesterday', about: '08:00 the next morning', on: true },
   'rest-day': { title: 'Rest day', about: '08:00 on rest days', on: false },
@@ -96,9 +100,8 @@ export const noticeKinds = {
   bedtime: { title: 'Bedtime', about: '22:00 after a short night', on: false },
   'weigh-in': { title: 'Weigh-in', about: '08:00 after 3 days without', on: false },
   'plan-review': { title: 'Plan next week', about: 'Sunday 18:00', on: true },
-  coach: { title: 'Weekly coach', about: 'Sunday 19:00', on: true },
   'coach-daily': { title: 'Daily coach', about: '06:15 every morning', on: false },
-  'week-recap': { title: 'Week recap', about: 'Sunday 20:00', on: true },
+  'week-recap': { title: 'Week recap', about: 'Sunday 19:00, opens the coach', on: true },
   'month-recap': { title: 'Month recap', about: 'On the 1st, 09:00', on: true },
   deload: { title: 'Lighter week', about: 'Monday, when one is due', on: true },
   'no-data': { title: 'Watch not syncing', about: 'After 3 days without workouts', on: true },

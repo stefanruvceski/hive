@@ -62,6 +62,34 @@ it('asks to be opened once a one-day change is over, and again before it matters
   expect(planned[0]?.body).toContain('18:00');
 });
 
+it('asks once for all the one-day changes that are due at the same moment', () => {
+  const afternoon: Override = {
+    ...skip,
+    id: 'b',
+    time: '16:00',
+    original: meal('16:00', 1),
+  };
+  const planned = notices({}, { overrides: [afternoon, skip] });
+  expect(planned.map(({ at, title, body }) => [at, title, body])).toEqual([
+    [
+      new Date('2026-12-28T16:10:00'),
+      'A one-day change is over',
+      'Open Hive so the 16:00 meal goes back to normal.',
+    ],
+    [
+      new Date('2026-12-28T18:10:00'),
+      'A one-day change is over',
+      'Open Hive so the 18:00 meal goes back to normal.',
+    ],
+    [
+      new Date('2027-01-02T09:00:00'),
+      'One-day changes are over',
+      'Open Hive so the 16:00 and 18:00 meals go back to normal.',
+    ],
+  ]);
+  expect(new Set(planned.map(({ id }) => id)).size).toBe(planned.length);
+});
+
 it('gives background checks three hours to put it back before it asks to be opened', () => {
   const planned = notices({ backgroundChecks: true }, { overrides: [skip] });
   expect(planned.map(({ at }) => at)).toEqual([

@@ -1,6 +1,7 @@
 // Which notifications Hive plans for the feeder. Pure. They are set whenever Hive runs and only say
 // what is known then: Hive never knows whether the cat was fed.
 import { toIsoDate } from '@/utils/format-date';
+import { naturalList } from '@/utils/natural-list';
 
 import type { Known } from './home-summary';
 import { isPaused } from './home-summary';
@@ -60,19 +61,32 @@ export function planNotices(input: {
     }
   }
 
+  // One reminder for all the changes due at the same moment.
+  const over = new Map<number, { id: string; meals: Set<string> }>();
   for (const override of overrides) {
     const wait = settings.backgroundChecks ? BACKGROUND_MS : 0;
-    const end = new Date(endOf(override).getTime() + wait);
     // Right after it, and once more a few days later: a skipped meal is missed again in a week.
-    const moments = [end, momentOf(dayAfter(override.date, 5), MORNING)];
-    moments.forEach((at, index) =>
-      notices.push({
+    const moments = [
+      endOf(override).getTime() + wait,
+      momentOf(dayAfter(override.date, 5), MORNING).getTime(),
+    ];
+    moments.forEach((at, index) => {
+      const same = over.get(at) ?? {
         id: `feeder-change-${override.id}-${index}`,
-        at,
-        title: 'A one-day change is over',
-        body: `Open Hive so the ${overrideTime(override)} meal goes back to normal.`,
-      }),
-    );
+        meals: new Set<string>(),
+      };
+      same.meals.add(overrideTime(override));
+      over.set(at, same);
+    });
+  }
+  for (const [at, { id, meals }] of over) {
+    const one = meals.size === 1;
+    notices.push({
+      id,
+      at: new Date(at),
+      title: one ? 'A one-day change is over' : 'One-day changes are over',
+      body: `Open Hive so the ${naturalList([...meals].sort())} ${one ? 'meal goes' : 'meals go'} back to normal.`,
+    });
   }
 
   const empty = emptyOn(settings.refill, known.plan, byHand);
@@ -84,5 +98,5 @@ export function planNotices(input: {
       body: 'By your estimate it is empty tomorrow. The feeder itself can’t tell.',
     });
   }
-  return notices.filter(({ at }) => at > now);
+  return notices.filter(({ at }) => at > now).sort((a, b) => a.at.getTime() - b.at.getTime());
 }

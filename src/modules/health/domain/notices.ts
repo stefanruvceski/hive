@@ -1,6 +1,6 @@
 // Which reminders to put on the phone's clock for the coming days. Pure: the app plans them again
 // whenever something changes, so a workout that gets done takes its evening reminder away.
-import { analyzeDay, analyzeWeek, isTraining } from './analysis';
+import { analyzeDay, analyzeWeek, type DayResult, isTraining } from './analysis';
 import {
   addDays,
   daysOfMonth,
@@ -33,6 +33,11 @@ export type Notice = {
 /** Far enough that a week without opening the app still reminds. */
 export const NOTICE_DAYS = 7;
 
+/** Up to then a workout gets one reminder: the morning one would come minutes from the one before it. */
+const EARLY_UNTIL = '07:00';
+/** From later ones "Still time for it?" would come together with their own reminder, or during them. */
+const EVENING_UNTIL = '18:00';
+
 const minutesBefore = (time: string, minutes: number): string | null => {
   const [hour = 0, minute = 0] = time.split(':').map(Number);
   const total = hour * 60 + minute - minutes;
@@ -62,6 +67,10 @@ export function planNotices(data: HealthData, now: Date, today: string): Notice[
   return notices.sort((a, b) => a.at.getTime() - b.at.getTime());
 }
 
+/** The day has a sauna and no minutes of it are logged yet. */
+const isSaunaOpen = ({ plan, sessions }: DayResult): boolean =>
+  plan !== null && plan.sauna && !sessions.some((session) => session.saunaMinutes > 0);
+
 type Add = (kind: NoticeKind, time: string, title: string, body: string, to?: Notice['to']) => void;
 
 function addWorkoutNotices(data: HealthData, date: string, today: string, add: Add) {
@@ -80,31 +89,35 @@ function addWorkoutNotices(data: HealthData, date: string, today: string, add: A
     const [hour = '06'] = plan.time.split(':');
     // An early workout is announced before it starts, not at six when it is already under way.
     const morning = hour < '06' ? '05:00' : '06:00';
-    add(
-      'morning',
-      morning,
-      `Today: ${plan.title}`,
-      recovery?.reason ?? `At ${plan.time}. ${plan.note}`.trim(),
-    );
     const before = minutesBefore(plan.time, 30);
-    if (before) {
+    // One reminder for an early workout: the one before it, which then says what the morning one would.
+    const onlyBefore =
+      before !== null && plan.time <= EARLY_UNTIL && noticeOn(data.prefs, 'pre-workout');
+    if (!onlyBefore) {
       add(
-        'pre-workout',
-        before,
-        `${plan.title} in 30 minutes`,
-        isStrength(plan.kind)
-          ? 'Your bells and last time’s numbers are ready.'
-          : 'Time to get ready.',
+        'morning',
+        morning,
+        `Today: ${plan.title}`,
+        recovery?.reason ?? `At ${plan.time}. ${plan.note}`.trim(),
       );
     }
-    add(
-      'evening',
-      '19:00',
-      `Still time for ${plan.title}?`,
-      'Did it without the watch? Check it off.',
-    );
+    if (before) {
+      const advice = onlyBefore ? [recovery?.reason, plan.note].filter(Boolean).join(' ') : '';
+      const ready = isStrength(plan.kind)
+        ? 'Your bells and last time’s numbers are ready.'
+        : 'Time to get ready.';
+      add('pre-workout', before, `${plan.title} in 30 minutes`, advice || ready);
+    }
+    if (plan.time <= EVENING_UNTIL) {
+      add(
+        'evening',
+        '19:00',
+        `Still time for ${plan.title}?`,
+        'Did it without the watch? Check it off.',
+      );
+    }
   }
-  if (plan.sauna && !day.sessions.some((session) => session.saunaMinutes > 0)) {
+  if (isSaunaOpen(day)) {
     add('sauna', '20:00', 'Sauna today?', 'Add the minutes to today’s workout.');
   }
   // Tomorrow's is planned while today's workout is open, and taken back once it is done.
@@ -123,9 +136,11 @@ function addWorkoutNotices(data: HealthData, date: string, today: string, add: A
 
 function addHabitNotices(data: HealthData, date: string, today: string, add: Add) {
   if (date === today) {
-    // Sleep can't be fixed in the evening, and the plan has its own reminder.
+    // Sleep can't be fixed in the evening; the plan and a planned sauna have their own reminders.
+    const saunaAsked = noticeOn(data.prefs, 'sauna') && isSaunaOpen(analyzeDay(data, today, today));
     const left = ringsOn(data, today, today).filter(
-      (ring) => !ring.reached && ring.kind !== 'sleep' && ring.kind !== 'plan',
+      ({ reached, kind }) =>
+        !reached && kind !== 'sleep' && kind !== 'plan' && !(kind === 'sauna' && saunaAsked),
     );
     if (left.length > 0) {
       add(
@@ -168,15 +183,14 @@ function addWeeklyNotices(data: HealthData, date: string, today: string, add: Ad
         'plan',
       );
     }
-    add('coach', '19:00', 'Your week, reviewed', 'What went well and what to change.', 'coach');
     if (monday === mondayOf(today)) {
       const { done, planned, minutes } = analyzeWeek(data, monday, today).summary;
       add(
         'week-recap',
-        '20:00',
+        '19:00',
         `Week: ${done} of ${planned} done`,
-        `${minutes} minutes of training.`,
-        'week',
+        `${minutes} minutes of training. See what went well and what to change.`,
+        'coach',
       );
     }
   }

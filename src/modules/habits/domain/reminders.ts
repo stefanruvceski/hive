@@ -125,9 +125,9 @@ const minutesOf = (time: { hour: number; minute: number }) => time.hour * 60 + t
 
 /**
  * The reminders to schedule for the next days. A reminder says what is waiting in its part of the
- * day: the habits due that day and its open to-dos; what is for any time of the day is in the last
- * reminder of the day. Today leaves out what is already done; a day with nothing waiting gets none,
- * and neither does a time that has passed.
+ * day: the habits due that day and its open to-dos, but no habit with a reminder of its own; what is
+ * for any time of the day is in the last reminder of the day. Today leaves out what is already done;
+ * a day with nothing waiting gets none, and neither does a time that has passed.
  */
 export function planReminders(input: PlanInput): PlannedReminder[] {
   const { settings, todos, today, now, days = reminderDays } = input;
@@ -139,7 +139,9 @@ export function planReminders(input: PlanInput): PlannedReminder[] {
   const planned: PlannedReminder[] = [];
   for (let offset = 0; offset < days; offset += 1) {
     const date = addDays(today, offset);
-    const waiting = waitingOn(input, date, offset);
+    const waiting = waitingOn(input, date, offset).filter(
+      ({ reminderTime }) => !parseTime(reminderTime),
+    );
     for (const setting of enabled) {
       const at = momentOf(date, setting.hour, setting.minute);
       if (at <= now) continue;

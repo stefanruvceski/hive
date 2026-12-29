@@ -2,6 +2,7 @@ import { addDays, momentOf } from './days';
 import { newsFor, personalBest } from './news';
 import { planNotices } from './notices';
 import { formatExact } from './numbers';
+import { defaultPlan } from './plan';
 import { defaultPrefs, noticeKinds } from './prefs';
 import { badges, challenges, goalDate, weightPerWeek, weightTrend, yearStats } from './progress';
 import { bedtimeSpread, nightClock, nightStats, regularity, scoreWord, sleepDebt } from './sleep';
@@ -180,11 +181,77 @@ describe('reminders', () => {
     expect(new Set(notices.map((notice) => notice.id)).size).toBe(notices.length);
     // Thursday: upper body at 06:00 with sauna.
     expect(kindsOn(testData({ prefs }), now, addDays(today, 1))).toEqual(
-      expect.arrayContaining(['pre-workout', 'morning', 'evening', 'sauna']),
+      expect.arrayContaining(['pre-workout', 'evening', 'sauna']),
     );
     expect(kindsOn(testData({ prefs }), now, '2026-12-27')).toEqual(
-      expect.arrayContaining(['plan-review', 'coach', 'week-recap']),
+      expect.arrayContaining(['plan-review', 'week-recap']),
     );
+  });
+
+  describe('says a thing once', () => {
+    const thursday = addDays(today, 1);
+    const night = momentOf(thursday, '00:01');
+    /** Thursday's reminders with its workout at `time`. */
+    const about = (time: string, more: Parameters<typeof testData>[0] = {}) => {
+      const plan = defaultPlan.map((day) =>
+        day.weekday === 4 ? { ...day, time, note: 'Slow and steady' } : day,
+      );
+      return planNotices(testData({ prefs, plan, ...more }), night, thursday).filter(
+        (notice) => notice.date === thursday,
+      );
+    };
+    const workoutKinds = ['morning', 'pre-workout', 'evening'];
+    const kindsAt = (time: string, more?: Parameters<typeof testData>[0]) =>
+      about(time, more)
+        .map((notice) => notice.kind)
+        .filter((kind) => workoutKinds.includes(kind));
+
+    it.each([
+      ['06:00', ['pre-workout', 'evening']],
+      ['07:00', ['pre-workout', 'evening']],
+      ['07:01', ['morning', 'pre-workout', 'evening']],
+      ['18:00', ['morning', 'pre-workout', 'evening']],
+      // At 19:00 "Still time for it?" would come together with "in 30 minutes".
+      ['19:30', ['morning', 'pre-workout']],
+      // Half an hour before is another day, so there is only the morning one.
+      ['00:15', ['morning', 'evening']],
+    ])('a workout at %s: %j', (time, kinds) => {
+      expect(kindsAt(time)).toEqual(kinds);
+    });
+
+    it('the morning plan stays when the one before the workout is off', () => {
+      const off = { ...defaultPrefs, notices: { 'pre-workout': false } };
+      expect(kindsAt('06:00', { prefs: off })).toEqual(['morning', 'evening']);
+    });
+
+    it('an early reminder says what the morning one would have', () => {
+      const early = (more?: Parameters<typeof testData>[0]) =>
+        about('06:00', more).find((notice) => notice.kind === 'pre-workout')?.body;
+      expect(early()).toBe('Slow and steady');
+      const tired = [wellness(thursday, { sleepSeconds: 5 * 3600 })];
+      expect(early({ wellness: tired })).toMatch(/Keep today easy\. Slow and steady$/);
+    });
+
+    it('leaves the sauna out of the rings while it has its own reminder', () => {
+      const rings = [{ kind: 'sauna' as const, amount: 15 }, { kind: 'steps' as const, amount: 8000 }]; // prettier-ignore
+      const body = (notices: Record<string, boolean>, shown = rings) =>
+        about('06:00', { prefs: { ...defaultPrefs, notices, rings: shown } }).find(
+          (notice) => notice.kind === 'rings',
+        )?.body;
+      expect(body(all)).toBe('Steps 0 / 8.000 steps');
+      expect(body(all, rings.slice(0, 1))).toBeUndefined();
+      expect(body({ ...all, sauna: false })).toContain('Sauna');
+    });
+
+    it('reviews the week in one reminder, which opens the coach', () => {
+      const sunday = '2026-12-27';
+      const evening = planNotices(testData({ prefs }), momentOf(sunday, '18:30'), sunday);
+      const week = evening.filter((notice) => /week/i.test(notice.title));
+      expect(week).toMatchObject([
+        { kind: 'week-recap', at: momentOf(sunday, '19:00'), to: 'coach', date: sunday },
+      ]);
+      expect(week[0]?.body).toContain('0 minutes of training');
+    });
   });
 
   it('takes a reminder away once the workout is done', () => {

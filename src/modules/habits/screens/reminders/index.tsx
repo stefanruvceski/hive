@@ -90,8 +90,8 @@ export function HabitsReminders() {
           testID="habits-reminders-scroll">
           <ThemedText themeColor="textSecondary" style={styles.intro}>
             A reminder lists what is still waiting in that part of the day: the habits due and your
-            open to-dos. Nothing waiting, no reminder. A habit can also have a reminder of its own:
-            set it when you edit the habit.
+            open to-dos. Nothing waiting, no reminder. A habit can have a reminder of its own
+            instead: set it when you edit the habit.
           </ThemedText>
           {data ? (
             <>
