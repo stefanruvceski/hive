@@ -108,7 +108,7 @@ Install mechanics: [08 §4](08-native-config.md).
 - `pnpm-workspace.yaml`: `minimumReleaseAge: 4320` (no versions younger than 3 days) and dependency build scripts blocked (`onlyBuiltDependencies: []`; reviewed skips in `ignoredBuiltDependencies`).
 - `.github/workflows/security.yml` (PR, `main`, weekly): `pnpm audit --prod --audit-level=high`, OSV-Scanner on `pnpm-lock.yaml`, gitleaks.
 - Renovate: 3-day `minimumReleaseAge`, GitHub Actions pinned to SHA digests, Expo SDK grouped behind dashboard approval.
-- CODEOWNERS: maintainer review on `package.json`, `pnpm-workspace.yaml`, `renovate.json` and other guardrail files.
+- CODEOWNERS: requests maintainer review (does not block) on `package.json`, `pnpm-workspace.yaml`, `renovate.json` and other guardrail files.
 
 **Still manual — your job when adding a dependency:**
 

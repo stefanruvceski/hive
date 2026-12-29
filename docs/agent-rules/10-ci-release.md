@@ -12,7 +12,7 @@
 - [ ] NEVER trigger EAS **cloud** builds — Free plan limits. Local builds are free and unlimited.
 - [ ] Conventional Commits; small PRs, one concern each; agent-opened PRs are drafts.
 - [ ] NEVER commit `ios/`, `android/`, `.env`, credentials, or `google-service-account.json` (CI: gitleaks).
-- [ ] Edits to `.github/`, `.eas/`, `.claude/`, lint/TS/Jest config, `eas.json`, `app.config.ts` need the maintainer (hook asks; CODEOWNERS + ruleset require review).
+- [ ] Edits to `.github/`, `.eas/`, `.claude/`, lint/TS/Jest config, `eas.json`, `app.config.ts` need the maintainer (hook asks; call them out in the PR).
 
 ## 1. The pipeline
 
@@ -38,7 +38,7 @@ graph LR
 - [preview-apk.yml](../../.github/workflows/preview-apk.yml) — on every push to `main`: when no GitHub release has the current native fingerprint, builds the preview APK on the runner (`eas build --local`, no EAS quota) and publishes it as `preview-<runtime version>`. Public, preview variant and 64-bit phones only; never production. The tag is what the app compares, so keep its shape.
 - [copilot-setup-steps.yml](../../.github/workflows/copilot-setup-steps.yml) — environment for the Copilot cloud agent.
 
-**Branch protection** — [.github/rulesets/main.json](../../.github/rulesets/main.json) (applied manually via `gh api`, see its [README](../../.github/rulesets/README.md)): PR-only, squash merges, linear history, code-owner review, last-push approval by a human; required checks = the CI job and the three security jobs. Keep check names in sync with job `name:` fields when renaming. [CODEOWNERS](../../.github/CODEOWNERS) covers the guardrail paths.
+**Branch protection** — [.github/rulesets/main.json](../../.github/rulesets/main.json) (applied manually via `gh api`, see its [README](../../.github/rulesets/README.md)): PR-only, squash merges, linear history, no required approvals (solo maintainer); required checks = the CI job and the three security jobs. Keep check names in sync with job `name:` fields when renaming. [CODEOWNERS](../../.github/CODEOWNERS) lists the guardrail paths and requests the review, but does not block.
 
 **EAS Workflow on merge** — [.eas/workflows/deploy-to-production.yml](../../.eas/workflows/deploy-to-production.yml), per platform: `fingerprint` → `get-build` (production build with that hash?) → yes: `update` to `production` branch; no: `build` → `require-approval` (`approve_android_submit` / `approve_ios_submit`) → `submit`. Treat this file as protected.
 
