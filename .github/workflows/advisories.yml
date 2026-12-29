@@ -52,7 +52,7 @@ jobs:
           # The scanner fails for findings as well as for errors.
           grep -q 'osv\.dev/' advisories.md || { echo '::error::The scan did not finish'; exit 1; }
           {
-            echo 'Found by the daily scan of `pnpm-lock.yaml`. This issue is updated every day and closes'
+            echo 'Found by the daily scan of pnpm-lock.yaml. This issue is updated every day and closes'
             echo 'itself. What to do: docs/agent-rules/13-security.md § 10.'
             echo
             cat advisories.md

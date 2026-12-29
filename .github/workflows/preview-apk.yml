@@ -64,7 +64,7 @@ jobs:
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
           echo "Runtime \`$RUNTIME\`: build needed: $BUILD" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # v9.0.3
+      - uses: expo/expo-github-action@fff17c9d151baaa36bea7a3c408ba2345fd38b7e # 9.0.3
         if: steps.release.outputs.build == 'true'
         with:
           eas-version: latest
