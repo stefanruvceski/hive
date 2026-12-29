@@ -73,6 +73,19 @@ describe('what a reminder lists', () => {
     expect(planned.map((p) => p.id)).toEqual(['2026-11-04-morning']);
   });
 
+  it('leaves out a habit with its own reminder: it would come twice', () => {
+    const pills = habit('Pills', { reminderTime: '08:15' });
+    const bodies = (habits: ReturnType<typeof habit>[]) =>
+      planAllReminders(input({ habits, days: 1 })).filter((p) => p.id.startsWith('2026-11-03'));
+    expect(bodies([habit('run'), pills]).map((p) => [p.title, p.body])).toEqual([
+      ['Good morning ☀️', 'This morning you have run waiting.'],
+      ['💊 Pills', 'Time for this one.'],
+    ]);
+    expect(bodies([pills]).map((p) => p.title)).toEqual(['💊 Pills']);
+    // A time that can't be read never reminds, so the habit stays in the list.
+    expect(bodies([habit('Pills', { reminderTime: 'soon' })])[0]?.body).toContain('Pills');
+  });
+
   it('words a habit to quit as holding out, not as waiting', () => {
     const smoking = habit('Smoking', { quit: true });
     expect(planReminders(input({ habits: [habit('run'), smoking], days: 1 }))[0]?.body).toBe(

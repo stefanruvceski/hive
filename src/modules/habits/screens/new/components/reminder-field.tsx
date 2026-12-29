@@ -48,7 +48,7 @@ export function ReminderField({ value, onChange, testID }: Props) {
         />
       </View>
       <ThemedText type="footnote" themeColor="textSecondary">
-        At its own time, besides the reminder of its part of the day.
+        At its own time, instead of the reminder of its part of the day.
       </ThemedText>
       {value !== undefined && (
         <>
