@@ -9,6 +9,8 @@ import { testDatabases } from './node-expo-sqlite';
 
 /** Files that are not databases: their text by path. */
 export const testFiles = new Map<string, string>();
+/** When a file was last written, in epoch milliseconds; long ago unless a test says so. */
+export const testFileTimes = new Map<string, number>();
 
 const pathOf = (...parts: (string | { uri: string })[]) =>
   parts
@@ -33,6 +35,9 @@ export class File {
   }
   get size() {
     return testDatabases.has(this.path) ? 4096 : (testFiles.get(this.path)?.length ?? 0);
+  }
+  get modificationTime() {
+    return testFileTimes.get(this.path) ?? 0;
   }
   delete() {
     if (!this.exists) throw new Error(`${this.path} does not exist`);

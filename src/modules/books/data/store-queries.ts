@@ -14,6 +14,7 @@ import { publicJson } from '@/lib/api';
 import { downloadFile } from '@/lib/transfer';
 import { object } from '@/utils/json';
 
+import { downloadHeaders } from './catalog-queries';
 import { inTemporaryFolder } from './files';
 import { booksKeys } from './keys';
 import { putOnShelf } from './shelf-queries';
@@ -93,7 +94,7 @@ export const useStorePictures = () => useInfiniteQuery(picturesQuery());
 export type Find = { title: string; author: string } & (
   | { from: 'store'; id: string }
   | { from: 'wallpapers'; url: string }
-  | { from: 'catalog'; file: CatalogFile; headers: Record<string, string> }
+  | { from: 'catalog'; catalog: string; file: CatalogFile }
 );
 
 async function addressOf(find: Find): Promise<{ url: string; name: string }> {
@@ -120,7 +121,8 @@ export function useTake() {
       return inTemporaryFolder(async (folder) => {
         const file = await downloadFile(url, new File(folder, name), {
           maxBytes: LARGEST,
-          headers: find.from === 'catalog' ? find.headers : undefined,
+          // Asked here: a password must not stay behind in the mutation cache.
+          headers: find.from === 'catalog' ? await downloadHeaders(find.catalog, url) : undefined,
         });
         return putOnShelf(file, { title: find.title, author: find.author });
       });

@@ -23,6 +23,7 @@ import { isTaken, pushFile } from './boox-client';
 import { booksKeys } from './keys';
 import { type Item, withReadyFile } from './ready-file';
 import { booksSends, type SendResult, type SendWay } from './schema';
+import { BooxError } from '../domain/boox';
 
 /** Readers that show their Transfer screen right now. Asked anew each time: an address can change. */
 const readersQuery = () =>
@@ -82,12 +83,19 @@ export const useSendOverWifi = () =>
     withReadyFile(
       item,
       async ({ file, name, type }) => {
+        let sent = 0;
+        const onSent = (part: number) => {
+          sent = part;
+          onProgress(part);
+        };
         try {
-          await sendToReader({ host, uri: file.uri, name, type, signal, onProgress });
+          await sendToReader({ host, uri: file.uri, name, type, signal, onProgress: onSent });
           note(item.id, 'wifi', 'sent');
         } catch (error) {
-          const lost = error instanceof ReaderConnectionError && error.kind === 'no-answer';
-          if (lost) note(item.id, 'wifi', 'unsure');
+          const kind = error instanceof ReaderConnectionError ? error.kind : null;
+          // Stopped after all of it went out: the reader may be storing it.
+          const mayBeThere = kind === 'no-answer' || (kind === 'canceled' && sent === 1);
+          if (mayBeThere) note(item.id, 'wifi', 'unsure');
           throw error;
         }
       },
@@ -112,6 +120,8 @@ export function useSendThroughCloud() {
           });
           note(item.id, 'cloud', 'waiting', pushId);
         } catch (error) {
+          const mayBeThere = error instanceof BooxError && error.problem === 'unsure';
+          if (mayBeThere) note(item.id, 'cloud', 'unsure');
           // A sign-in that ended is seen here first.
           void queryClient.invalidateQueries({ queryKey: booksKeys.account() });
           throw error;

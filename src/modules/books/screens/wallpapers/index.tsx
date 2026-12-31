@@ -15,6 +15,7 @@ import { MoreFooter, moreOf } from '../../components/more-footer';
 import { useStorePictures, useTake } from '../../data/store-queries';
 import type { StorePicture } from '../../domain/boox';
 import { booksErrorText } from '../../domain/errors';
+import { uniqueById } from '../../domain/shelf';
 
 /** BOOX's own wallpapers. A tap puts one on the shelf, and from there it goes to the reader. */
 export function BooksWallpapers() {
@@ -24,7 +25,7 @@ export function BooksWallpapers() {
     <ModuleScreen id="books-wallpapers" title="Wallpapers" scrolls={false}>
       <QueryGate queries={[pictures]} id="books-wallpapers">
         <FlatList
-          data={pictures.data?.pages.flatMap(({ items }) => items)}
+          data={uniqueById(pictures.data?.pages.flatMap(({ items }) => items) ?? [])}
           keyExtractor={keyExtractor}
           renderItem={renderPicture}
           numColumns={Layout.books.wallpaper.columns}

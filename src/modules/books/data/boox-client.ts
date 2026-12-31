@@ -49,6 +49,9 @@ async function session(): Promise<Session | null> {
 /** The email of the connected account; null when there is none. */
 export const booxAccount = async (): Promise<string | null> => (await session())?.email ?? null;
 
+/** Whose lists they are; null without an account. */
+export const booxUid = async (): Promise<string | null> => (await session())?.uid ?? null;
+
 type Ask = { body?: object; signal?: AbortSignal; token: string | null };
 
 async function ask(path: string, { body, signal, token }: Ask): Promise<unknown> {
@@ -82,7 +85,9 @@ export async function askBoox(path: string, body?: object, signal?: AbortSignal)
   try {
     return await ask(path, { body, signal, token: current.token });
   } catch (error) {
-    if (error instanceof BooxError && error.problem === 'sign-in') await disconnectBoox();
+    const isOver = error instanceof BooxError && error.problem === 'sign-in';
+    // A late answer must not end a sign-in that was made in the meantime.
+    if (isOver && (await session())?.token === current.token) await disconnectBoox();
     throw error;
   }
 }
@@ -138,20 +143,28 @@ export async function pushFile(send: CloudFile): Promise<string> {
       error instanceof ApiError || (error instanceof Error && /storage/.test(error.message));
     throw new BooxError(refused ? 'changed' : 'offline');
   }
-  return readPushId(
-    await askBoox('/api/v2/nano/push', {
-      resourceType: extension,
-      title: name,
-      name,
-      resourceDisplayName: name,
-      resourceKey: key,
-      bucket: 'onyx-cloud',
-      provider: 'oss',
-      sourceType: 0,
-      size: file.size,
-      ...(extension === 'epub' ? { convertToOpub: opub } : {}),
-    }),
-  );
+  const answer = await askBoox('/api/v2/nano/push', {
+    resourceType: extension,
+    title: name,
+    name,
+    resourceDisplayName: name,
+    resourceKey: key,
+    bucket: 'onyx-cloud',
+    provider: 'oss',
+    sourceType: 0,
+    size: file.size,
+    ...(extension === 'epub' ? { convertToOpub: opub } : {}),
+  }).catch((error: unknown) => {
+    throw error instanceof BooxError && error.problem === 'offline'
+      ? new BooxError('unsure')
+      : error;
+  });
+  try {
+    return readPushId(answer);
+  } catch {
+    // It said yes, only not under which id.
+    throw new BooxError('unsure');
+  }
 }
 
 /** Whether the reader has fetched what was sent. */

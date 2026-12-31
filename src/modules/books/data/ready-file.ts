@@ -4,7 +4,7 @@ import { randomUUID } from 'expo-crypto';
 import { type Directory, File, FileMode } from 'expo-file-system';
 import { type ImageRef, ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
-import { inTemporaryFolder, itemFile, wholeFile, withSource } from './files';
+import { bookBytes, inTemporaryFolder, itemFile, withSource } from './files';
 import { comicPages } from '../domain/comic';
 import { convert } from '../domain/convert';
 import { EpubWriter } from '../domain/epub-write';
@@ -24,10 +24,11 @@ export type ReadyFile = {
   type: 'book' | 'picture';
 };
 
-/** Lets the screen draw between two long steps. */
-const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-
-const CHAPTERS_AT_ONCE = 5;
+/** Between two long steps: lets the screen draw and a press on Cancel through. */
+async function breathe(signal?: AbortSignal): Promise<void> {
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  if (signal?.aborted) throw new StoppedError();
+}
 
 /** Gives `send` the file to send, made for this one time when the item is in another format. */
 export async function withReadyFile<T>(
@@ -46,7 +47,7 @@ export async function withReadyFile<T>(
   }
   return inTemporaryFolder(async (folder) => {
     if (kindOf(format) === 'picture') {
-      const file = await wallpaper(original, folder);
+      const file = await wallpaper(original, folder, signal);
       return send({ file, name: nameFor('opg'), extension: 'opg', type: 'picture' });
     }
     const file = await epub(item, original, format as BookFormat, folder, signal);
@@ -83,10 +84,10 @@ async function epub(
 ): Promise<File> {
   if (format === 'cbz') return comic(item, original, folder, signal);
   if (format === 'epub' || format === 'opub') return original;
-  const bytes = await wholeFile(original);
-  await breathe();
+  const bytes = await bookBytes(original, format);
+  await breathe(signal);
   const book = convert(format, bytes);
-  await breathe();
+  await breathe(signal);
   return writeEpub(item, folder, async (writer) => {
     const names = new Map(
       [...book.pictures].map(([name, { bytes: picture, type }]) => [
@@ -94,12 +95,10 @@ async function epub(
         writer.addPicture(picture, type, name === book.cover),
       ]),
     );
-    await breathe();
-    const chapters = book.chapters((name) => names.get(name) ?? null);
-    for (const [index, chapter] of chapters.entries()) {
-      // Packing a long book takes seconds: Cancel and the progress must still work.
-      if (index % CHAPTERS_AT_ONCE === 0) await breathe();
-      if (signal?.aborted) throw new StoppedError();
+    await breathe(signal);
+    // Packing a long book takes seconds.
+    for (const chapter of book.chapters((name) => names.get(name) ?? null)) {
+      await breathe(signal);
       writer.addChapter(chapter);
     }
     return { language: book.language };
@@ -157,7 +156,7 @@ async function comic(
 const BEFORE_CROP = 1600;
 
 /** The middle of the picture, as large as the screen. */
-async function wallpaper(original: File, folder: Directory): Promise<File> {
+async function wallpaper(original: File, folder: Directory, signal?: AbortSignal): Promise<File> {
   const loaded = await ImageManipulator.manipulate(original.uri, {
     maxWidth: BEFORE_CROP,
     maxHeight: BEFORE_CROP,
@@ -179,9 +178,9 @@ async function wallpaper(original: File, folder: Directory): Promise<File> {
   } finally {
     for (const one of [image, context, loaded]) one.release();
   }
-  await breathe();
+  await breathe(signal);
   const picture = decodePng(png);
-  await breathe();
+  await breathe(signal);
   const file = new File(folder, 'picture.opg');
   file.create();
   await file.write(makeWallpaper(picture, await original.digest('MD5'), randomUUID()));

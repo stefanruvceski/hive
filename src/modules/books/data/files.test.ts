@@ -1,15 +1,18 @@
 import { File } from 'expo-file-system';
+import { shareAsync } from 'expo-sharing';
 
-import { testFiles } from '@/lib/db/testing/fake-expo-file-system';
+import { testFiles, testFileTimes } from '@/lib/db/testing/fake-expo-file-system';
 
-import { deleteItemFiles, deleteStrays, keptNames, takeIn } from './files';
+import { deleteItemFiles, deleteStrays, keptNames, shareItemFile, takeIn } from './files';
 import { pictures } from './testing/fake-images';
+import { FILE_LIMIT } from '../domain/formats';
 import { epubOf, fromBase64, zipOf } from '../domain/testing/bytes';
 import { azw3 } from '../domain/testing/kindle-books';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
 jest.mock('expo-file-system', () => jest.requireActual('@/lib/db/testing/fake-expo-file-system'));
 jest.mock('expo-image-manipulator', () => jest.requireActual('./testing/fake-images'));
+jest.mock('expo-sharing', () => ({ shareAsync: jest.fn(async () => undefined) }));
 
 const jpg = Uint8Array.of(0xff, 0xd8, 0xff, 1);
 const epub = epubOf(
@@ -87,6 +90,15 @@ it.each([
     { format: 'fb2', title: 'Prokleta avlija' },
   ],
   [
+    'an FB2 in a ZIP',
+    'a.fb2.zip',
+    zipOf({
+      'a.fb2':
+        '<FictionBook><description><title-info><book-title>Prokleta avlija</book-title></title-info></description></FictionBook>',
+    }),
+    { format: 'fb2', title: 'Prokleta avlija' },
+  ],
+  [
     'a picture',
     'zid.jpg',
     jpg,
@@ -97,9 +109,34 @@ it.each([
 });
 
 it('does not keep the same file twice', async () => {
-  const known = jest.fn(() => 'item-1');
+  testFiles.set('/data/document/kept/books/item-1.epub', latin1(epub));
+  const known = () => ({ id: 'item-1', file: 'item-1.epub' });
   await expect(takeIn(outside('again.epub', epub), known)).resolves.toEqual({ already: 'item-1' });
-  expect(keptNames().size).toBe(0);
+  expect([...keptNames()]).toEqual(['item-1.epub']);
+});
+
+it('gives a book that lost its file the file back, under its own id', async () => {
+  const known = () => ({ id: 'item-1', file: 'item-1.epub' });
+  await expect(takeIn(outside('again.epub', epub), known)).resolves.toMatchObject({
+    added: { id: 'item-1', file: 'item-1.epub', cover: 'item-1.cover.jpg' },
+  });
+  expect([...keptNames()].sort()).toEqual(['item-1.cover.jpg', 'item-1.epub']);
+});
+
+it('refuses a file that is too large before it copies anything', async () => {
+  const file = outside('large.epub', 'x');
+  const copy = jest.spyOn(file, 'copy');
+  jest.spyOn(file, 'size', 'get').mockReturnValue(FILE_LIMIT + 1);
+  await expect(takeIn(file, none)).rejects.toMatchObject({ problem: 'too-large' });
+  expect(copy).not.toHaveBeenCalled();
+});
+
+it('shares a copy under a name every phone can open', async () => {
+  testFiles.set('/data/document/kept/books/b1.epub', 'x');
+  await shareItemFile('b1.epub', 'Dina [Retail] ^2 – Žižek.epub');
+  expect(shareAsync).toHaveBeenCalledWith(
+    'file:///data/cache/books-shared/Dina  Retail   2   Žižek.epub',
+  );
 });
 
 it.each([
@@ -131,9 +168,13 @@ it('sweeps away files nobody has', async () => {
   const result = await takeIn(outside('a.epub', epub), none);
   if (!('added' in result)) throw new Error('not added');
   const { file, cover } = result.added;
+  const now = Date.now();
   testFiles.set('/data/document/kept/books/stray.epub', 'x');
-  deleteStrays(new Set([file, cover ?? '']));
-  expect([...keptNames()].sort()).toEqual([cover, file].sort());
-  deleteItemFiles([file, cover, null, 'gone.epub']);
+  // Its row comes in a moment.
+  testFiles.set('/data/document/kept/books/new.epub', 'x');
+  testFileTimes.set('/data/document/kept/books/new.epub', now - 1000);
+  deleteStrays(new Set([file, cover ?? '']), now);
+  expect([...keptNames()].sort()).toEqual([cover, file, 'new.epub'].sort());
+  deleteItemFiles([file, cover, null, 'new.epub', 'gone.epub']);
   expect(keptNames().size).toBe(0);
 });

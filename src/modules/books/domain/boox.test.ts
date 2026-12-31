@@ -19,6 +19,8 @@ const answer = (data: unknown, result = 0) => JSON.stringify({ result_code: resu
 
 it.each([
   [401, answer(null), 'sign-in'],
+  // A firewall on the way: no reason to end the sign-in.
+  [403, '<html>', 'changed'],
   [200, answer(null, 102001), 'code'],
   [200, answer(null, 140001), 'changed'],
   [200, '<html>', 'changed'],
@@ -64,44 +66,32 @@ it('reads the account, the storage and a send', () => {
 
 it('reads to-dos and countdowns, and never takes a missing list for an empty one', () => {
   const at = '2026-12-01T10:00:00.000Z';
-  expect(
-    readRows({
-      list: [
-        {
-          _id: 's1',
-          customId: 'h1',
-          content: 'Milk',
-          finished: true,
-          createdAt: at,
-          updatedAt: at,
-        },
-        { _id: 's2', title: 'Sea', date: '2027-06-30T22:00:00.000Z', updatedAt: at },
-        { _id: 's3', content: 'no time' },
-      ],
-    }),
-  ).toEqual([
+  const todos = [
+    { _id: 's1', customId: 'h1', content: 'Milk', finished: true, createdAt: at },
+    { _id: 's2', content: '' },
+  ];
+  expect(readRows({ list: todos }, 'todos')).toEqual([
     {
       serverId: 's1',
       customId: 'h1',
-      title: 'Milk',
-      done: true,
-      date: null,
       createdAt: at,
-      updatedAt: at,
+      line: { title: 'Milk', done: true, date: null },
     },
-    // Midnight in Belgrade, where the test runs.
-    {
-      serverId: 's2',
-      customId: null,
-      title: 'Sea',
-      done: false,
-      date: '2027-07-01',
-      createdAt: at,
-      updatedAt: at,
-    },
+    // Without a text Hive can read it is still there.
+    { serverId: 's2', customId: null, createdAt: null, line: null },
   ]);
-  expect(() => readRows({})).toThrow('changed');
-  expect(() => readRows(null)).toThrow('changed');
+  // Midnight in Belgrade, where the test runs.
+  const days = [
+    { _id: 's3', title: 'Sea', date: '2027-06-30T22:00:00.000Z' },
+    { _id: 's4', title: 'Some day', date: 'soon' },
+  ];
+  expect(readRows({ list: days }, 'countdowns').map(({ line }) => line)).toEqual([
+    { title: 'Sea', done: false, date: '2027-07-01' },
+    null,
+  ]);
+  expect(() => readRows({}, 'todos')).toThrow('changed');
+  expect(() => readRows(null, 'todos')).toThrow('changed');
+  expect(() => readRows({ list: [{ content: 'no id' }] }, 'todos')).toThrow('changed');
   expect([
     ...readBatch({
       list: [

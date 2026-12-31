@@ -11,8 +11,7 @@ CREATE TABLE `books_countdowns` (
 	`server_id` text,
 	`title` text NOT NULL,
 	`created_at` text NOT NULL,
-	`updated_at` text NOT NULL,
-	`synced_at` text,
+	`sent` text,
 	`deleted` integer DEFAULT false NOT NULL,
 	`date` text NOT NULL
 );
@@ -56,8 +55,7 @@ CREATE TABLE `books_todos` (
 	`server_id` text,
 	`title` text NOT NULL,
 	`created_at` text NOT NULL,
-	`updated_at` text NOT NULL,
-	`synced_at` text,
+	`sent` text,
 	`deleted` integer DEFAULT false NOT NULL,
 	`done` integer DEFAULT false NOT NULL
 );

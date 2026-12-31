@@ -19,7 +19,6 @@ import { TakeButton } from '../../components/take-button';
 import { placeAt, rememberPlace } from '../../data/catalog-places';
 import {
   catalogProblemText,
-  downloadHeaders,
   isCatalogError,
   useCatalogPage,
   useCatalogs,
@@ -28,6 +27,7 @@ import {
 } from '../../data/catalog-queries';
 import { formatNames } from '../../domain/formats';
 import type { CatalogEntry } from '../../domain/opds';
+import { uniqueById } from '../../domain/shelf';
 
 const problemOf = (error: unknown) =>
   isCatalogError(error) ? catalogProblemText[error.problem] : 'Something went wrong. Try again.';
@@ -54,7 +54,7 @@ export function BooksCatalog({ id, at }: { id: string; at?: string }) {
       {page.data ? (
         <BookList
           // A catalog may list a book on two pages.
-          data={unique(page.data.pages.flatMap(({ entries }) => entries))}
+          data={uniqueById(page.data.pages.flatMap(({ entries }) => entries))}
           renderItem={({ item }) => <Entry catalog={id} entry={item} />}
           header={first?.search ? <Search id={id} search={first.search} /> : undefined}
           empty={
@@ -88,10 +88,6 @@ export function BooksCatalog({ id, at }: { id: string; at?: string }) {
   );
 }
 
-const unique = (entries: CatalogEntry[]) => [
-  ...new Map(entries.map((entry) => [entry.id, entry])).values(),
-];
-
 function Entry({ catalog, entry }: { catalog: string; entry: CatalogEntry }) {
   const { id, title, author, cover, opens, files } = entry;
   const [best] = files;
@@ -106,13 +102,7 @@ function Entry({ catalog, entry }: { catalog: string; entry: CatalogEntry }) {
         best ? (
           <TakeButton
             title={title}
-            find={async () => ({
-              from: 'catalog',
-              title,
-              author,
-              file: best,
-              headers: await downloadHeaders(catalog, best.url),
-            })}
+            find={{ from: 'catalog', catalog, title, author, file: best }}
             testID={`books-catalog-add-${id}`}
           />
         ) : undefined

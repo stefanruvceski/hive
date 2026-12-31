@@ -2,20 +2,31 @@
 // in markdown.test.ts. The result goes through `toChapters`, which keeps only clean tags.
 import { escapeXml } from './xml';
 
-/** Marks inside a line. Code first, so what is in it is left alone. */
+/**
+ * Marks inside a line. Code first, so what is in it is left alone. Each reaches only so far: a mark that
+ * is never closed would otherwise be looked for through the whole text, over and over.
+ */
 function inline(text: string): string {
   return text
-    .split(/(`[^`\n]+`)/)
+    .split(/(`[^`\n]{1,500}`)/)
     .map((piece) => {
       if (/^`[^`]+`$/.test(piece)) return `<code>${escapeXml(piece.slice(1, -1))}</code>`;
       return escapeXml(piece)
-        .replace(/!\[([^\]\n]*)\]\([^)\n]*\)/g, '$1')
-        .replace(/\[([^\]\n]+)\]\([^)\n]*\)/g, '$1')
-        .replace(/(\*\*|__)(?=\S)([^\n]*?\S)\1/g, '<strong>$2</strong>')
-        .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?!\w)/g, '$1<em>$2</em>')
-        .replace(/(^|[^\w_])_(?=\S)([^_\n]*?\S)_(?!\w)/g, '$1<em>$2</em>');
+        .replace(/!\[([^\]\n]{0,500})\]\([^)\n]{0,2000}\)/g, '$1')
+        .replace(/\[([^\]\n]{1,500})\]\([^)\n]{0,2000}\)/g, '$1')
+        .replace(/(\*\*|__)(?=\S)([^\n]{0,1000}?\S)\1/g, '<strong>$2</strong>')
+        .replace(/(^|[^\w*])\*(?=\S)([^*\n]{0,1000}?\S)\*(?!\w)/g, '$1<em>$2</em>')
+        .replace(/(^|[^\w_])_(?=\S)([^_\n]{0,1000}?\S)_(?!\w)/g, '$1<em>$2</em>');
     })
     .join('');
+}
+
+/** "## Title ##" says "Title". */
+function headingText(line: string): string {
+  const text = line.trim();
+  let end = text.length;
+  while (text[end - 1] === '#') end -= 1;
+  return text.slice(0, end).trimEnd();
 }
 
 const LIST = /^\s{0,3}(?:([-*+])|\d{1,3}[.)])\s+(.*)$/;
@@ -41,7 +52,7 @@ export function markdownToHtml(markdown: string): string {
 
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? '';
-    const heading = /^\s{0,3}(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    const heading = /^\s{0,3}(#{1,6})\s+(.*)$/.exec(line);
     const item = LIST.exec(line);
     if (/^\s{0,3}```/.test(line)) {
       end();
@@ -59,7 +70,7 @@ export function markdownToHtml(markdown: string): string {
     } else if (heading) {
       end();
       const level = heading[1]?.length ?? 1;
-      out.push(`<h${level}>${inline(heading[2] ?? '')}</h${level}>`);
+      out.push(`<h${level}>${inline(headingText(heading[2] ?? ''))}</h${level}>`);
     } else if (/^\s{0,3}(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/.test(line)) {
       end();
       out.push('<hr>');

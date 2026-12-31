@@ -67,7 +67,8 @@ it('sends a change made just before leaving', async () => {
 
 it('adds, changes and deletes, with Undo', async () => {
   const save = succeeds();
-  const remove = succeeds();
+  const row = { id: 't1', title: 'Milk' };
+  const remove = succeeds(row);
   const restore = succeeds();
   jest.mocked(useSaveTodo).mockReturnValue(mutation(save));
   jest.mocked(useDeleteFromList).mockReturnValue(mutation(remove));
@@ -86,7 +87,7 @@ it('adds, changes and deletes, with Undo', async () => {
   await user.press(screen.getByTestId('books-todo-delete'));
   expect(remove).toHaveBeenCalledWith('t1', expect.anything());
   await user.press(screen.getByRole('button', { name: 'Undo' }));
-  expect(restore).toHaveBeenCalledWith('t1', expect.anything());
+  expect(restore).toHaveBeenCalledWith(row, expect.anything());
 });
 
 it('keeps the form open when saving fails', async () => {

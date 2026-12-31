@@ -81,7 +81,10 @@ it('searches once the typing stops, not at every letter', async () => {
   const user = await renderScreen(<BooksStore />);
   await user.type(screen.getByLabelText('Search the Picco Bookstore'), 'moby');
   expect(useStoreBooks).not.toHaveBeenCalled();
+  const field = screen.getByTestId('books-store-search');
   expect(await screen.findByTestId('books-store-book-30638')).toBeOnTheScreen();
+  // The very same field: one drawn anew would close the keyboard.
+  expect(screen.getByTestId('books-store-search')).toBe(field);
   expect(jest.mocked(useStoreBooks).mock.calls.map(([search]) => search)).toEqual(
     expect.arrayContaining([{ words: 'moby' }]),
   );

@@ -8,7 +8,6 @@ import { BooksCatalog } from './index';
 import { placeAt, rememberPlace } from '../../data/catalog-places';
 import {
   CatalogError,
-  downloadHeaders,
   useCatalogPage,
   useCatalogs,
   useCatalogSearch,
@@ -22,7 +21,6 @@ import { failed, fails, loaded, mutation, pages, succeeds } from '../test-data';
 jest.mock('../../data/store-queries');
 jest.mock('../../data/catalog-queries', () => ({
   ...jest.requireActual('../../data/catalog-queries'),
-  downloadHeaders: jest.fn(),
   useCatalogPage: jest.fn(),
   useCatalogs: jest.fn(),
   useCatalogSearch: jest.fn(),
@@ -60,7 +58,6 @@ beforeEach(() => {
   jest.mocked(useCatalogSearch).mockReturnValue(mutation());
   jest.mocked(useDeleteCatalog).mockReturnValue(mutation());
   jest.mocked(useTake).mockReturnValue(mutation());
-  jest.mocked(downloadHeaders).mockResolvedValue({ Authorization: 'Basic x' });
 });
 
 /** The address behind the route of the last push. */
@@ -83,7 +80,7 @@ it('opens shelves without putting their address in the route, and takes books', 
   expect(take.mock.calls[0]?.[0]).toMatchObject({
     from: 'catalog',
     file: book.files[0],
-    headers: { Authorization: 'Basic x' },
+    catalog: 'c1',
   });
 });
 

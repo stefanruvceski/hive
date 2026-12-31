@@ -40,8 +40,14 @@ it('stops going deeper at some point, and stays fast on hostile input', () => {
   expect(Date.now() - started).toBeLessThan(3000);
 });
 
+it('gives up on a file with more tags than any book has', () => {
+  expect(() => parseXml('<a/>'.repeat(500_001))).toThrow('too-large');
+});
+
 it('decodes only what it knows, and nothing that is not a letter', () => {
   expect(decodeEntities('&nope; &#0; &#xD800; &#x1F4DA; &euro')).toBe('&nope;   📚 &euro');
+  // Windows' dash and quotes, by numbers that mean control characters elsewhere.
+  expect(decodeEntities('a &#150; &#147;b&#x94;')).toBe('a – “b”');
 });
 
 it('writes text that can stand in XML', () => {

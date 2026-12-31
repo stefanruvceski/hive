@@ -9,6 +9,7 @@ it.each([
   [new ReaderConnectionError('no-answer'), /before you send it again/],
   [new ReaderConnectionError('unreachable'), /Open Transfer/],
   [new BooxError('sign-in'), /BOOX account again/],
+  [new BooxError('unsure'), /before you send it again/],
   [new BookError('protected'), /DRM/],
   [new TooLargeError(), /too large/],
   [new Error('SELECT failed at 10.0.0.1'), /^Something went wrong/],

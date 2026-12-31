@@ -14,7 +14,7 @@ import {
   useTodos,
   useUnsent,
 } from './list-queries';
-import { booksTodos } from './schema';
+import { booksPrefs, booksTodos } from './schema';
 import { boox } from './testing/fake-boox';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
@@ -32,6 +32,7 @@ jest.mock('expo-secure-store', () => ({
 
 beforeEach(async () => {
   boox.reset();
+  boox.now = '2026-12-31T12:00:00.000Z';
   mockSecrets.clear();
   await openTestDatabase();
 });
@@ -101,14 +102,68 @@ it('does not add a to-do twice when the answer was lost', async () => {
   expect(await unsent()).toBe(false);
 });
 
-it('undoes a deletion that BOOX has not heard of', async () => {
-  await runMutation(useSaveTodo, { id: null, title: 'Keep' });
-  const id = await idOf('Keep');
-  await runMutation(() => useDeleteFromList('todos'), id);
-  await runMutation(() => useRestoreToList('todos'), id);
+describe('Undo of a deletion', () => {
+  const remove = async (title: string) => {
+    const row = await runMutation(() => useDeleteFromList('todos'), await idOf(title));
+    if (!row) throw new Error('nothing deleted');
+    return row;
+  };
+  const undo = (row: Awaited<ReturnType<typeof remove>>) =>
+    runMutation(() => useRestoreToList('todos'), row);
+
+  beforeEach(async () => {
+    await connect();
+    await runMutation(useSaveTodo, { id: null, title: 'Keep' });
+    await syncTodos();
+  });
+  const everywhere = async () => {
+    await syncTodos();
+    const there = boox.todos.map(({ content }) => content);
+    return { here: await todos(), there, unsent: await unsent() };
+  };
+  const kept = { here: [['Keep', false]], there: ['Keep'], unsent: false };
+
+  it('works before BOOX has heard of it', async () => {
+    await undo(await remove('Keep'));
+    expect(await everywhere()).toEqual(kept);
+  });
+
+  it('works after BOOX has deleted it too', async () => {
+    const row = await remove('Keep');
+    await syncTodos();
+    expect(boox.todos).toEqual([]);
+    await undo(row);
+    expect(await everywhere()).toEqual(kept);
+  });
+
+  it('works while BOOX is deleting it', async () => {
+    await remove('Keep');
+    boox.meanwhile = () => getDb().update(booksTodos).set({ deleted: false }).run();
+    await syncTodos();
+    expect(await everywhere()).toEqual(kept);
+  });
+});
+
+it('keeps a tick made while the list was on its way', async () => {
   await connect();
+  await runMutation(useSaveTodo, { id: null, title: 'Milk' });
+  // BOOX's clock is ahead of the phone's: its copy looks newer than the tick.
+  boox.now = '2099-01-01T00:00:00.000Z';
+  boox.meanwhile = () => getDb().update(booksTodos).set({ done: true }).run();
   await syncTodos();
-  expect(boox.todos).toHaveLength(1);
+  expect(await unsent()).toBe(true);
+  await syncTodos();
+  expect(await todos()).toEqual([['Milk', true]]);
+  expect(boox.todos).toMatchObject([{ content: 'Milk', finished: true }]);
+});
+
+it('does not lose a list whose rows BOOX writes in another way', async () => {
+  await connect();
+  await runMutation(useSaveTodo, { id: null, title: 'Milk' });
+  await syncTodos();
+  boox.todos = boox.todos.map(({ _id }) => ({ _id, text: 'Milk', updatedAt: 'yesterday' }));
+  await syncTodos();
+  expect(await todos()).toEqual([['Milk', false]]);
 });
 
 it('keeps the list when another account is connected', async () => {
@@ -122,6 +177,35 @@ it('keeps the list when another account is connected', async () => {
   await syncTodos();
   expect(await todos()).toEqual([['Mine', false]]);
   expect(boox.todos.map(({ content }) => content)).toEqual(['Mine']);
+});
+
+it('keeps a restored list that is from another account', async () => {
+  await connect();
+  await runMutation(useSaveTodo, { id: null, title: 'Mine' });
+  await syncTodos();
+  // The backup was made with another account; the one in the Keystore stays.
+  getDb().update(booksPrefs).set({ account: 'someone-else' }).run();
+  getDb().update(booksTodos).set({ serverId: 'their-id' }).run();
+  await syncTodos();
+  expect(await todos()).toEqual([['Mine', false]]);
+  expect(boox.todos).toHaveLength(1);
+});
+
+it('does not double a list when an account comes back', async () => {
+  boox.todos = [{ _id: 'a', content: 'From BOOX', finished: false, createdAt: boox.now }];
+  await connect();
+  await syncTodos();
+  const first = boox.todos;
+  boox.reset();
+  boox.uid = 'someone-else';
+  await connect();
+  await syncTodos();
+  boox.reset();
+  boox.todos = first;
+  await connect();
+  await syncTodos();
+  expect(await todos()).toEqual([['From BOOX', false]]);
+  expect(boox.todos).toHaveLength(1);
 });
 
 it('keeps countdowns with their day', async () => {

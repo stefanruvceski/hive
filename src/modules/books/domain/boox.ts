@@ -9,8 +9,9 @@ import type { Bucket, StorageKeys } from './oss';
  * - `code`: the code from the email is wrong or too old.
  * - `offline`: BOOX could not be reached.
  * - `changed`: it answered something Hive doesn't understand, or said no without a reason Hive knows.
+ * - `unsure`: everything was sent and the answer was lost. Never send it again by itself.
  */
-export type BooxProblem = 'sign-in' | 'code' | 'offline' | 'changed';
+export type BooxProblem = 'sign-in' | 'code' | 'offline' | 'changed' | 'unsure';
 
 /** Never carries an address, a token or the server's words: it ends up in the error log. */
 export class BooxError extends Error {
@@ -25,6 +26,7 @@ export const booxProblemText = {
   code: 'The code is wrong or too old. Ask for a new one.',
   offline: 'Can’t reach BOOX. Check your connection.',
   changed: 'BOOX answered something Hive doesn’t understand. Sending over Wi-Fi still works.',
+  unsure: 'The connection was lost at the end. Look at the Picco before you send it again.',
 } satisfies Record<BooxProblem, string>;
 
 /** Wrong code, too old, or for another address. */
@@ -32,7 +34,8 @@ const codeProblems = new Set([102001, 102002, 100012, 111111]);
 
 /** The part of an answer that matters; throws what went wrong otherwise. */
 export function dataOf(status: number, body: string): unknown {
-  if (status === 401 || status === 403) throw new BooxError('sign-in');
+  // Only this one ends a sign-in, like on BOOX's own site: a 403 can come from a firewall on the way.
+  if (status === 401) throw new BooxError('sign-in');
   let answer: unknown;
   try {
     answer = JSON.parse(body);
@@ -102,18 +105,25 @@ export function readDevices(data: unknown): BooxDevice[] {
 
 // ── Lists shown on the reader ───────────────────────────────────────────────────────────────────
 
+export type ListKind = 'todos' | 'countdowns';
+
+/** What a to-do or a countdown says. */
+export type Line = {
+  title: string;
+  /** Always false for a countdown. */
+  done: boolean;
+  /** `YYYY-MM-DD`; null for a to-do. */
+  date: string | null;
+};
+
 /** A to-do or a countdown as BOOX has it. */
 export type RemoteRow = {
   serverId: string;
   /** The id Hive gave it, when Hive made it. */
   customId: string | null;
-  title: string;
-  /** To-dos only. */
-  done: boolean;
-  /** Countdowns only, `YYYY-MM-DD`. */
-  date: string | null;
-  createdAt: string;
-  updatedAt: string;
+  createdAt: string | null;
+  /** Null when it has no text or day Hive can read. It is still there, so it must not be forgotten. */
+  line: Line | null;
 };
 
 const instant = (value: unknown): string | null => {
@@ -132,27 +142,30 @@ function dayOf(value: unknown): string | null {
   return `${local.getFullYear()}-${two(local.getMonth() + 1)}-${two(local.getDate())}`;
 }
 
-export function readRows(data: unknown): RemoteRow[] {
+export function readRows(data: unknown, kind: ListKind): RemoteRow[] {
   const { list } = object(data);
   // Without a list this is not an empty one: every row on the phone would be deleted.
   if (!Array.isArray(list)) throw new BooxError('changed');
-  return objects(list).flatMap((row): RemoteRow[] => {
+  const rows = objects(list).flatMap((row): RemoteRow[] => {
     const serverId = text(row['_id']) ?? idOf(row);
+    if (!serverId) return [];
     const title = text(row['content']) ?? text(row['title']);
-    const updatedAt = instant(row['updatedAt']);
-    if (!serverId || !title || !updatedAt) return [];
+    const date = kind === 'countdowns' ? dayOf(row['date']) : null;
+    const isReadable = title && (kind === 'todos' || date);
     return [
       {
         serverId,
         customId: text(row['customId']),
-        title,
-        done: row['finished'] === true,
-        date: dayOf(row['date']),
-        createdAt: instant(row['createdAt']) ?? updatedAt,
-        updatedAt,
+        createdAt: instant(row['createdAt']),
+        line: isReadable
+          ? { title, done: kind === 'todos' && row['finished'] === true, date }
+          : null,
       },
     ];
   });
+  // Which row it is can't be told, so it would count as deleted.
+  if (rows.length !== list.length) throw new BooxError('changed');
+  return rows;
 }
 
 /** Which rows of a batch went through, by the id that was sent, with BOOX's id. */

@@ -1,23 +1,65 @@
 // The to-dos and countdowns the reader shows. They live here, work without a connection, and are kept in
 // step with the BOOX account, where the reader gets them from.
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { asc, desc, eq, ne, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq } from 'drizzle-orm';
 
 import { getDb } from '@/lib/db/client';
 import { newId } from '@/utils/ids';
 import { isIsoDate } from '@/utils/iso-date';
 
-import { askBoox } from './boox-client';
+import { accountScope, startListsOver } from './account-queries';
+import { askBoox, booxUid } from './boox-client';
 import { booksKeys } from './keys';
 import { booksCountdowns, booksTodos } from './schema';
-import { BooxError, readBatch, readRows, type RemoteRow } from '../domain/boox';
-import { inBatches, LONGEST_TITLE, mergeLists } from '../domain/lists-sync';
+import { BooxError, type ListKind, readBatch, readRows } from '../domain/boox';
+import {
+  inBatches,
+  isUnsent,
+  lineKey,
+  type LocalRow,
+  LONGEST_TITLE,
+  mergeLists,
+} from '../domain/lists-sync';
 
-export type ListKind = 'todos' | 'countdowns';
+export type { ListKind };
 export type PiccoTodo = { id: string; title: string; done: boolean };
 export type PiccoCountdown = { id: string; title: string; date: string };
 
 const tables = { todos: booksTodos, countdowns: booksCountdowns } as const;
+
+/** A row of either list, in one shape. */
+type ListRow = LocalRow & { createdAt: string };
+
+const rowsOf = (kind: ListKind): ListRow[] =>
+  kind === 'todos'
+    ? getDb()
+        .select()
+        .from(booksTodos)
+        .all()
+        .map((row) => ({ ...row, date: null }))
+    : getDb()
+        .select()
+        .from(booksCountdowns)
+        .all()
+        .map((row) => ({ ...row, done: false }));
+
+type Db = ReturnType<typeof getDb>;
+type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+/** Adds a row, or stores everything about it but the time it was made. */
+function put(db: Db | Tx, kind: ListKind, { id, createdAt, done, date, ...row }: ListRow) {
+  if (kind === 'todos') {
+    db.insert(booksTodos)
+      .values({ id, createdAt, ...row, done })
+      .onConflictDoUpdate({ target: booksTodos.id, set: { ...row, done } })
+      .run();
+  } else if (date) {
+    db.insert(booksCountdowns)
+      .values({ id, createdAt, ...row, date })
+      .onConflictDoUpdate({ target: booksCountdowns.id, set: { ...row, date } })
+      .run();
+  }
+}
 
 const todosQuery = () =>
   queryOptions({
@@ -57,22 +99,7 @@ const unsentKey = (kind: ListKind) => [...booksKeys[kind](), 'unsent'] as const;
 const unsentQuery = (kind: ListKind) =>
   queryOptions({
     queryKey: unsentKey(kind),
-    queryFn: async (): Promise<boolean> => {
-      const table = tables[kind];
-      const row = getDb()
-        .select({ id: table.id })
-        .from(table)
-        .where(
-          or(
-            sql`${table.syncedAt} IS NULL`,
-            ne(table.syncedAt, table.updatedAt),
-            eq(table.deleted, true),
-          ),
-        )
-        .limit(1)
-        .get();
-      return row !== undefined;
-    },
+    queryFn: async (): Promise<boolean> => rowsOf(kind).some(isUnsent),
   });
 
 export const useUnsent = (kind: ListKind) => useQuery(unsentQuery(kind));
@@ -85,145 +112,151 @@ function checked(title: string): string {
 }
 
 /** A change to one list, which every query of that list then reads again. */
-function useListChange<T>(kind: ListKind, write: (input: T, now: string) => void) {
+function useListChange<T, R = void>(kind: ListKind, write: (input: T) => R) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (input: T) => write(input, new Date().toISOString()),
+    mutationFn: async (input: T) => write(input),
     onSettled: () => queryClient.invalidateQueries({ queryKey: booksKeys[kind]() }),
   });
 }
 
 /** Adds one, or changes the text of the one with `id`. */
 export const useSaveTodo = () =>
-  useListChange<{ id: string | null; title: string }>('todos', ({ id, title }, now) => {
+  useListChange<{ id: string | null; title: string }>('todos', ({ id, title }) => {
     const text = checked(title);
     if (id) {
-      getDb()
-        .update(booksTodos)
-        .set({ title: text, updatedAt: now })
-        .where(eq(booksTodos.id, id))
-        .run();
+      getDb().update(booksTodos).set({ title: text }).where(eq(booksTodos.id, id)).run();
     } else {
       getDb()
         .insert(booksTodos)
-        .values({ id: newId(), title: text, createdAt: now, updatedAt: now })
+        .values({ id: newId(), title: text, createdAt: new Date().toISOString() })
         .run();
     }
   });
 
 export const useTickTodo = () =>
-  useListChange<{ id: string; done: boolean }>('todos', ({ id, done }, now) => {
-    getDb().update(booksTodos).set({ done, updatedAt: now }).where(eq(booksTodos.id, id)).run();
+  useListChange<{ id: string; done: boolean }>('todos', ({ id, done }) => {
+    getDb().update(booksTodos).set({ done }).where(eq(booksTodos.id, id)).run();
   });
 
 export const useSaveCountdown = () =>
   useListChange<{ id: string | null; title: string; date: string }>(
     'countdowns',
-    ({ id, title, date }, now) => {
-      const values = { title: checked(title), date, updatedAt: now };
+    ({ id, title, date }) => {
+      const values = { title: checked(title), date };
       if (!isIsoDate(date)) throw new Error('It needs a date.');
       if (id) {
         getDb().update(booksCountdowns).set(values).where(eq(booksCountdowns.id, id)).run();
       } else {
         getDb()
           .insert(booksCountdowns)
-          .values({ id: newId(), ...values, createdAt: now })
+          .values({ id: newId(), ...values, createdAt: new Date().toISOString() })
           .run();
       }
     },
   );
 
-/** Only marked: BOOX has to hear of it first. */
+/** Only marked: BOOX has to hear of it first. Gives the row, for Undo. */
 export const useDeleteFromList = (kind: ListKind) =>
-  useListChange<string>(kind, (id, now) => {
+  useListChange<string, ListRow | null>(kind, (id) => {
     const table = tables[kind];
-    getDb().update(table).set({ deleted: true, updatedAt: now }).where(eq(table.id, id)).run();
+    const row = rowsOf(kind).find((one) => one.id === id) ?? null;
+    getDb().update(table).set({ deleted: true }).where(eq(table.id, id)).run();
+    return row;
   });
 
+/** What a row becomes when BOOX has deleted the one it knew: a new one, under a new id. */
+const asNew = () => ({ id: newId(), serverId: null, sent: null });
+
+/** Undo. A sync may have been there first: then the row is gone, and comes back as a new one. */
 export const useRestoreToList = (kind: ListKind) =>
-  useListChange<string>(kind, (id, now) => {
-    const table = tables[kind];
-    getDb().update(table).set({ deleted: false, updatedAt: now }).where(eq(table.id, id)).run();
+  useListChange<ListRow>(kind, (row) => {
+    const isHere = rowsOf(kind).some(({ id }) => id === row.id);
+    put(getDb(), kind, { ...row, ...(isHere ? {} : asNew()), deleted: false });
   });
 
 // ── In step with BOOX ───────────────────────────────────────────────────────────────────────────
-
-type Local = {
-  id: string;
-  serverId: string | null;
-  title: string;
-  updatedAt: string;
-  syncedAt: string | null;
-  deleted: boolean;
-  done?: boolean;
-  date?: string;
-};
 
 /** What differs between the two lists. */
 const servers = {
   todos: {
     path: '/api/v2/nano/todo',
-    rows: (): Local[] => getDb().select().from(booksTodos).all(),
-    toBoox: ({ title, done }: Local) => ({ content: title, finished: done === true }),
+    toBoox: ({ title, done }: ListRow) => ({ content: title, finished: done }),
   },
   countdowns: {
     path: '/api/v2/nano/countdownDay',
-    rows: (): Local[] => getDb().select().from(booksCountdowns).all(),
-    toBoox: ({ title, date }: Local) => ({ title, date }),
+    toBoox: ({ title, date }: ListRow) => ({ title, date }),
   },
 } as const;
 
-type Tx = Parameters<Parameters<ReturnType<typeof getDb>['transaction']>[0]>[0];
-
-/** Stores a row as BOOX has it. */
-function take(tx: Tx, kind: ListKind, id: string | null, remote: RemoteRow) {
-  const { serverId, title, updatedAt, createdAt, done, date } = remote;
-  const row = { serverId, title, updatedAt, syncedAt: updatedAt, deleted: false };
-  const add = { id: id ?? newId(), createdAt };
-  if (kind === 'todos') {
-    tx.insert(booksTodos)
-      .values({ ...add, ...row, done })
-      .onConflictDoUpdate({ target: booksTodos.id, set: { ...row, done } })
-      .run();
-  } else if (date) {
-    tx.insert(booksCountdowns)
-      .values({ ...add, ...row, date })
-      .onConflictDoUpdate({ target: booksCountdowns.id, set: { ...row, date } })
-      .run();
-  }
+/** Notes what BOOX has now. A change made while it was on its way still counts as unsent. */
+function noteSent(kind: ListKind, row: ListRow, serverId: string) {
+  const table = tables[kind];
+  getDb()
+    .update(table)
+    .set({ serverId, sent: lineKey(row) })
+    .where(eq(table.id, row.id))
+    .run();
 }
 
-/** Notes that BOOX has what was sent; a change made in the meantime still counts as unsent. */
-function noteSent(kind: ListKind, { id, updatedAt }: Local, serverId: string) {
+/** Stores what BOOX has, and gives the rows it still has to get. */
+function takeOver(kind: ListKind, answer: unknown) {
   const table = tables[kind];
-  getDb().update(table).set({ serverId, syncedAt: updatedAt }).where(eq(table.id, id)).run();
+  const remote = readRows(answer, kind);
+  // Read after the answer came, so nothing typed in the meantime is lost.
+  const { take, forget, add, ...rest } = mergeLists(rowsOf(kind), remote);
+  return getDb().transaction((tx) => {
+    for (const { id, remote: row } of take) {
+      put(tx, kind, {
+        ...row.line,
+        id: id ?? newId(),
+        serverId: row.serverId,
+        createdAt: row.createdAt ?? new Date().toISOString(),
+        sent: lineKey(row.line),
+        deleted: false,
+      });
+    }
+    for (const id of forget) tx.delete(table).where(eq(table.id, id)).run();
+    const fresh = add.map((row) => {
+      if (row.serverId === null) return row;
+      const renewed = asNew();
+      tx.update(table).set(renewed).where(eq(table.id, row.id)).run();
+      return { ...row, ...renewed };
+    });
+    return { ...rest, add: fresh };
+  });
 }
 
 export async function syncList(kind: ListKind): Promise<void> {
-  const { path, rows, toBoox } = servers[kind];
+  const { path, toBoox } = servers[kind];
   const table = tables[kind];
-  const remote = readRows(await askBoox(path));
-  // Read after the answer came, so nothing typed in the meantime is lost.
-  const merge = mergeLists(rows(), remote);
-  getDb().transaction((tx) => {
-    for (const { id, remote: row } of merge.take) take(tx, kind, id, row);
-    for (const id of merge.forget) tx.delete(table).where(eq(table.id, id)).run();
-  });
+  // A restored backup may hold the list of another account, which knows none of these ids.
+  const uid = await booxUid();
+  if (uid) startListsOver(uid);
+  const { remove, add, change } = takeOver(kind, await askBoox(path));
 
   const send = async (scene: string, list: object[]) =>
     readBatch(await askBoox(`${path}/batch`, { scene, list }));
   let missed = 0;
-  for (const batch of inBatches(merge.remove)) {
+  for (const batch of inBatches(remove)) {
     const gone = await send(
       'delete',
       batch.map(({ serverId }) => ({ id: serverId })),
     );
     for (const { id, serverId } of batch) {
-      if (serverId && gone.has(serverId)) getDb().delete(table).where(eq(table.id, id)).run();
-      else missed += 1;
+      if (!serverId || !gone.has(serverId)) {
+        missed += 1;
+        continue;
+      }
+      getDb()
+        .delete(table)
+        .where(and(eq(table.id, id), eq(table.deleted, true)))
+        .run();
+      // Still here when the user took it back while BOOX was deleting it.
+      getDb().update(table).set(asNew()).where(eq(table.id, id)).run();
     }
   }
-  for (const batch of inBatches(merge.add)) {
+  for (const batch of inBatches(add)) {
     const added = await send(
       'add',
       batch.map((row) => ({ customId: row.id, ...toBoox(row) })),
@@ -234,14 +267,14 @@ export async function syncList(kind: ListKind): Promise<void> {
       else missed += 1;
     }
   }
-  for (const batch of inBatches(merge.change)) {
+  for (const batch of inBatches(change)) {
     const changed = await send(
       'update',
       batch.map((row) => ({ id: row.serverId, ...toBoox(row) })),
     );
+    const known = new Set(changed.values());
     for (const row of batch) {
-      if (!row.serverId) continue;
-      if ([...changed.values()].includes(row.serverId)) noteSent(kind, row, row.serverId);
+      if (row.serverId && known.has(row.serverId)) noteSent(kind, row, row.serverId);
       else missed += 1;
     }
   }
@@ -253,8 +286,8 @@ export function useSyncList(kind: ListKind) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: () => syncList(kind),
-    // Two at once would each add the same new rows.
-    scope: { id: `books-${kind}` },
+    // Two at once would each add the same new rows, and the account must not change halfway.
+    scope: accountScope,
     onSettled: () =>
       Promise.all([
         queryClient.invalidateQueries({ queryKey: booksKeys[kind]() }),

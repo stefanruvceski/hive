@@ -76,11 +76,22 @@ it('knows what goes to the reader as it is', () => {
   expect(isFormat('exe')).toBe(false);
 });
 
+it('sees through any number of comments, quickly', () => {
+  const comments = '<?xml version="1.0"?>\n' + '<!-- a -->\n'.repeat(5000);
+  const started = Date.now();
+  expect(textFormat(`${comments}<html>`, 'a')).toBe('html');
+  expect(textFormat(`${comments}text`, 'a')).toBe('txt');
+  expect(textFormat('<!-- never ends', 'a')).toBe('txt');
+  expect(Date.now() - started).toBeLessThan(1000);
+});
+
 it('makes titles and file names people can read', () => {
   expect(titleFromName('Na_Drini__ćuprija.fb2.zip')).toBe('Na Drini ćuprija');
   expect(titleFromName('.epub')).toBe('Untitled');
   expect(readerName('Rat i mir: I/II', 'Лав "Т"', 'epub')).toBe('Rat i mir I II - Лав Т.epub');
   expect(readerName('..', '', 'epub')).toBe('Book.epub');
+  // The native part refuses these: such a book could never be sent.
+  expect(readerName('Foo \u0096 Bar\ud800', '', 'epub')).toBe('Foo Bar.epub');
   const long = readerName('Ж'.repeat(300), '', 'epub');
   expect(new TextEncoder().encode(long).length).toBeLessThanOrEqual(125);
   expect(long).not.toContain('\ufffd');

@@ -1,4 +1,4 @@
-import { onShelf, sendText, type ShelfItem } from './shelf';
+import { onShelf, sendText, type ShelfItem, uniqueById } from './shelf';
 
 const item = (id: string, more: Partial<ShelfItem> = {}): ShelfItem => ({
   id,
@@ -36,4 +36,9 @@ it('filters, and searches without the marks on letters', () => {
 it('says how a send went', () => {
   expect(sendText({ way: 'wifi', result: 'unsure' })).toBe('Check the Picco · over Wi-Fi');
   expect(sendText({ way: 'cloud', result: 'taken' })).toBe('On the Picco · through the cloud');
+});
+
+it('lists a book once when two pages hold it', () => {
+  const rows = [{ id: 'a' }, { id: 'b' }, { id: 'a' }];
+  expect(uniqueById(rows)).toEqual([{ id: 'a' }, { id: 'b' }]);
 });

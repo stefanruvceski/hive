@@ -1,7 +1,6 @@
 // Files the reader can't open, turned into a book it can. Each one gives the same thing: a title, an
 // author, chapters and pictures, which the caller writes with `EpubWriter`. Pure; tested in
 // convert.test.ts and, against files made by Calibre, in mobi.test.ts.
-import { unzipSync } from 'fflate';
 
 import type { Chapter, PictureType } from './epub-write';
 import type { BookFormat } from './formats';
@@ -11,6 +10,7 @@ import { readMobi } from './mobi';
 import { BookError } from './problems';
 import { decodeText } from './text-encoding';
 import { childrenOf, escapeXml, find, isNode, parseXml, textOf, type XmlNode } from './xml';
+import { type ByteSource, readEntry, readZip } from './zip';
 
 export type Picture = { bytes: Uint8Array; type: PictureType };
 
@@ -41,7 +41,7 @@ const plain = (title: string, chapters: Converted['chapters']): Converted => ({
   chapters,
 });
 
-/** A comic is not here: its pages go one by one (data/ready-file.ts). */
+/** A comic is not here: its pages go one by one (data/ready-file.ts). An FB2 is given unpacked. */
 export function convert(format: Exclude<BookFormat, 'epub' | 'opub' | 'cbz'>, bytes: Uint8Array) {
   switch (format) {
     case 'txt':
@@ -51,7 +51,7 @@ export function convert(format: Exclude<BookFormat, 'epub' | 'opub' | 'cbz'>, by
     case 'html':
       return fromHtml(decodeText(bytes));
     case 'fb2':
-      return fromFb2(decodeText(unpackFb2(bytes)));
+      return fromFb2(decodeText(bytes));
     case 'mobi':
       return readMobi(bytes);
   }
@@ -82,7 +82,11 @@ function fromText(text: string): Converted {
     size = 0;
   };
   for (const piece of pieces) {
-    const paragraph = piece.replace(/\s*\n\s*/g, ' ').trim();
+    const paragraph = piece
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .join(' ');
     if (!paragraph) continue;
     if (CHAPTER_LINE.test(paragraph)) {
       end();
@@ -112,18 +116,11 @@ function fromHtml(html: string): Converted {
 
 const UNPACKED_LIMIT = 64 * 1024 * 1024;
 
-/** An FB2 often comes in a ZIP with nothing else in it. */
-function unpackFb2(bytes: Uint8Array): Uint8Array {
-  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return bytes;
-  const files = unzipSync(bytes, {
-    filter: ({ name, originalSize }) => {
-      if (originalSize > UNPACKED_LIMIT) throw new BookError('too-large');
-      return /\.fb2$/i.test(name);
-    },
-  });
-  const [file] = Object.values(files);
-  if (!file) throw new BookError('damaged');
-  return file;
+/** The one FB2 in a ZIP, which is how it often comes. */
+export async function unpackFb2(source: ByteSource): Promise<Uint8Array> {
+  const [file, ...others] = await readZip(source);
+  if (!file || others.length > 0) throw new BookError('damaged');
+  return readEntry(source, file, UNPACKED_LIMIT);
 }
 
 /** FB2's own tags as HTML's. */

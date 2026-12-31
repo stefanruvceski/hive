@@ -99,6 +99,17 @@ describe('over Wi-Fi', () => {
   });
 });
 
+it('notes a send that was stopped after all of it had gone out', async () => {
+  const item = await book();
+  jest.mocked(sendToReader).mockImplementation(async ({ onProgress }) => {
+    onProgress?.(1);
+    throw new ReaderConnectionError('canceled');
+  });
+  const send = runMutation(useSendOverWifi, { item, host: '192.168.1.30', ...going() });
+  await expect(send).rejects.toMatchObject({ kind: 'canceled' });
+  expect(await results(item.id)).toEqual([['wifi', 'unsure']]);
+});
+
 describe('through the cloud', () => {
   it('uploads the book, tells the reader, and sees when it was fetched', async () => {
     const item = await book();
@@ -127,6 +138,15 @@ describe('through the cloud', () => {
     await runMutation(useSetOpub, false);
     await runMutation(useSendThroughCloud, { item, ...going() });
     expect(boox.pushes[0]).toMatchObject({ convertToOpub: false });
+  });
+
+  it('says to look at the reader when only the last answer was lost', async () => {
+    const item = await book();
+    await connect();
+    jest.mocked(uploadFile).mockImplementation(async () => void (boox.offline = true));
+    const send = runMutation(useSendThroughCloud, { item, ...going() });
+    await expect(send).rejects.toMatchObject({ problem: 'unsure' });
+    expect(await results(item.id)).toEqual([['cloud', 'unsure']]);
   });
 
   it('notes nothing when the upload fails, and gives no detail away', async () => {
@@ -161,6 +181,18 @@ describe('the BOOX account', () => {
       problem: 'sign-in',
     });
     expect(await readQuery(useBooxAccount)).toBeNull();
+  });
+
+  it('stays when a late answer turns down the token before it', async () => {
+    await connect();
+    boox.meanwhile = () => {
+      boox.tokenWorks = false;
+      mockSecrets.set('books.boox', JSON.stringify({ token: 'new', uid: 'u42', email: 'me' }));
+    };
+    await expect(runMutation(useSendPage, 'https://example.com/a')).rejects.toMatchObject({
+      problem: 'sign-in',
+    });
+    expect(await readQuery(useBooxAccount)).toBe('me');
   });
 
   it('survives a damaged entry in the Keystore', async () => {

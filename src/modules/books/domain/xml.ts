@@ -1,6 +1,9 @@
 // A small, forgiving reader for XML and HTML: enough for a book's description, a catalog, FB2 and web
 // pages, which are often not well formed. It never fetches anything and knows no DTDs, so there is
-// nothing in a file that could make it reach out or grow without end. Pure; tested in xml.test.ts.
+// nothing in a file that could make it reach out, and a limit keeps it from filling the memory. Pure; tested in xml.test.ts.
+
+import { BookError } from './problems';
+import { decodePage } from './text-encoding';
 
 export type XmlNode = {
   /** Without its namespace prefix, in small letters: `dc:Title` is `title`. */
@@ -52,6 +55,8 @@ export function decodeEntities(text: string): string {
   return text.replace(/&(#x[\da-f]{1,6}|#\d{1,7}|[a-z]{2,8});/gi, (all, body: string) => {
     if (!body.startsWith('#')) return named[body.toLowerCase()] ?? all;
     const code = /^#x/i.test(body) ? parseInt(body.slice(2), 16) : Number(body.slice(1));
+    // Old pages mean Windows' own letters by these, as every browser knows.
+    if (code >= 0x80 && code < 0xa0) return decodePage(Uint8Array.of(code), 1252);
     const valid = code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff);
     return valid ? String.fromCodePoint(code) : '';
   });
@@ -59,11 +64,16 @@ export function decodeEntities(text: string): string {
 
 const localName = (name: string) => name.slice(name.lastIndexOf(':') + 1).toLowerCase();
 
+/** More than any real tag has. */
+const MAX_ATTRIBUTES = 200;
 const ATTRIBUTE = /([^\s=/>"']+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
 
 function attributesOf(text: string): Record<string, string> {
   const all: Record<string, string> = {};
+  let count = 0;
   for (const [, name = '', double, single, bare] of text.matchAll(ATTRIBUTE)) {
+    count += 1;
+    if (count > MAX_ATTRIBUTES) break;
     all[localName(name)] = decodeEntities(double ?? single ?? bare ?? '');
   }
   return all;
@@ -78,6 +88,8 @@ const blocks = new Set(
   'p div h1 h2 h3 h4 h5 h6 ul ol li table blockquote pre hr section article pagebreak'.split(' '),
 );
 const MAX_DEPTH = 200;
+/** Tags and pieces of text. A long novel has some ten thousand; each takes a hundred bytes or more. */
+const MAX_NODES = 500_000;
 
 type Open = { name: string; attributes: Record<string, string>; children: (XmlNode | string)[] };
 
@@ -121,8 +133,12 @@ export function parseXml(text: string, { html = false } = {}): XmlNode {
   const root: Open = { name: '', attributes: {}, children: [] };
   const stack: Open[] = [root];
   const top = () => stack.at(-1) ?? root;
-  const add = (piece: string) => {
-    if (piece !== '') top().children.push(piece);
+  let nodes = 0;
+  const add = (piece: XmlNode | string) => {
+    if (piece === '') return;
+    nodes += 1;
+    if (nodes > MAX_NODES) throw new BookError('too-large');
+    top().children.push(piece);
   };
   /** Ends the innermost open `name`, and everything still open in it. */
   const close = (name: string) => {
@@ -163,7 +179,7 @@ export function parseXml(text: string, { html = false } = {}): XmlNode {
     if (html && blocks.has(name)) close('p');
     if (html && name === 'li' && top().name === 'li') close('li');
     const node: Open = { name, attributes: attributesOf(inside.slice(tag.length)), children: [] };
-    top().children.push(node);
+    add(node);
     if (html && raw.has(name)) {
       const closing = /<\/(?:script|style)/gi;
       closing.lastIndex = at;

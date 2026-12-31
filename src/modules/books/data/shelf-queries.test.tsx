@@ -1,11 +1,14 @@
 import { File } from 'expo-file-system';
 import { getSharedPayloads } from 'expo-sharing';
 
+import { getDb } from '@/lib/db/client';
+import { takeSnapshot } from '@/lib/db/snapshots';
 import { openTestDatabase } from '@/lib/db/testing';
 import { testFiles } from '@/lib/db/testing/fake-expo-file-system';
 import { readQuery, runMutation } from '@/lib/db/testing/hooks';
 
 import { useBooksHomeSummary } from './home-summary';
+import { booksItems } from './schema';
 import { booksSearchRows } from './search-rows';
 import { receiveSharedBooks, sharedFiles } from './shared-files';
 import {
@@ -108,6 +111,33 @@ it('still lists a book whose file did not come with a backup', async () => {
   await runMutation(useAddFiles, undefined);
   testFiles.clear();
   expect(await shelf()).toMatchObject([{ title: 'a', hasFile: false }]);
+
+  // Adding it again brings the file back; what the user made of the book stays.
+  const id = (await shelf())[0]?.id ?? '';
+  await runMutation(useSaveDetails, { id, title: 'My title', author: '' });
+  await runMutation(useSetState, { id, state: 'reading' as const });
+  picking(outside('/d/again.txt', 'a'));
+  const result = await runMutation(useAddFiles, undefined);
+  expect(result?.added).toEqual([{ id, title: 'My title' }]);
+  expect(await shelf()).toMatchObject([{ id, title: 'My title', state: 'reading', hasFile: true }]);
+});
+
+it('leaves every file where it is while a restore can still be undone', async () => {
+  picking(outside('/d/a.txt', 'a'));
+  await runMutation(useAddFiles, undefined);
+  const files = () => [...testFiles.keys()].filter((path) => path.includes('/kept/books/')).length;
+  takeSnapshot('before-restore');
+  getDb().delete(booksItems).run();
+  tidyBooks();
+  expect(files()).toBe(1);
+  tidyBooks(Date.now() + 15 * 24 * 60 * 60_000);
+  expect(files()).toBe(0);
+});
+
+it('goes on after a file that can’t be opened', async () => {
+  picking(new File('content://cloud/1'), outside('/d/b.txt', 'b'));
+  const result = await runMutation(useAddFiles, undefined);
+  expect(result).toMatchObject({ added: [{ title: 'b' }], refused: [{ problem: 'unread' }] });
 });
 
 describe('files shared by another app', () => {

@@ -25,11 +25,14 @@ const devicesQuery = () =>
 /** The readers of the account. */
 export const useDevices = (enabled: boolean) => useQuery({ ...devicesQuery(), enabled });
 
+/** What must never run at the same time: a sync of a list, and changing the account. */
+export const accountScope = { id: 'books-account' };
+
 /**
- * The lists were in step with another account, which knows them by other ids: every row counts as new
- * for this one. Without this the first sync would take them all for deleted.
+ * When the lists were in step with another account, which knows them by other ids, every row counts as
+ * new for this one. Without this the first sync would take them all for deleted.
  */
-function startListsOver(account: string) {
+export function startListsOver(account: string) {
   getDb().transaction((tx) => {
     const { account: before } =
       tx.select({ account: booksPrefs.account }).from(booksPrefs).get() ?? {};
@@ -38,8 +41,8 @@ function startListsOver(account: string) {
       .values({ id: 1, account })
       .onConflictDoUpdate({ target: booksPrefs.id, set: { account } })
       .run();
-    tx.update(booksTodos).set({ serverId: null, syncedAt: null }).run();
-    tx.update(booksCountdowns).set({ serverId: null, syncedAt: null }).run();
+    tx.update(booksTodos).set({ serverId: null, sent: null }).run();
+    tx.update(booksCountdowns).set({ serverId: null, sent: null }).run();
   });
 }
 
@@ -48,6 +51,7 @@ export function useConnectBoox() {
   return useMutation({
     // The code must not stay behind in the mutation cache.
     gcTime: 0,
+    scope: accountScope,
     mutationFn: async ({ email, code }: { email: string; code: string }) =>
       startListsOver(await connectBoox(email.trim(), code.trim())),
     onSettled: () => queryClient.invalidateQueries({ queryKey: booksKeys.all }),
@@ -57,6 +61,7 @@ export function useConnectBoox() {
 export function useDisconnectBoox() {
   const queryClient = useQueryClient();
   return useMutation({
+    scope: accountScope,
     mutationFn: disconnectBoox,
     onSettled: () => {
       queryClient.removeQueries({ queryKey: booksKeys.devices() });

@@ -1,7 +1,7 @@
 import { strToU8 } from 'fflate';
 
-import { convert, type Converted, pictureType } from './convert';
-import { zipOf } from './testing/bytes';
+import { convert, type Converted, pictureType, unpackFb2 } from './convert';
+import { sourceOf, zipOf } from './testing/bytes';
 
 const chapters = (book: Converted) => book.chapters((name) => name);
 
@@ -79,10 +79,10 @@ describe('FB2', () => {
     <body name="notes"><section><p>Beleška</p></section></body><binary id="c.jpg" content-type="image/jpeg">${jpg}</binary><binary id="x">AAAA</binary></FictionBook>`;
 
   it.each([
-    ['as it is', strToU8(fb2)],
-    ['in a ZIP', zipOf({ 'book.fb2': fb2 })],
-  ])('is read %s', (_name, bytes) => {
-    const book = convert('fb2', bytes);
+    ['as it is', async () => strToU8(fb2)],
+    ['in a ZIP', () => unpackFb2(sourceOf(zipOf({ 'book.fb2': fb2 })))],
+  ])('is read %s', async (_name, bytes) => {
+    const book = convert('fb2', await bytes());
     expect(book).toMatchObject({
       title: 'Na Drini',
       author: 'Ivo Andrić',
@@ -96,9 +96,10 @@ describe('FB2', () => {
     expect(parts[0]?.body).toContain('<img src="p1.jpg" alt=""/>');
   });
 
-  it('is refused when it is not one, or its ZIP is empty', () => {
+  it('is refused when it is not one, or its ZIP holds more', async () => {
     expect(() => convert('fb2', strToU8('<html/>'))).toThrow('damaged');
-    expect(() => convert('fb2', zipOf({ 'a.txt': 'a' }))).toThrow('damaged');
+    const two = sourceOf(zipOf({ 'a.fb2': 'a', 'b.fb2': 'b' }));
+    await expect(unpackFb2(two)).rejects.toThrow('damaged');
   });
 });
 
@@ -106,4 +107,15 @@ it('knows the pictures a book can hold', () => {
   expect(pictureType(Uint8Array.of(0x89, 0x50))).toBe('png');
   expect(pictureType(Uint8Array.of(0x47, 0x49, 0x46))).toBe('gif');
   expect(pictureType(Uint8Array.of(1, 2))).toBeNull();
+});
+
+it('stays fast on text and Markdown made to be slow', () => {
+  const started = Date.now();
+  chapters(convert('txt', strToU8(`a${' '.repeat(100_000)}b`)));
+  chapters(convert('html', strToU8('<h3>x</h3>'.repeat(20_000))));
+  for (const mark of ['**a ', '[a', '`a', '# '.padEnd(9, '#') + 'x\n', '![', '_a ']) {
+    chapters(convert('md', strToU8(mark.repeat(10_000))));
+  }
+  chapters(convert('md', strToU8(`# a${' '.repeat(50_000)}b${'#'.repeat(50_000)}c`)));
+  expect(Date.now() - started).toBeLessThan(4000);
 });

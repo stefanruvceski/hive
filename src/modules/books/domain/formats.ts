@@ -86,16 +86,28 @@ function isOpub(bytes: Uint8Array): boolean {
 
 const extensionOf = (name: string) => /\.([a-z\d]+)$/i.exec(name)?.[1]?.toLowerCase() ?? '';
 
+/**
+ * What a text starts with, after an XML declaration and any comments. Step by step: one expression for
+ * all of it takes forever on a file with many comments.
+ */
+function firstTag(text: string): string {
+  let at = 0;
+  for (;;) {
+    while (/\s/.test(text[at] ?? '')) at += 1;
+    const end = text.startsWith('<?', at)
+      ? text.indexOf('>', at)
+      : text.startsWith('<!--', at)
+        ? text.indexOf('-->', at)
+        : -1;
+    if (end < 0) return text.slice(at, at + 32);
+    at = text.indexOf('>', end) + 1;
+  }
+}
+
 /** Which kind of text it is: what it starts with, then its name. */
 export function textFormat(start: string, name: string): BookFormat {
   if (/<fictionbook[\s>]/i.test(start)) return 'fb2';
-  if (
-    /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<(?:!doctype html|html|head|body)\b/i.test(
-      start,
-    )
-  ) {
-    return 'html';
-  }
+  if (/^<(?:!doctype html|html|head|body)\b/i.test(firstTag(start))) return 'html';
   const extension = extensionOf(name);
   if (extension === 'md' || extension === 'markdown') return 'md';
   if (extension === 'html' || extension === 'htm' || extension === 'xhtml') return 'html';
@@ -131,7 +143,9 @@ export function readerName(title: string, author: string, extension: string): st
   const clean = [title, author]
     .filter(Boolean)
     .join(' - ')
-    .replace(/[\\/:*?"<>|%\u0000-\u001f\u007f]/g, ' ')
+    .replace(/[\\/:*?"<>|%\u0000-\u001f\u007f-\u009f]/g, ' ')
+    // Half of a letter, from a badly made book: no file system takes it.
+    .replace(/[\ud800-\udfff]/gu, ' ')
     .replace(/\s+/g, ' ')
     .trim();
   // Counted in bytes, and never through the middle of a letter.

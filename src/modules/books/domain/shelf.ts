@@ -63,6 +63,11 @@ const resultText = {
 
 const wayText = { wifi: 'Wi-Fi', cloud: 'cloud' } satisfies Record<SendWay, string>;
 
+/** Pages of a list that moved between two requests can hold a row twice, and a list needs one of each. */
+export const uniqueById = <T extends { id: string }>(rows: readonly T[]): T[] => [
+  ...new Map(rows.map((row) => [row.id, row])).values(),
+];
+
 /** "On the Picco · sent over Wi-Fi". */
 export const sendText = ({ way, result }: { way: SendWay; result: SendResult }): string =>
   `${resultText[result]} · ${way === 'wifi' ? 'over' : 'through the'} ${wayText[way]}`;

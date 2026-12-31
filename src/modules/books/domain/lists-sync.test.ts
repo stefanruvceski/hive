@@ -1,26 +1,37 @@
-import type { RemoteRow } from './boox';
-import { countdownText, inBatches, type LocalRow, mergeLists } from './lists-sync';
+import type { Line, RemoteRow } from './boox';
+import {
+  countdownText,
+  inBatches,
+  isUnsent,
+  lineKey,
+  type LocalRow,
+  mergeLists,
+} from './lists-sync';
 
-const early = '2026-12-01T10:00:00.000Z';
-const late = '2026-12-02T10:00:00.000Z';
+const line = (title: string, more: Partial<Line> = {}): Line => ({
+  title,
+  done: false,
+  date: null,
+  ...more,
+});
+const milk = line('Milk');
+const ticked = line('Milk', { done: true });
+const bread = line('Bread');
 
-const local = (id: string, more: Partial<LocalRow> = {}): LocalRow => ({
+/** A row that says `now`, of which BOOX had `sent` at the last sync. */
+const local = (id: string, now: Line, sent: Line | null, more: Partial<LocalRow> = {}) => ({
   id,
-  serverId: `s-${id}`,
-  updatedAt: early,
-  syncedAt: early,
+  serverId: sent && `s-${id}`,
+  ...now,
+  sent: sent && lineKey(sent),
   deleted: false,
   ...more,
 });
-const remote = (id: string, more: Partial<RemoteRow> = {}): RemoteRow => ({
+const remote = (id: string, says: Line | null, customId: string | null = null): RemoteRow => ({
   serverId: `s-${id}`,
-  customId: null,
-  title: id,
-  done: false,
-  date: null,
-  createdAt: early,
-  updatedAt: early,
-  ...more,
+  customId,
+  createdAt: null,
+  line: says,
 });
 
 const ids = (merge: ReturnType<typeof mergeLists<LocalRow>>) => ({
@@ -33,44 +44,70 @@ const ids = (merge: ReturnType<typeof mergeLists<LocalRow>>) => ({
 const nothing = { take: [], forget: [], remove: [], add: [], change: [] };
 
 it.each<[string, LocalRow[], RemoteRow[], Partial<ReturnType<typeof ids>>]>([
-  ['new here', [local('a', { serverId: null, syncedAt: null })], [], { add: ['a'] }],
-  ['new there', [], [remote('a')], { take: [[null, 's-a']] }],
-  ['the same on both', [local('a')], [remote('a')], { take: [['a', 's-a']] }],
-  ['changed here', [local('a', { updatedAt: late })], [remote('a')], { change: [['a', 's-a']] }],
-  ['changed there', [local('a')], [remote('a', { updatedAt: late })], { take: [['a', 's-a']] }],
+  ['new here', [local('a', milk, null)], [], { add: ['a'] }],
+  ['new there', [], [remote('a', milk)], { take: [[null, 's-a']] }],
+  ['the same on both', [local('a', milk, milk)], [remote('a', milk)], {}],
+  ['changed here', [local('a', ticked, milk)], [remote('a', milk)], { change: [['a', 's-a']] }],
+  ['changed there', [local('a', milk, milk)], [remote('a', bread)], { take: [['a', 's-a']] }],
   [
-    'changed on both, there last',
-    [local('a', { updatedAt: early, syncedAt: null })],
-    [remote('a', { updatedAt: late })],
-    { take: [['a', 's-a']] },
-  ],
-  [
-    'changed on both, here last',
-    [local('a', { updatedAt: late, syncedAt: null })],
-    [remote('a')],
+    'changed on both: the phone wins',
+    [local('a', ticked, milk)],
+    [remote('a', bread)],
     { change: [['a', 's-a']] },
   ],
   [
+    'changed the same way on both',
+    [local('a', ticked, milk)],
+    [remote('a', ticked)],
+    { take: [['a', 's-a']] },
+  ],
+  [
     'deleted here',
-    [local('a', { deleted: true })],
-    [remote('a', { updatedAt: late })],
+    [local('a', milk, milk, { deleted: true })],
+    [remote('a', bread)],
     { remove: ['s-a'] },
   ],
   [
     'deleted here before BOOX had it',
-    [local('a', { serverId: null, deleted: true })],
+    [local('a', milk, null, { deleted: true })],
     [],
     { forget: ['a'] },
   ],
-  ['deleted there', [local('a', { updatedAt: late })], [], { forget: ['a'] }],
+  ['deleted there', [local('a', milk, milk)], [], { forget: ['a'] }],
+  ['deleted there and changed here', [local('a', ticked, milk)], [], { add: ['a'] }],
   [
     'sent before, and the answer was lost',
-    [local('a', { serverId: null, syncedAt: null })],
-    [remote('x', { customId: 'a' })],
+    [local('a', ticked, null)],
+    [remote('x', milk, 'a')],
     { change: [['a', 's-x']] },
+  ],
+  [
+    'there in a way Hive can’t read: neither forgotten nor taken',
+    [local('a', milk, milk)],
+    [remote('a', null), remote('b', null)],
+    {},
+  ],
+  [
+    'known there under another id, from before the account was changed',
+    [local('a', milk, null), local('b', milk, null)],
+    [remote('x', milk), remote('y', line('Milk', { date: '2027-01-01' }))],
+    {
+      take: [
+        ['a', 's-x'],
+        [null, 's-y'],
+      ],
+      add: ['b'],
+    },
   ],
 ])('%s', (_name, here, there, expected) => {
   expect(ids(mergeLists(here, there))).toEqual({ ...nothing, ...expected });
+});
+
+it('knows what BOOX still has to hear', () => {
+  expect(isUnsent(local('a', milk, null))).toBe(true);
+  expect(isUnsent(local('a', ticked, milk))).toBe(true);
+  expect(isUnsent(local('a', milk, milk, { deleted: true }))).toBe(true);
+  expect(isUnsent(local('a', milk, milk))).toBe(false);
 });
 
 it('sends at most a hundred at a time', () => {

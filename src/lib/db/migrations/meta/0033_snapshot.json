@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "4b38b4e1-43e2-497e-b809-e0e649e92169",
+  "id": "6322c071-7dca-464c-af2a-bc219891ec0a",
   "prevId": "83d96abc-3332-438c-a521-1ed08ea60835",
   "tables": {
     "core_businesses": {
@@ -451,15 +451,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "synced_at": {
-          "name": "synced_at",
+        "sent": {
+          "name": "sent",
           "type": "text",
           "primaryKey": false,
           "notNull": false,
@@ -738,15 +731,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "synced_at": {
-          "name": "synced_at",
+        "sent": {
+          "name": "sent",
           "type": "text",
           "primaryKey": false,
           "notNull": false,

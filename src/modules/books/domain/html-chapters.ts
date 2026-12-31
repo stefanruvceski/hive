@@ -70,12 +70,14 @@ export function toChapters(root: XmlNode, pictures: PictureNames): Chapter[] {
   let title: string | null = null;
   let body: string[] = [];
   let size = 0;
+  let onlyHeadings = true;
   /** Text and inline tags that stand on their own, until the next block. */
   let loose = '';
 
   const add = (html: string) => {
     body.push(html);
     size += html.length;
+    onlyHeadings &&= /^<h\d>/.test(html);
   };
   const endLoose = () => {
     if (!isBlank(loose)) add(`<p>${loose.trim()}</p>`);
@@ -89,6 +91,7 @@ export function toChapters(root: XmlNode, pictures: PictureNames): Chapter[] {
     title = null;
     body = [];
     size = 0;
+    onlyHeadings = true;
   };
 
   const walk = (node: XmlNode) => {
@@ -108,7 +111,6 @@ export function toChapters(root: XmlNode, pictures: PictureNames): Chapter[] {
         endLoose();
         const heading = /^h[1-6]$/.test(name) ? textOf(child) : '';
         // A heading starts a chapter, unless the one before is only a heading too ("Part 1", "Chapter 1").
-        const onlyHeadings = body.every((html) => /^<h\d>/.test(html));
         if (heading && (name === 'h1' || name === 'h2') && !onlyHeadings) endChapter();
         if (heading && !title) title = heading.slice(0, 200);
         const html = `<${name}>${write(child, pictures)}</${name}>`;

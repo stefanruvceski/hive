@@ -20,10 +20,12 @@ export const boox = {
   offline: false,
   /** The next batch is done, and its answer lost. */
   loseNext: false,
+  /** What else happens while BOOX is busy with the next thing it is sent. */
+  meanwhile: null as null | (() => void),
   now: '2026-12-31T12:00:00.000Z',
   reset() {
     Object.assign(boox, { todos: [], countdowns: [], pushes: [], asked: [], uid: 'u42' });
-    Object.assign(boox, { tokenWorks: true, offline: false, loseNext: false });
+    Object.assign(boox, { tokenWorks: true, offline: false, loseNext: false, meanwhile: null });
     boox.taken.clear();
   },
 };
@@ -69,6 +71,11 @@ export async function answerAsBoox(
   boox.asked.push(`${method} ${pathname}`);
   if (boox.offline) throw new TypeError(`Network request failed: ${url}`);
   const body = object(JSON.parse(typeof request.body === 'string' ? request.body : '{}'));
+
+  if (method === 'POST') {
+    boox.meanwhile?.();
+    boox.meanwhile = null;
+  }
 
   if (pathname.endsWith('/signupByPhoneOrEmail')) {
     return body['code'] === CODE ? wrapped({ token: TOKEN }) : wrapped(null, 102001);

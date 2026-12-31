@@ -57,8 +57,8 @@ export const booksSends = sqliteTable(
 );
 
 /**
- * What both lists on the reader share: a row knows whether BOOX has its latest text. New columns for
- * each table: shared ones would give both the same index name.
+ * What both lists on the reader share: a row knows what BOOX has of it. New columns for each table:
+ * shared ones would give both the same index name.
  */
 const synced = () => ({
   id: text('id').primaryKey(),
@@ -66,9 +66,8 @@ const synced = () => ({
   serverId: text('server_id').unique(),
   title: text('title').notNull(),
   createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-  /** `updatedAt` at the last sync; anything else means there is something to send. */
-  syncedAt: text('synced_at'),
+  /** What BOOX had at the last sync (`lineKey`); anything else here means there is something to send. */
+  sent: text('sent'),
   /** Deleted here, and BOOX does not know yet. */
   deleted: integer('deleted', { mode: 'boolean' }).notNull().default(false),
 });

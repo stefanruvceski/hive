@@ -1,22 +1,27 @@
-// Keeps a list on the phone and the same list at BOOX in step. The newer text wins, a row deleted here
-// stays deleted, and one that BOOX no longer has was deleted there. Pure; tested in lists-sync.test.ts.
-import type { RemoteRow } from './boox';
+// Keeps a list on the phone and the same list at BOOX in step. No clocks are compared: a phone's time and
+// a server's differ. Instead each row remembers what BOOX had at the last sync (`sent`), which tells who
+// changed what since. When both did, the phone wins: that is where the user typed it. Pure; tested in
+// lists-sync.test.ts.
+import type { Line, RemoteRow } from './boox';
 
-/** What the two tables share; the rest of a row is up to the caller. */
-export type LocalRow = {
+export type LocalRow = Line & {
   id: string;
   serverId: string | null;
-  updatedAt: string;
-  syncedAt: string | null;
+  /** `lineKey` of what BOOX had at the last sync; null for a row it has never had. */
+  sent: string | null;
+  /** Deleted here, and BOOX does not know yet. */
   deleted: boolean;
 };
 
-/** Changed here since BOOX last had it. */
-const isChanged = (row: LocalRow) => row.syncedAt !== row.updatedAt;
+/** Everything a line says, as one text to compare and to store. */
+export const lineKey = ({ title, done, date }: Line): string => JSON.stringify([title, done, date]);
+
+/** Whether BOOX still has to hear something about this row. */
+export const isUnsent = (row: LocalRow): boolean => row.deleted || row.sent !== lineKey(row);
 
 export type Merge<T extends LocalRow> = {
   /** Rows to store as BOOX has them; `id` is the row's own when it is known here. */
-  take: { id: string | null; remote: RemoteRow }[];
+  take: { id: string | null; remote: RemoteRow & { line: Line } }[];
   /** Ids of rows BOOX deleted, or that were deleted here before BOOX ever had them. */
   forget: string[];
   /** Still to be sent, from the rows as they are here. */
@@ -25,33 +30,66 @@ export type Merge<T extends LocalRow> = {
   change: T[];
 };
 
+const nameOf = ({ title, date }: Line) => JSON.stringify([title, date]);
+
+/**
+ * Which row at BOOX each local one is: by BOOX's id, by Hive's own (it was sent and the answer was
+ * lost), or, for a row BOOX never had, by its text. The last one keeps a list from doubling when the
+ * account it came from is connected again.
+ */
+function pair<T extends LocalRow>(local: readonly T[], remote: readonly RemoteRow[]) {
+  const byServerId = new Map(remote.map((row) => [row.serverId, row]));
+  const byOwnId = new Map(remote.flatMap((row) => (row.customId ? [[row.customId, row]] : [])));
+  const pairs = new Map<string, RemoteRow>();
+  const free = new Set(remote);
+  for (const row of local) {
+    const match = (row.serverId ? byServerId.get(row.serverId) : undefined) ?? byOwnId.get(row.id);
+    if (!match || !free.delete(match)) continue;
+    pairs.set(row.id, match);
+  }
+  const byName = new Map([...free].flatMap((row) => (row.line ? [[nameOf(row.line), row]] : [])));
+  for (const row of local) {
+    if (pairs.has(row.id) || row.serverId || row.deleted) continue;
+    const match = byName.get(nameOf(row));
+    if (match && free.delete(match)) pairs.set(row.id, match);
+  }
+  return { pairs, free };
+}
+
 export function mergeLists<T extends LocalRow>(
   local: readonly T[],
   remote: readonly RemoteRow[],
 ): Merge<T> {
   const result: Merge<T> = { take: [], forget: [], remove: [], add: [], change: [] };
-  const byServerId = new Map(remote.map((row) => [row.serverId, row]));
-  // A row that was sent, but whose answer was lost: BOOX has it under Hive's id.
-  const byOwnId = new Map(remote.flatMap((row) => (row.customId ? [[row.customId, row]] : [])));
-  const matched = new Set<string>();
-
+  const { pairs, free } = pair(local, remote);
   for (const row of local) {
-    const match = (row.serverId ? byServerId.get(row.serverId) : undefined) ?? byOwnId.get(row.id);
-    if (match) matched.add(match.serverId);
-    if (row.deleted) {
-      if (match) result.remove.push({ ...row, serverId: match.serverId });
-      else result.forget.push(row.id);
-    } else if (!match) {
-      if (row.serverId) result.forget.push(row.id);
+    const match = pairs.get(row.id);
+    const changedHere = row.sent !== lineKey(row);
+    if (!match) {
+      // Changed here and deleted there: what the user typed last on this phone stays.
+      const isGone = row.deleted || (row.serverId !== null && !changedHere);
+      if (isGone) result.forget.push(row.id);
       else result.add.push(row);
-    } else if (isChanged(row) && row.updatedAt >= match.updatedAt) {
-      result.change.push({ ...row, serverId: match.serverId });
-    } else {
-      result.take.push({ id: row.id, remote: match });
+      continue;
     }
+    const { serverId, line } = match;
+    if (row.deleted) {
+      result.remove.push({ ...row, serverId });
+    } else if (line && lineKey(line) === lineKey(row)) {
+      // Only its id or what it was is news.
+      if (changedHere || row.serverId !== serverId) {
+        result.take.push({ id: row.id, remote: { ...match, line } });
+      }
+    } else if (changedHere) {
+      result.change.push({ ...row, serverId });
+    } else if (line) {
+      result.take.push({ id: row.id, remote: { ...match, line } });
+    }
+    // A row there that Hive can't read is left as it is here.
   }
-  for (const row of remote) {
-    if (!matched.has(row.serverId)) result.take.push({ id: null, remote: row });
+  for (const row of free) {
+    const { line } = row;
+    if (line) result.take.push({ id: null, remote: { ...row, line } });
   }
   return result;
 }

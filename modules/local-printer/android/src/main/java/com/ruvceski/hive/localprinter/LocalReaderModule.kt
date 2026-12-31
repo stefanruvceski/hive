@@ -46,7 +46,7 @@ class LocalReaderModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
 
-  /** The transfers going on, so one can be stopped at any point. */
+  /** The transfers going on, so one can be stopped at any point, also before its turn has come. */
   private val transfers = ConcurrentHashMap<String, Transfer>()
 
   override fun definition() = ModuleDefinition {
@@ -61,17 +61,12 @@ class LocalReaderModule : Module() {
       }
     }
 
-    AsyncFunction("ping") Coroutine { host: String ->
-      withContext(Dispatchers.IO) { ping(host) }
-    }
-
     AsyncFunction("upload") Coroutine { id: String, host: String, uri: String, name: String, fileType: Int ->
       withContext(Dispatchers.IO) { upload(id, host, uri, name, fileType) }
     }
 
     Function("cancel") { id: String ->
-      transfers[id]?.cancel()
-      Unit
+      transfers.getOrPut(id) { Transfer() }.cancel()
     }
 
     OnDestroy {
@@ -79,13 +74,15 @@ class LocalReaderModule : Module() {
     }
   }
 
-  private fun ping(host: String) {
+  private fun ping(host: String, transfer: Transfer) {
     connect(host).use { socket ->
+      transfer.start(socket)
       val status = try {
         socket.soTimeout = PING_TIMEOUT_MS
         ReaderRequest.ping(socket.getOutputStream(), host)
         HttpPost.readResult(socket.getInputStream())
       } catch (error: IOException) {
+        if (transfer.canceled) throw ReaderCanceledException()
         throw ReaderUnreachableException(error)
       }
       if (status !in 200..299) throw ReaderUnreachableException(null)
@@ -93,12 +90,11 @@ class LocalReaderModule : Module() {
   }
 
   private fun upload(id: String, host: String, uri: String, name: String, fileType: Int) {
-    val file = ownFile(uri)
-    if (!ReaderRequest.isSafeName(name) || fileType !in 0..2) throw ReaderFileException()
-    val transfer = Transfer()
-    transfers[id] = transfer
+    val transfer = transfers.getOrPut(id) { Transfer() }
     try {
-      ping(host)
+      val file = ownFile(uri)
+      if (!ReaderRequest.isSafeName(name) || fileType !in 0..2) throw ReaderFileException()
+      ping(host, transfer)
       connect(host).use { socket ->
         transfer.start(socket)
         try {

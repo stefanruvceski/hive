@@ -9,7 +9,7 @@ import { newId } from '@/utils/ids';
 
 import type { ItemKind } from './schema';
 import { comicPages } from '../domain/comic';
-import { convert } from '../domain/convert';
+import { convert, unpackFb2 } from '../domain/convert';
 import { readEpub } from '../domain/epub-read';
 import {
   type BookFormat,
@@ -62,6 +62,18 @@ export async function withSource<T>(
 export async function wholeFile(file: File): Promise<Uint8Array> {
   if (file.size > WHOLE_FILE_LIMIT) throw new BookError('too-large');
   return file.bytes();
+}
+
+/** What `convert` reads: the whole book, out of the ZIP an FB2 often comes in. */
+export async function bookBytes(file: File, format: BookFormat): Promise<Uint8Array> {
+  if (format === 'fb2') {
+    const packed = await withSource(file, async (source) => {
+      const start = await source.read(0, 4);
+      return sniff(start) === 'zip' ? unpackFb2(source) : null;
+    });
+    if (packed) return packed;
+  }
+  return wholeFile(file);
 }
 
 /** A folder of its own in the cache, gone when `work` is done. */
@@ -121,7 +133,7 @@ async function aboutBook(file: File, source: ByteSource, format: BookFormat): Pr
     case 'mobi':
       return aboutMobi(await wholeFile(file));
     case 'fb2': {
-      const { title, author, cover, pictures } = convert('fb2', await wholeFile(file));
+      const { title, author, cover, pictures } = convert('fb2', await bookBytes(file, 'fb2'));
       return { title, author, cover: (cover && pictures.get(cover)?.bytes) || null };
     }
     case 'html': {
@@ -163,13 +175,16 @@ const damaged = (error: unknown): unknown =>
   error instanceof BadZipError ? new BookError('damaged') : error;
 
 /**
- * Takes a file in. `known` says which item already is this very file. The file itself is left alone;
- * when anything goes wrong nothing stays behind.
+ * Takes a file in. `known` says which item already is this very file; when that one has lost its file
+ * (a backup has none), it gets it back under its own id. The file itself is left alone, and when
+ * anything goes wrong nothing stays behind.
  */
 export async function takeIn(
   picked: File,
-  known: (digest: string) => string | null,
+  known: (digest: string) => { id: string; file: string } | null,
 ): Promise<{ added: NewItem } | { already: string }> {
+  // Before the copy, which would fill the phone.
+  if (picked.size > FILE_LIMIT) throw new BookError('too-large');
   return inTemporaryFolder(async (temporary) => {
     // The copy has the name people see; the address of a picked file often has only a number.
     await picked.copy(temporary);
@@ -178,9 +193,9 @@ export async function takeIn(
     if (file.size > FILE_LIMIT) throw new BookError('too-large');
     const digest = await file.digest('SHA-256');
     const already = known(digest);
-    if (already) return { already };
+    if (already && itemFile(already.file).exists) return { already: already.id };
 
-    const id = newId();
+    const id = already?.id ?? newId();
     const { format, about } = await withSource(file, async (source) => {
       const found = await formatOf(source, file.name);
       const isBook = kindOf(found) === 'book';
@@ -226,17 +241,27 @@ export function deleteItemFiles(names: readonly (string | null)[]): void {
   }
 }
 
+/** Longer than taking a file in lasts: its row comes last. */
+const JUST_MADE_MS = 60 * 60_000;
+
 /** Files nobody on the shelf has: a restore replaced the shelf, or Hive was closed halfway. */
-export function deleteStrays(used: ReadonlySet<string>): void {
-  deleteItemFiles([...keptNames()].filter((name) => !used.has(name)));
+export function deleteStrays(used: ReadonlySet<string>, now: number): void {
+  const strays = folder()
+    .list()
+    .filter((entry): entry is File => entry instanceof File && !used.has(entry.name))
+    .filter(({ modificationTime }) => now - (modificationTime ?? 0) > JUST_MADE_MS);
+  for (const file of strays) file.delete();
 }
+
+/** A name that also stands in an address as it is: Android refuses one with, say, a square bracket. */
+const plainName = (name: string) => name.replace(/[^\p{L}\p{M}\p{N} .,()_'-]/gu, ' ');
 
 /** Hands a copy with a readable name to another app. The last one stays: that app may still read it. */
 export async function shareItemFile(name: string, readable: string): Promise<void> {
   const shared = new Directory(Paths.cache, 'books-shared');
   if (shared.exists) shared.delete();
   shared.create({ intermediates: true, idempotent: true });
-  const copy = new File(shared, readable);
+  const copy = new File(shared, plainName(readable));
   await itemFile(name).copy(copy);
   await shareAsync(copy.uri);
 }

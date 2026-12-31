@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { type ReactElement, useState } from 'react';
+import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -8,7 +8,7 @@ import { Chips, Group, LinkRow } from '@/components/ui/form-fields';
 import { ModuleScreen } from '@/components/ui/module-screen';
 import { QueryGate } from '@/components/ui/query-gate';
 import { SearchField } from '@/components/ui/search-field';
-import { Spacing } from '@/constants/theme';
+import { Layout, MaxContentWidth, Spacing } from '@/constants/theme';
 import { formatBytes } from '@/utils/bytes';
 import { countLabel } from '@/utils/plural';
 
@@ -19,6 +19,7 @@ import { TakeButton } from '../../components/take-button';
 import { useSettled } from '../../components/use-settled';
 import { type StoreSearch, useStoreBooks, useStoreCategories } from '../../data/store-queries';
 import type { StoreBook, StoreCategory } from '../../domain/boox';
+import { uniqueById } from '../../domain/shelf';
 
 const SHORTEST = 2;
 
@@ -31,33 +32,30 @@ export function BooksStore({ category }: { category?: number }) {
   // The two top ones (Fiction, Non-fiction) only hold the shelves.
   const shelves = categories.data?.flatMap(({ children }) => children) ?? [];
   const shelf = shelves.find(({ id }) => id === category);
-  const field = (
-    <SearchField
-      label="Search the Picco Bookstore"
-      placeholder="Title or author"
-      value={search}
-      onChangeText={setSearch}
-      testID="books-store-search"
-    />
-  );
   return (
     <ModuleScreen id="books-store" title={shelf?.name ?? 'Picco Bookstore'} scrolls={false}>
+      {/* Outside the lists: one that is drawn anew with each result would close the keyboard. */}
+      <View style={styles.search}>
+        <SearchField
+          label="Search the Picco Bookstore"
+          placeholder="Title or author"
+          value={search}
+          onChangeText={setSearch}
+          testID="books-store-search"
+        />
+      </View>
       {isSearching ? (
-        <Books key={words} search={{ words }} header={field} />
+        <Books key={words} search={{ words }} />
       ) : (
         <QueryGate queries={[categories]} id="books-store">
-          {shelf ? (
-            <Shelf shelf={shelf} field={field} />
-          ) : (
-            <Shelves shelves={shelves} field={field} />
-          )}
+          {shelf ? <Shelf shelf={shelf} /> : <Shelves shelves={shelves} />}
         </QueryGate>
       )}
     </ModuleScreen>
   );
 }
 
-function Shelves({ shelves, field }: { shelves: StoreCategory[]; field: ReactElement }) {
+function Shelves({ shelves }: { shelves: StoreCategory[] }) {
   return (
     <BookList
       data={shelves.map((shelf) => ({ ...shelf, id: String(shelf.id) }))}
@@ -74,12 +72,9 @@ function Shelves({ shelves, field }: { shelves: StoreCategory[]; field: ReactEle
         </Group>
       )}
       header={
-        <View style={styles.header}>
-          {field}
-          <ThemedText type="footnote">
-            Free books, most of them in English. No account needed.
-          </ThemedText>
-        </View>
+        <ThemedText type="footnote">
+          Free books, most of them in English. No account needed.
+        </ThemedText>
       }
       empty={<EmptyState title="The store is empty" testID="books-store-empty" />}
       testID="books-store-shelves"
@@ -88,49 +83,41 @@ function Shelves({ shelves, field }: { shelves: StoreCategory[]; field: ReactEle
 }
 
 /** One shelf, with its parts as chips; all of it at first. */
-function Shelf({ shelf, field }: { shelf: StoreCategory; field: ReactElement }) {
+function Shelf({ shelf }: { shelf: StoreCategory }) {
   const [part, setPart] = useState(String(shelf.id));
   const parts = [shelf, ...shelf.children].map(({ id, name }) => ({
     value: String(id),
     label: id === shelf.id ? 'All' : name,
   }));
   return (
-    <Books
-      key={part}
-      search={{ category: Number(part) }}
-      header={
-        <View style={styles.header}>
-          {field}
-          <Chips
-            options={parts}
-            value={part}
-            onChange={setPart}
-            idPrefix="books-store-part"
-            label="Part of the shelf"
-          />
-        </View>
-      }
-    />
+    <>
+      <View style={styles.search}>
+        <Chips
+          options={parts}
+          value={part}
+          onChange={setPart}
+          idPrefix="books-store-part"
+          label="Part of the shelf"
+        />
+      </View>
+      <Books key={part} search={{ category: Number(part) }} />
+    </>
   );
 }
 
-function Books({ search, header }: { search: StoreSearch; header: ReactElement }) {
+function Books({ search }: { search: StoreSearch }) {
   const books = useStoreBooks(search);
   return (
-    <>
-      {books.data ? null : <View style={styles.above}>{header}</View>}
-      <QueryGate queries={[books]} id="books-store-books">
-        <BookList
-          data={books.data?.pages.flatMap(({ items }) => items)}
-          renderItem={renderBook}
-          header={header}
-          empty={<EmptyState title="Nothing found" testID="books-store-none" />}
-          footer={<MoreFooter pages={books} testID="books-store-more" />}
-          onEnd={moreOf(books)}
-          testID="books-store-list"
-        />
-      </QueryGate>
-    </>
+    <QueryGate queries={[books]} id="books-store-books">
+      <BookList
+        data={uniqueById(books.data?.pages.flatMap(({ items }) => items) ?? [])}
+        renderItem={renderBook}
+        empty={<EmptyState title="Nothing found" testID="books-store-none" />}
+        footer={<MoreFooter pages={books} testID="books-store-more" />}
+        onEnd={moreOf(books)}
+        testID="books-store-list"
+      />
+    </QueryGate>
   );
 }
 
@@ -143,7 +130,7 @@ const renderBook = ({ item }: { item: StoreBook }) => (
     trailing={
       <TakeButton
         title={item.title}
-        find={() => ({ from: 'store', id: item.id, title: item.title, author: item.author })}
+        find={{ from: 'store', id: item.id, title: item.title, author: item.author }}
         testID={`books-store-add-${item.id}`}
       />
     }
@@ -152,6 +139,11 @@ const renderBook = ({ item }: { item: StoreBook }) => (
 );
 
 const styles = StyleSheet.create({
-  header: { gap: Spacing.two, paddingBottom: Spacing.two },
-  above: { paddingHorizontal: Spacing.three },
+  search: {
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+    paddingHorizontal: Layout.screenMargin,
+    paddingBottom: Spacing.two,
+  },
 });

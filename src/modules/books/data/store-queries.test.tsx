@@ -146,6 +146,22 @@ describe('a catalog', () => {
     await expect(search(null)).rejects.toMatchObject({ problem: 'not-a-catalog' });
   });
 
+  it('gives a download its sign-in, without leaving it in the memory of the app', async () => {
+    get.mockResolvedValue(feed());
+    const catalog = await add();
+    const file = { url: 'https://books.example.com/1.epub', format: 'epub' } as const;
+    const find = { from: 'catalog', catalog, title: 'A', author: '', file } as const;
+    await runMutation(useTake, find);
+    expect(jest.mocked(downloadFile).mock.lastCall?.[2].headers).toEqual({
+      Authorization: expect.stringMatching(/^Basic /),
+    });
+    await runMutation(useTake, {
+      ...find,
+      file: { ...file, url: 'https://cdn.example.com/1.epub' },
+    });
+    expect(jest.mocked(downloadFile).mock.lastCall?.[2].headers).toEqual({});
+  });
+
   it('shares its sign-in with nobody else', () => {
     expect(headersFor('https://books.example.com/x', url, 'c2VjcmV0')).toEqual({
       Authorization: 'Basic c2VjcmV0',

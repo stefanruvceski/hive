@@ -4,6 +4,8 @@ import { desc, eq } from 'drizzle-orm';
 import { File } from 'expo-file-system';
 
 import { getDb } from '@/lib/db/client';
+import { listSnapshots } from '@/lib/db/snapshots';
+import { logAppError } from '@/lib/error-log';
 import { rollback } from '@/lib/optimistic';
 
 import { deleteItemFiles, deleteStrays, itemFile, keptNames, shareItemFile, takeIn } from './files';
@@ -54,9 +56,12 @@ export type Added = {
   refused: { name: string; problem: BookProblem }[];
 };
 
-const known = (digest: string): string | null =>
-  getDb().select({ id: booksItems.id }).from(booksItems).where(eq(booksItems.digest, digest)).get()
-    ?.id ?? null;
+const known = (digest: string): { id: string; file: string } | null =>
+  getDb()
+    .select({ id: booksItems.id, file: booksItems.file })
+    .from(booksItems)
+    .where(eq(booksItems.digest, digest))
+    .get() ?? null;
 
 /** Puts one file on the shelf. The row comes last: a file without one is swept away later. */
 export async function putOnShelf(
@@ -66,18 +71,21 @@ export async function putOnShelf(
   const result = await takeIn(file, known);
   if ('already' in result) return { id: result.already, title: '', isNew: false };
   const { added } = result;
-  // A shop knows the title better than some files do.
-  const title = about?.title || added.title;
-  getDb()
+  const { file: kept, cover } = added;
+  const row = getDb()
     .insert(booksItems)
     .values({
       ...added,
-      title,
+      // A shop knows the title better than some files do.
+      title: about?.title || added.title,
       author: about?.author || added.author,
       addedAt: new Date().toISOString(),
     })
-    .run();
-  return { id: added.id, title, isNew: true };
+    // It was here without its file: what the user made of it stays.
+    .onConflictDoUpdate({ target: booksItems.digest, set: { file: kept, cover } })
+    .returning({ id: booksItems.id, title: booksItems.title })
+    .get();
+  return { ...row, isNew: true };
 }
 
 /** One after another: each may hold a whole book in memory. */
@@ -89,8 +97,10 @@ async function putAll(files: readonly File[]): Promise<Added> {
       if (isNew) result.added.push({ id, title });
       else result.already.push(id);
     } catch (error) {
-      if (!(error instanceof BookError)) throw error;
-      result.refused.push({ name: file.name, problem: error.problem });
+      // One that can't be opened, like a file that is only in some cloud, must not stop the others.
+      const problem = error instanceof BookError ? error.problem : 'unread';
+      if (problem === 'unread') logAppError('books-add', error);
+      result.refused.push({ name: file.name, problem });
     }
   }
   return result;
@@ -196,13 +206,20 @@ const sendsQuery = (itemId: string) =>
 
 export const useSends = (itemId: string) => useQuery(sendsQuery(itemId));
 
+/** How long after a restore the user may still undo it and find every book where it was. */
+const UNDO_MS = 14 * 24 * 60 * 60_000;
+
 /** Deletes files that nothing on the shelf points at. Runs long after the start (startup-sync). */
-export function tidyBooks(): void {
+export function tidyBooks(now = Date.now()): void {
+  const canUndo = listSnapshots().some(
+    ({ kind, madeAt }) => kind === 'before-restore' && now - madeAt < UNDO_MS,
+  );
+  if (canUndo) return;
   const rows = getDb()
     .select({ file: booksItems.file, cover: booksItems.cover })
     .from(booksItems)
     .all();
-  deleteStrays(new Set(rows.flatMap(({ file, cover }) => (cover ? [file, cover] : [file]))));
+  deleteStrays(new Set(rows.flatMap(({ file, cover }) => (cover ? [file, cover] : [file]))), now);
 }
 
 /** Opens the phone's share menu with the file itself. */
