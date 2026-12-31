@@ -8,6 +8,7 @@ import { BooksSend } from './index';
 import { useBooxAccount } from '../../data/account-queries';
 import {
   useIsSending,
+  useLastReader,
   useReaders,
   useSendOverWifi,
   useSendThroughCloud,
@@ -39,6 +40,7 @@ beforeEach(() => {
   jest.mocked(canReachReaders).mockReturnValue(true);
   jest.mocked(useBookItem).mockReturnValue(loaded(item()));
   jest.mocked(useReaders).mockReturnValue(loaded([picco]));
+  jest.mocked(useLastReader).mockReturnValue(loaded(null));
   jest.mocked(useBooxAccount).mockReturnValue(loaded(null));
   jest.mocked(useIsSending).mockReturnValue(false);
   jest.mocked(useSendOverWifi).mockReturnValue(mutation(wifi));
@@ -62,6 +64,18 @@ it('sends to the reader it found, once, with progress, and closes', async () => 
   expect(wifi).toHaveBeenCalledTimes(1);
   expect(router.back).toHaveBeenCalledTimes(1);
   expect(screen.getByText('Seobe is on the Picco.')).toBeOnTheScreen();
+});
+
+it('explains why an older reader may not open the book, where that can happen', async () => {
+  await renderScreen(<BooksSend id="b1" />);
+  expect(screen.getByTestId('books-send-epub-hint')).toHaveTextContent(/Open Failed.*update/);
+  await screen.unmount();
+  for (const over of [{ format: 'opub' }, { kind: 'picture', format: 'jpg' }] as const) {
+    jest.mocked(useBookItem).mockReturnValue(loaded(item(over)));
+    await renderScreen(<BooksSend id="b1" />);
+    expect(screen.queryByTestId('books-send-epub-hint')).not.toBeOnTheScreen();
+    await screen.unmount();
+  }
 });
 
 it('stops when asked, without a word of failure', async () => {
@@ -98,6 +112,18 @@ it('takes a typed address, but only a real one', async () => {
   expect(wifi.mock.calls[0]?.[0]).toMatchObject({ host: '192.168.1.44' });
 });
 
+it('offers the reader from last time while the search finds none', async () => {
+  jest.mocked(useLastReader).mockReturnValue(loaded('192.168.1.30'));
+  await renderScreen(<BooksSend id="b1" />);
+  // Found by the search too: listed once.
+  expect(screen.queryByTestId('books-reader-last')).not.toBeOnTheScreen();
+  await screen.unmount();
+  jest.mocked(useReaders).mockReturnValue(loaded(undefined, { isFetching: true }));
+  const user = await renderScreen(<BooksSend id="b1" />);
+  await user.press(screen.getByTestId('books-reader-last'));
+  expect(wifi.mock.calls[0]?.[0]).toMatchObject({ host: '192.168.1.30' });
+});
+
 it('sends through the cloud with an account, and offers to connect one without', async () => {
   const user = await renderScreen(<BooksSend id="b1" />);
   await user.press(screen.getByTestId('books-send-connect'));
@@ -131,6 +157,7 @@ it('says on iOS that Wi-Fi is not for it yet, and waits for another send', async
 it.each([
   [{ isFetching: true }, /Searching/],
   [{ isError: true }, /did not work/],
+  [{ isError: true, error: new ReaderConnectionError('hidden') }, /A Picco answers/],
 ])('says how the search goes (%j)', async (over, text) => {
   jest.mocked(useReaders).mockReturnValue(loaded(undefined, over));
   await renderScreen(<BooksSend id="b1" />);

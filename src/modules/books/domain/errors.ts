@@ -11,6 +11,8 @@ const readerText = {
   'no-answer':
     'The connection was lost after the book went out. Look at the Picco before you send it again.',
   refused: 'The Picco did not take the file. It may be full.',
+  hidden:
+    'A Picco answers, but its address did not come through. Search again, or type the address below.',
   address: 'Type an address on your Wi-Fi, like 192.168.1.20.',
   file: 'Hive could not send this file.',
   canceled: 'Stopped.',

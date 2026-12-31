@@ -22,7 +22,7 @@ import { readOpub } from './account-queries';
 import { isTaken, pushFile } from './boox-client';
 import { booksKeys } from './keys';
 import { type Item, withReadyFile } from './ready-file';
-import { booksSends, type SendResult, type SendWay } from './schema';
+import { booksPrefs, booksSends, type SendResult, type SendWay } from './schema';
 import { BooxError } from '../domain/boox';
 
 /** Readers that show their Transfer screen right now. Asked anew each time: an address can change. */
@@ -42,6 +42,24 @@ function note(itemId: string, way: SendWay, result: SendResult, pushId: string |
   getDb()
     .insert(booksSends)
     .values({ id: newId(), itemId, way, result, pushId, at: new Date().toISOString() })
+    .run();
+}
+
+const lastReaderQuery = () =>
+  queryOptions({
+    queryKey: booksKeys.lastReader(),
+    queryFn: async (): Promise<string | null> =>
+      getDb().select({ reader: booksPrefs.reader }).from(booksPrefs).get()?.reader || null,
+  });
+
+/** Address of the reader that last took something; null when none has. */
+export const useLastReader = () => useQuery(lastReaderQuery());
+
+function rememberReader(reader: string) {
+  getDb()
+    .insert(booksPrefs)
+    .values({ id: 1, reader })
+    .onConflictDoUpdate({ target: booksPrefs.id, set: { reader } })
     .run();
 }
 
@@ -74,7 +92,10 @@ function useSending<T extends Sending>(send: (input: T) => Promise<void>) {
       }
     },
     onSettled: (_data, _error, { item }) =>
-      queryClient.invalidateQueries({ queryKey: booksKeys.sendsOf(item.id) }),
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: booksKeys.sendsOf(item.id) }),
+        queryClient.invalidateQueries({ queryKey: booksKeys.lastReader() }),
+      ]),
   });
 }
 
@@ -91,6 +112,7 @@ export const useSendOverWifi = () =>
         try {
           await sendToReader({ host, uri: file.uri, name, type, signal, onProgress: onSent });
           note(item.id, 'wifi', 'sent');
+          rememberReader(host);
         } catch (error) {
           const kind = error instanceof ReaderConnectionError ? error.kind : null;
           // Stopped after all of it went out: the reader may be storing it.

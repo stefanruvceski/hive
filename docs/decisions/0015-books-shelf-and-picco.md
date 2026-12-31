@@ -12,7 +12,7 @@ The maintainer reads on a BOOX Picco, a small e-reader that is filled from BOOX'
 ## Decision
 
 1. **The shelf is Hive's.** Files live in `kept/books`, recognised by their SHA-256, with a small cover. They are not in a backup, like the pictures of Prints. The bytes decide what a file is, never its name. After a restore the files of the shelf before it stay for 14 days, so undoing the restore brings back whole books; a book that came back without its file gets it when the same file is added again.
-2. **Wi-Fi first.** While its Transfer screen is open, the reader announces `_nanoreader._tcp` and takes files over plain HTTP on port 80: `HEAD /ping`, `POST /upload?fileType=0|1|2`. BOOX's own Calibre plugin (MIT) does the same. It needs no account and no internet. `LocalReaderModule` stands beside the printer's module and follows its rules: a socket of its own, private IPv4 addresses only, only files of this app, one request. The app's network rules do not change.
+2. **Wi-Fi first.** While its Transfer screen is open, the reader announces `_nanoreader._tcp` and takes files over plain HTTP on port 80: `HEAD /ping`, `POST /upload?fileType=0|1|2`. BOOX's own Calibre plugin (MIT) does the same. It needs no account and no internet. `LocalReaderModule` stands beside the printer's module and follows its rules: a socket of its own, private IPv4 addresses only, only files of this app, one request. The app's network rules do not change. The search lasts up to 25 seconds, as in BOOX's own app, waits for an IPv4 address when the reader tells its IPv6 one first, and on Android 13 and older holds a multicast lock, without which many phones never hear the reader. The address that last took a file is kept and offered while the search finds nothing.
 3. **A book is never sent twice by itself.** When the connection is lost, or the user stops, after the file went out, the send reads "Check the Picco". The same goes for a lost answer from the cloud.
 4. **BOOX's cloud is the second way, and the only one for lists and web pages.** It is the API behind www.booxtiles.com, not an official one: BOOX can close it at any time. Then every screen says so, and Wi-Fi sending goes on.
 5. **The sign-in is a code from an email.** BOOX puts a check for robots before a password and before sending a code. Hive neither solves nor avoids it: the user asks for the code on BOOX's page and types it in Hive. No password ever reaches Hive. The token is in the Keystore; nothing `remote()` throws leaves `boox-client.ts`.
@@ -26,6 +26,7 @@ The maintainer reads on a BOOX Picco, a small e-reader that is filled from BOOX'
 
 ## Not done
 
+- **BOOX's own book format (OPUB) over Wi-Fi.** BOOX's app turns an EPUB into one before it sends it, with an engine of its own. Hive sends the EPUB. Older software on the reader answers that with "Open Failed", as the maintainer's Picco did on 2026-12-31; press reports say 1.1 and later open it. The Send screen says to update. Through the cloud, Hive asks BOOX's server for the OPUB.
 - **Fonts.** The reader takes only fonts already drawn as pictures (`.ofont`). booxtiles.com does it in a browser.
 - **Setting up a new reader** (binding it with its QR code, joining the first Wi-Fi over Bluetooth) and its firmware. For that BOOX's app is needed once.
 - **Seeing or deleting what is on the reader.** It has no way to ask.
@@ -33,7 +34,7 @@ The maintainer reads on a BOOX Picco, a small e-reader that is filled from BOOX'
 
 ## Consequences
 
-- A native change: the next merge to `main` builds for the stores, and preview testers need a new build. No new library and no new permission.
+- A native change: the next merge to `main` builds for the stores, and preview testers need a new build. No new library. One new permission that asks the user nothing, `CHANGE_WIFI_MULTICAST_STATE`, on Android 13 and older only.
 - What goes over the Wi-Fi is not encrypted, as with BOOX's own app: someone on the same network could read the book.
 - Making an EPUB runs in JavaScript. It lets the screen through between chapters, but reading a very long book can hold it for a moment.
 - What goes through the cloud, to-dos included, is on BOOX's server in the USA.

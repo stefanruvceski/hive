@@ -5,6 +5,7 @@ export const booksKeys = {
   sends: () => [...booksKeys.all, 'sends'] as const,
   sendsOf: (itemId: string) => [...booksKeys.sends(), itemId] as const,
   readers: () => [...booksKeys.all, 'readers'] as const,
+  lastReader: () => [...booksKeys.all, 'last-reader'] as const,
   prefs: () => [...booksKeys.all, 'prefs'] as const,
   /** What BOOX says: never needed to read or to send over Wi-Fi. */
   account: () => [...booksKeys.all, 'account'] as const,

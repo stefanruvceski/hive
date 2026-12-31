@@ -18,6 +18,10 @@ import java.util.concurrent.ConcurrentHashMap
 class ReaderAddressException :
   CodedException("ERR_READER_ADDRESS", "This is not an address on the local network", null)
 
+/** One announced itself, but its address did not come through. */
+class ReaderHiddenException :
+  CodedException("ERR_READER_HIDDEN", "A reader answers, but its address is not known", null)
+
 /** Not a file of this app, or its name can't be sent. */
 class ReaderFileException :
   CodedException("ERR_READER_FILE", "This file can't be sent", null)
@@ -55,7 +59,9 @@ class LocalReaderModule : Module() {
     Events("onProgress")
 
     AsyncFunction("find") Coroutine { timeoutMs: Int ->
-      NetworkSearch(context, SERVICE_TYPE).find(timeoutMs.toLong(), SETTLE_MS).map {
+      val result = NetworkSearch(context, SERVICE_TYPE).find(timeoutMs.toLong(), SETTLE_MS)
+      if (result.isHidden) throw ReaderHiddenException()
+      result.devices.map {
         // Its own port is for something else: files go to port 80.
         mapOf("name" to it.name, "host" to it.host)
       }
