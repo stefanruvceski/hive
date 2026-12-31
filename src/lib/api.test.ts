@@ -181,6 +181,20 @@ describe('remote', () => {
     await expect(remote('http://api.example.com')).rejects.toBeInstanceOf(BlockedUrlError);
   });
 
+  it('ends with the caller’s signal, and in time also when there is one', async () => {
+    const caller = new AbortController();
+    const fetchSpy = answer({});
+    await remote('https://api.example.com/x', { signal: caller.signal, timeoutMs: 20 });
+    const given = fetchSpy.mock.lastCall?.[1]?.signal;
+    expect(given?.aborted).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(given?.aborted).toBe(true);
+
+    await remote('https://api.example.com/x', { signal: caller.signal });
+    caller.abort();
+    expect(fetchSpy.mock.lastCall?.[1]?.signal?.aborted).toBe(true);
+  });
+
   it('refuses an answer that is too large', async () => {
     answer({ body: 'x'.repeat(20) });
     await expect(remote('https://api.example.com/x', { maxBytes: 10 })).rejects.toThrow('too much');
