@@ -1,0 +1,62 @@
+import { router } from 'expo-router';
+import { useEffect, useRef } from 'react';
+
+import { ThemedText } from '@/components/themed-text';
+import { EmptyState } from '@/components/ui/empty-state';
+import { LoadingState } from '@/components/ui/loading-state';
+import { ModuleScreen } from '@/components/ui/module-screen';
+import { PrimaryButton } from '@/components/ui/primary-button';
+
+import { useAddShared } from '../../data/shelf-queries';
+import { addedText } from '../../domain/added-text';
+import { booksErrorText } from '../../domain/errors';
+
+/** Books another app shared: put on the shelf at once, and here is what became of them. */
+export function BooksShared({ share }: { share: string }) {
+  const { mutate, data, isError, error } = useAddShared();
+  const started = useRef<string | null>(null);
+  useEffect(() => {
+    // Once for each share, also when the screen is drawn again.
+    if (started.current === share) return;
+    started.current = share;
+    mutate(share);
+  }, [share, mutate]);
+
+  const item = data?.added[0]?.id ?? data?.already[0];
+  const [text, description] = isError
+    ? ['Could not add it', booksErrorText(error)]
+    : data === null
+      ? ['This share is no longer here', 'Share the book to Hive again.']
+      : data
+        ? [data.added.length > 0 ? 'On your shelf' : 'Nothing new', addedText(data)]
+        : ['', ''];
+  return (
+    <ModuleScreen id="books-shared" title="Shared with Hive" scrolls={false}>
+      {text ? (
+        <EmptyState
+          title={text}
+          description={description}
+          action={
+            <PrimaryButton
+              label={item ? 'Open it' : 'Open your shelf'}
+              onPress={() =>
+                item
+                  ? router.replace({ pathname: '/books/item/[id]', params: { id: item } })
+                  : router.replace('/books')
+              }
+              testID="books-shared-open"
+            />
+          }
+          testID="books-shared-result"
+        />
+      ) : (
+        <>
+          <LoadingState testID="books-shared-loading" />
+          <ThemedText type="footnote" aria-live="polite" style={{ textAlign: 'center' }}>
+            Putting it on your shelf…
+          </ThemedText>
+        </>
+      )}
+    </ModuleScreen>
+  );
+}

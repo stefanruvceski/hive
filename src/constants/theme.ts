@@ -346,6 +346,12 @@ export const Layout = {
     dot: { size: 6, activeWidth: 16, target: { width: 28, height: 20 }, gap: 2, slop: 14 },
     fullWidthAtFontScale: 1.3,
   },
+  /** Books: covers are 2:3, wallpapers have the shape of the reader's screen (3:5). */
+  books: {
+    cover: { width: 48, height: 72, radius: 6 },
+    largeCover: { width: 132, height: 198, radius: 10 },
+    wallpaper: { aspectRatio: 3 / 5, radius: 14, columns: 2 },
+  },
   dock: {
     bottom: 28,
     /** Kept free beside the Dock; four pinned apps on a narrow phone shrink to fit. */

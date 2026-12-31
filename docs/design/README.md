@@ -79,6 +79,9 @@ Placeholders in the screens are not product copy: `[AMOUNT]`, `[DESCRIPTION]`, `
   beside it with it. Sizes are in [tokens.md](tokens.md) and `Layout.today`.
 - **Feeder** has no canvas yet (decided 2026-12-27: the standard module look now, a design later). It reuses
   the module frame, `Group`, `GlassSurface` rows, `SwipeRow` and `BottomSheet`; its color is lime.
+- **Books** has no canvas yet (decided 2026-12-31: the standard module look now, a design later). It reuses
+  the module frame, `Group`, `GlassSurface` rows, `Chips` and `BottomSheet`; its color is orange. Covers are
+  2:3 (48×72 in a row, 132×198 on the book's page), wallpapers 3:5 like the reader's screen, two in a row.
 - Accent teal `#2DD4BF`; light theme uses `#0F766E` for teal text.
 
 ## Rules for agents
