@@ -43,6 +43,12 @@ describe('a phone with it', () => {
     await expect(findReaders()).resolves.toEqual([]);
   });
 
+  it('looks long enough for a sleepy reader, and says when it heard one without an address', async () => {
+    find.mockRejectedValue(Object.assign(new Error('x'), { code: 'ERR_READER_HIDDEN' }));
+    await expect(findReaders()).rejects.toMatchObject({ kind: 'hidden' });
+    expect(find.mock.calls[0]?.[0]).toBeGreaterThanOrEqual(25_000);
+  });
+
   it('sends a file, and hears only of its own progress', async () => {
     const onProgress = jest.fn();
     upload.mockImplementation(async (id: string) => {

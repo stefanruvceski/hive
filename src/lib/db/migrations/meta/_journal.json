@@ -239,6 +239,13 @@
       "when": 1798750969965,
       "tag": "0033_books_init",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "6",
+      "when": 1798758428768,
+      "tag": "0034_books_last_reader",
+      "breakpoints": true
     }
   ]
 }

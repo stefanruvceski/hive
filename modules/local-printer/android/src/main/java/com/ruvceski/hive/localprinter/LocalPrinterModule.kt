@@ -37,7 +37,7 @@ class LocalPrinterModule : Module() {
     Name("LocalPrinter")
 
     AsyncFunction("find") Coroutine { timeoutMs: Int ->
-      NetworkSearch(context, SERVICE_TYPE).find(timeoutMs.toLong()).map {
+      NetworkSearch(context, SERVICE_TYPE).find(timeoutMs.toLong()).devices.map {
         mapOf("name" to it.name, "host" to it.host, "port" to it.port)
       }
     }

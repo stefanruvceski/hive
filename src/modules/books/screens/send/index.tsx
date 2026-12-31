@@ -7,16 +7,17 @@ import { Field, Group, LinkRow } from '@/components/ui/form-fields';
 import { ModuleScreen } from '@/components/ui/module-screen';
 import { TextButton } from '@/components/ui/text-button';
 import { Spacing } from '@/constants/theme';
-import { canReachReaders } from '@/lib/local-reader';
+import { canReachReaders, ReaderConnectionError } from '@/lib/local-reader';
 
 import { type SendState, useSend } from './use-send';
 import { BookRow } from '../../components/book-row';
 import { Gone } from '../../components/gone';
 import { useLastSeen } from '../../components/use-last-seen';
 import { useBooxAccount } from '../../data/account-queries';
-import { useIsSending, useReaders } from '../../data/send-queries';
+import { useIsSending, useLastReader, useReaders } from '../../data/send-queries';
 import { type BookItem, useBookItem } from '../../data/shelf-queries';
 import { parseAddress } from '../../domain/address';
+import { booksErrorText } from '../../domain/errors';
 
 const TITLE = 'Send to the Picco';
 
@@ -79,6 +80,8 @@ function Going({ state, onCancel }: { state: SendState; onCancel: () => void }) 
 
 function OverWifi({ onSend }: { onSend: (host: string) => void }) {
   const readers = useReaders();
+  const last = useLastReader().data;
+  const isListed = readers.data?.some(({ host }) => host === last);
   const [address, setAddress] = useState('');
   const [error, setError] = useState<string | undefined>();
   if (!canReachReaders()) {
@@ -105,6 +108,14 @@ function OverWifi({ onSend }: { onSend: (host: string) => void }) {
             testID={`books-reader-${host}`}
           />
         ))}
+        {last && !isListed ? (
+          <LinkRow
+            title="Picco from last time"
+            value={last}
+            onPress={() => onSend(last)}
+            testID="books-reader-last"
+          />
+        ) : null}
         <ThemedText type="footnote" aria-live="polite" testID="books-send-search">
           {searchText(readers)}
         </ThemedText>
@@ -140,11 +151,13 @@ function OverWifi({ onSend }: { onSend: (host: string) => void }) {
   );
 }
 
-function searchText({ data, isFetching, isError }: ReturnType<typeof useReaders>): string {
+function searchText({ data, isFetching, isError, error }: ReturnType<typeof useReaders>): string {
   if (isFetching) return 'Searching… On the Picco, open Transfer.';
+  if (error instanceof ReaderConnectionError && error.kind === 'hidden')
+    return booksErrorText(error);
   if (isError) return 'The search did not work. Try again, or type the address.';
   if (data?.length) return 'Tap your Picco to send.';
-  return 'No Picco found. Open Transfer on it, on the same Wi-Fi as this phone, and search again.';
+  return 'No Picco found. Open Transfer on it, on the same Wi-Fi as this phone, and search again. If that does not help, type its address: your router lists it.';
 }
 
 function ThroughCloud({ onSend }: { onSend: () => void }) {

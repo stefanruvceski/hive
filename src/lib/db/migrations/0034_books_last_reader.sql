@@ -1,0 +1,1 @@
+ALTER TABLE `books_prefs` ADD `reader` text DEFAULT '' NOT NULL;

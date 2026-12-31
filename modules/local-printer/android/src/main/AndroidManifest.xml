@@ -1,5 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <!-- Neither one asks the user anything; both are in the app already through Expo's libraries. -->
+  <!-- None of them asks the user anything; the first two are in the app already through Expo's libraries. -->
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <!-- To hear devices announce themselves (mDNS). Android 14 and later do it by themselves. -->
+  <uses-permission
+    android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE"
+    android:maxSdkVersion="33" />
 </manifest>

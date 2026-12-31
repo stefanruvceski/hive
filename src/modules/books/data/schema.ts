@@ -98,4 +98,6 @@ export const booksPrefs = sqliteTable('books_prefs', {
   opub: integer('opub', { mode: 'boolean' }).notNull().default(true),
   /** The BOOX account the lists were last synced with: another one knows none of their ids. */
   account: text('account').notNull().default(''),
+  /** Address of the reader that last took something over Wi-Fi, for when the search finds none. */
+  reader: text('reader').notNull().default(''),
 });

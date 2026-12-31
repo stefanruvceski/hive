@@ -24,9 +24,17 @@ export const canReachReaders = (): boolean => native() !== null;
  * - `unreachable`: nothing was sent, so trying again is safe.
  * - `no-answer`: the file may have arrived. Never send it again by itself.
  * - `refused`: the reader said no.
+ * - `hidden`: the search heard a reader, but not its address.
  */
 export type ReaderErrorKind =
-  'unreachable' | 'no-answer' | 'refused' | 'address' | 'file' | 'canceled' | 'unsupported';
+  | 'unreachable'
+  | 'no-answer'
+  | 'refused'
+  | 'hidden'
+  | 'address'
+  | 'file'
+  | 'canceled'
+  | 'unsupported';
 
 /** Its message never carries the address or the book: it ends up in the error log. */
 export class ReaderConnectionError extends Error {
@@ -42,6 +50,7 @@ const kinds: Readonly<Record<string, ReaderErrorKind>> = {
   ERR_READER_ADDRESS: 'address',
   ERR_READER_FILE: 'file',
   ERR_READER_CANCELED: 'canceled',
+  ERR_READER_HIDDEN: 'hidden',
 };
 
 /** An error nobody expected counts as `no-answer`, the careful reading. */
@@ -50,7 +59,8 @@ function connectionError(error: unknown): ReaderConnectionError {
   return new ReaderConnectionError((typeof code === 'string' && kinds[code]) || 'no-answer');
 }
 
-const SEARCH_MS = 8_000;
+/** As long as BOOX's own app looks: a reader that saves its battery can take its time to answer. */
+const SEARCH_MS = 25_000;
 
 const isFound = (value: unknown): value is FoundReader =>
   typeof value === 'object' &&
@@ -64,7 +74,9 @@ const isFound = (value: unknown): value is FoundReader =>
 export async function findReaders(): Promise<FoundReader[]> {
   const module = native();
   if (!module) throw new ReaderConnectionError('unsupported');
-  const found = await module.find(SEARCH_MS);
+  const found = await module.find(SEARCH_MS).catch((error: unknown) => {
+    throw connectionError(error);
+  });
   return Array.isArray(found) ? found.filter(isFound) : [];
 }
 

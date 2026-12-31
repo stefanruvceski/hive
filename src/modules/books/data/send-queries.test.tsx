@@ -17,7 +17,12 @@ import {
   useSetOpub,
 } from './account-queries';
 import { booksTodos } from './schema';
-import { useFollowCloud, useSendOverWifi, useSendThroughCloud } from './send-queries';
+import {
+  useFollowCloud,
+  useLastReader,
+  useSendOverWifi,
+  useSendThroughCloud,
+} from './send-queries';
 import { putOnShelf, useSends, useShelf } from './shelf-queries';
 import { boox } from './testing/fake-boox';
 
@@ -82,6 +87,18 @@ describe('over Wi-Fi', () => {
       type: 'book',
     });
     expect(await results(item.id)).toEqual([['wifi', 'sent']]);
+  });
+
+  it('remembers the reader that took a book, and no other', async () => {
+    const item = await book();
+    const send = (host: string) => runMutation(useSendOverWifi, { item, host, ...going() });
+    jest.mocked(sendToReader).mockRejectedValueOnce(new ReaderConnectionError('unreachable'));
+    await expect(send('192.168.1.99')).rejects.toMatchObject({ kind: 'unreachable' });
+    expect(await readQuery(useLastReader)).toBeNull();
+    await runMutation(useSetOpub, false);
+    await send('192.168.1.30');
+    expect(await readQuery(useLastReader)).toBe('192.168.1.30');
+    expect(await readQuery(useOpub)).toBe(false);
   });
 
   it.each([
