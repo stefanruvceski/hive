@@ -8,6 +8,14 @@ export class BookError extends Error {
   }
 }
 
+/** The user pressed Cancel. A phone's `AbortSignal` carries no reason of its own. */
+export class StoppedError extends Error {
+  constructor() {
+    super('Stopped');
+    this.name = 'AbortError';
+  }
+}
+
 export const problemText = {
   unknown: 'Hive doesn’t know this kind of file.',
   protected: 'This book has copy protection (DRM), so only the shop’s own app can open it.',

@@ -10,7 +10,7 @@ import { convert } from '../domain/convert';
 import { EpubWriter } from '../domain/epub-write';
 import { type BookFormat, isFormat, kindOf, readerName, readsItself } from '../domain/formats';
 import { decodePng } from '../domain/png';
-import { BookError } from '../domain/problems';
+import { BookError, StoppedError } from '../domain/problems';
 import { makeWallpaper, SCREEN } from '../domain/wallpaper';
 import { readEntry, readZip } from '../domain/zip';
 
@@ -26,6 +26,8 @@ export type ReadyFile = {
 
 /** Lets the screen draw between two long steps. */
 const breathe = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+const CHAPTERS_AT_ONCE = 5;
 
 /** Gives `send` the file to send, made for this one time when the item is in another format. */
 export async function withReadyFile<T>(
@@ -92,8 +94,14 @@ async function epub(
         writer.addPicture(picture, type, name === book.cover),
       ]),
     );
+    await breathe();
     const chapters = book.chapters((name) => names.get(name) ?? null);
-    for (const chapter of chapters) writer.addChapter(chapter);
+    for (const [index, chapter] of chapters.entries()) {
+      // Packing a long book takes seconds: Cancel and the progress must still work.
+      if (index % CHAPTERS_AT_ONCE === 0) await breathe();
+      if (signal?.aborted) throw new StoppedError();
+      writer.addChapter(chapter);
+    }
     return { language: book.language };
   });
 }
@@ -121,7 +129,7 @@ async function comic(
     const pages = comicPages(await readZip(source));
     return writeEpub(item, folder, async (writer) => {
       for (const [index, entry] of pages.entries()) {
-        if (signal?.aborted) throw signal.reason;
+        if (signal?.aborted) throw new StoppedError();
         const page = new File(folder, 'page');
         page.create({ overwrite: true });
         await page.write(await readEntry(source, entry, PAGE_LIMIT));

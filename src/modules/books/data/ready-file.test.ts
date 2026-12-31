@@ -64,11 +64,15 @@ it('makes the pages of a comic as large as the screen, in their order', async ()
   expect(cached()).toEqual([]);
 });
 
-it('stops between two pages when the user does', async () => {
+it.each([
+  ['pages', () => item('cbz', zipOf({ '1.jpg': jpg }))],
+  ['chapters', () => item('txt', 'Bio jednom')],
+])('stops between two %s when the user does', async (_name, book) => {
   const stop = new AbortController();
-  stop.abort(new Error('stopped'));
-  const comic = item('cbz', zipOf({ '1.jpg': jpg }));
-  await expect(withReadyFile(comic, async () => undefined, stop.signal)).rejects.toThrow('stopped');
+  stop.abort();
+  await expect(withReadyFile(book(), async () => undefined, stop.signal)).rejects.toMatchObject({
+    name: 'AbortError',
+  });
   expect(cached()).toEqual([]);
 });
 
