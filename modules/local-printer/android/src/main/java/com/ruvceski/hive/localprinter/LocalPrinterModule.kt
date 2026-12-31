@@ -1,8 +1,6 @@
 package com.ruvceski.hive.localprinter
 
 import android.content.Context
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
@@ -12,7 +10,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import java.net.InetSocketAddress
-import java.net.Socket
 
 class SearchFailedException(code: Int) :
   CodedException("ERR_PRINTER_SEARCH", "The search could not start ($code)", null)
@@ -40,7 +37,7 @@ class LocalPrinterModule : Module() {
     Name("LocalPrinter")
 
     AsyncFunction("find") Coroutine { timeoutMs: Int ->
-      PrinterSearch(context).find(timeoutMs.toLong()).map {
+      NetworkSearch(context, SERVICE_TYPE).find(timeoutMs.toLong()).map {
         mapOf("name" to it.name, "host" to it.host, "port" to it.port)
       }
     }
@@ -53,7 +50,12 @@ class LocalPrinterModule : Module() {
   private fun post(host: String, port: Int, body: ByteArray, timeoutMs: Int): ByteArray {
     val address = LanAddress.parse(host) ?: throw NotLocalException()
     if (port !in 1..65535) throw NotLocalException()
-    openSocket().use { socket ->
+    val opened = try {
+      wifiSocket(context)
+    } catch (error: IOException) {
+      throw UnreachableException(error)
+    }
+    opened.use { socket ->
       try {
         socket.connect(InetSocketAddress(address, port), CONNECT_TIMEOUT_MS)
         socket.soTimeout = timeoutMs
@@ -69,24 +71,9 @@ class LocalPrinterModule : Module() {
     }
   }
 
-  /**
-   * On the Wi-Fi, also when it has no internet (the printer's own network) and Android would send
-   * everything else through mobile data.
-   */
-  private fun openSocket(): Socket {
-    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-    @Suppress("DEPRECATION")
-    val wifi = manager.allNetworks.firstOrNull {
-      manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-    }
-    return try {
-      wifi?.socketFactory?.createSocket() ?: Socket()
-    } catch (error: IOException) {
-      throw UnreachableException(error)
-    }
-  }
-
   private companion object {
+    /** How AirPrint and Android's own printing find printers. */
+    const val SERVICE_TYPE = "_ipp._tcp."
     const val PATH = "/ipp/print"
     const val CONTENT_TYPE = "application/ipp"
     const val CONNECT_TIMEOUT_MS = 6_000

@@ -9,6 +9,8 @@ export const secretNames = [
   'health.garmin-personal',
   'health.coach',
   'feeder.tuya',
+  'books.boox',
+  'books.catalogs',
 ] as const;
 
 export type SecretName = (typeof secretNames)[number];

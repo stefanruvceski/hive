@@ -3,6 +3,8 @@
 //
 //   jest.mock('expo-file-system', () => jest.requireActual('@/lib/db/testing/fake-expo-file-system'));
 
+import { createHash } from 'node:crypto';
+
 import { testDatabases } from './node-expo-sqlite';
 
 /** Files that are not databases: their text by path. */
@@ -16,7 +18,7 @@ const pathOf = (...parts: (string | { uri: string })[]) =>
     .replace(/(.)\/+$/, '$1');
 
 export class File {
-  private path: string;
+  path: string;
   constructor(...parts: (string | { uri: string })[]) {
     this.path = pathOf(...parts);
   }
@@ -42,10 +44,42 @@ export class File {
     testFiles.set(this.path, '');
   }
   async write(bytes: Uint8Array) {
-    testFiles.set(this.path, String.fromCharCode(...bytes));
+    this.create({ overwrite: true });
+    this.open().writeBytesSync(bytes);
   }
   async bytes() {
     return Uint8Array.from(testFiles.get(this.path) ?? '', (letter) => letter.charCodeAt(0));
+  }
+  async copy(to: File | Directory) {
+    const content = testFiles.get(this.path);
+    if (content === undefined) throw new Error(`${this.path} does not exist`);
+    testFiles.set(to instanceof Directory ? pathOf(to, this.name) : to.path, content);
+  }
+  async digest(algorithm: 'MD5' | 'SHA-256') {
+    return createHash(algorithm === 'MD5' ? 'md5' : 'sha256')
+      .update(await this.bytes())
+      .digest('hex');
+  }
+  /** Reads and writes parts of the file, like the real handle. */
+  open() {
+    const { path } = this;
+    if (!testFiles.has(path)) throw new Error(`${path} does not exist`);
+    return {
+      offset: 0,
+      async readBytes(length: number) {
+        const part = (testFiles.get(path) ?? '').slice(this.offset, this.offset + length);
+        this.offset += part.length;
+        return Uint8Array.from(part, (letter) => letter.charCodeAt(0));
+      },
+      writeBytesSync(bytes: Uint8Array) {
+        let text = testFiles.get(path) ?? '';
+        for (let at = 0; at < bytes.length; at += 4096) {
+          text += String.fromCharCode(...bytes.subarray(at, at + 4096));
+        }
+        testFiles.set(path, text);
+      },
+      close() {},
+    };
   }
   async move(to: File, { overwrite = false } = {}) {
     const content = testFiles.get(this.path);
@@ -66,7 +100,7 @@ export class File {
 }
 
 export class Directory {
-  private readonly path: string;
+  readonly path: string;
   constructor(...parts: (string | { uri: string })[]) {
     this.path = pathOf(...parts);
   }
@@ -88,6 +122,8 @@ export class Directory {
       .map((path) => new File(path));
   }
 }
+
+export const FileMode = { ReadOnly: 'r', WriteOnly: 'w' };
 
 export const Paths = {
   cache: new Directory('/data/cache'),
