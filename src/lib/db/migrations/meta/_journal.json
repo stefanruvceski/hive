@@ -232,6 +232,13 @@
       "when": 1798537975366,
       "tag": "0032_prints_outcome",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1798747752883,
+      "tag": "0033_books_init",
+      "breakpoints": true
     }
   ]
 }

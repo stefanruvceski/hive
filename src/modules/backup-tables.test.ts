@@ -4,6 +4,7 @@ import { getTableConfig, SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { backupColumnTypes } from '@/lib/backup/app-backup';
 
 import { backupTables, tablesInEveryBackup } from './backup-tables';
+import * as books from './books/data/schema';
 import * as feeder from './feeder/data/schema';
 import * as habits from './habits/data/schema';
 import * as health from './health/data/schema';
@@ -32,6 +33,7 @@ describe('backupTables', () => {
         (table) => table !== feeder.feederStatus && table !== feeder.feederOverrides,
       ),
       ...tablesOf(prints),
+      ...tablesOf(books),
     ]) {
       expect(listed).toContain(getTableName(table));
     }
