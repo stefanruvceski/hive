@@ -66,6 +66,18 @@ it('sends to the reader it found, once, with progress, and closes', async () => 
   expect(screen.getByText('Seobe is on the Picco.')).toBeOnTheScreen();
 });
 
+it('explains why an older reader may not open the book, where that can happen', async () => {
+  await renderScreen(<BooksSend id="b1" />);
+  expect(screen.getByTestId('books-send-epub-hint')).toHaveTextContent(/Open Failed.*update/);
+  await screen.unmount();
+  for (const over of [{ format: 'opub' }, { kind: 'picture', format: 'jpg' }] as const) {
+    jest.mocked(useBookItem).mockReturnValue(loaded(item(over)));
+    await renderScreen(<BooksSend id="b1" />);
+    expect(screen.queryByTestId('books-send-epub-hint')).not.toBeOnTheScreen();
+    await screen.unmount();
+  }
+});
+
 it('stops when asked, without a word of failure', async () => {
   const user = await renderScreen(<BooksSend id="b1" />);
   await user.press(screen.getByTestId('books-reader-192.168.1.30'));

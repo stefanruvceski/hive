@@ -49,7 +49,10 @@ function SendBody({ item }: { item: BookItem }) {
         <Going state={send.state} onCancel={send.cancel} />
       ) : (
         <>
-          <OverWifi onSend={send.overWifi} />
+          <OverWifi
+            isEpub={item.kind === 'book' && item.format !== 'opub'}
+            onSend={send.overWifi}
+          />
           <ThroughCloud onSend={send.throughCloud} />
         </>
       )}
@@ -78,7 +81,13 @@ function Going({ state, onCancel }: { state: SendState; onCancel: () => void }) 
   );
 }
 
-function OverWifi({ onSend }: { onSend: (host: string) => void }) {
+type WifiProps = {
+  /** What goes out is an EPUB, which only newer software on the reader opens. */
+  isEpub: boolean;
+  onSend: (host: string) => void;
+};
+
+function OverWifi({ isEpub, onSend }: WifiProps) {
   const readers = useReaders();
   const last = useLastReader().data;
   const isListed = readers.data?.some(({ host }) => host === last);
@@ -126,6 +135,12 @@ function OverWifi({ onSend }: { onSend: (host: string) => void }) {
           onPress={() => void readers.refetch()}
           testID="books-send-again"
         />
+        {isEpub ? (
+          <ThemedText type="footnote" testID="books-send-epub-hint">
+            If the Picco says “Open Failed”, update its software: older versions can’t read EPUB.
+            Until then, send the book through the cloud.
+          </ThemedText>
+        ) : null}
       </Group>
       <Group title="By address">
         <Field

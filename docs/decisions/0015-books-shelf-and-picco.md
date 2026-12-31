@@ -26,6 +26,7 @@ The maintainer reads on a BOOX Picco, a small e-reader that is filled from BOOX'
 
 ## Not done
 
+- **BOOX's own book format (OPUB) over Wi-Fi.** BOOX's app turns an EPUB into one before it sends it, with an engine of its own. Hive sends the EPUB. Older software on the reader answers that with "Open Failed", as the maintainer's Picco did on 2026-12-31; press reports say 1.1 and later open it. The Send screen says to update. Through the cloud, Hive asks BOOX's server for the OPUB.
 - **Fonts.** The reader takes only fonts already drawn as pictures (`.ofont`). booxtiles.com does it in a browser.
 - **Setting up a new reader** (binding it with its QR code, joining the first Wi-Fi over Bluetooth) and its firmware. For that BOOX's app is needed once.
 - **Seeing or deleting what is on the reader.** It has no way to ask.
