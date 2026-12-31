@@ -8,6 +8,8 @@ import type { HomeSummaryResult } from '@/utils/home-summary';
 import type { TypedAction } from '@/utils/typed-action';
 import type { WeekReporter } from '@/utils/week-report';
 
+import { useBooksHomeSummary } from './books/data/home-summary';
+import { booksSearchRows } from './books/data/search-rows';
 import { useFeederHomeSummary } from './feeder/data/home-summary';
 import { feederSearchRows } from './feeder/data/search-rows';
 import { useFeederTypedActions } from './feeder/data/typed-actions';
@@ -230,5 +232,30 @@ export const hiveModules: readonly HiveModule[] = [
     tint: 'prints',
     group: 'creative',
     href: '/prints',
+  },
+  {
+    id: 'books',
+    title: 'Books',
+    description: 'Your books, and everything your Picco e-reader shows.',
+    icon: { ios: 'book', android: 'menu_book', web: 'menu_book' },
+    tint: 'books',
+    group: 'creative',
+    href: '/books',
+    useHomeSummary: useBooksHomeSummary,
+    searchRows: booksSearchRows,
+    quickActions: [
+      {
+        id: 'books-store',
+        label: 'Picco Bookstore',
+        icon: { ios: 'books.vertical', android: 'local_library', web: 'local_library' },
+        href: '/books/store',
+      },
+      {
+        id: 'books-todos',
+        label: 'To-dos on the Picco',
+        icon: { ios: 'checklist', android: 'checklist', web: 'checklist' },
+        href: '/books/todos',
+      },
+    ],
   },
 ];

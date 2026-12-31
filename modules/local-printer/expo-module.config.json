@@ -1,6 +1,9 @@
 {
   "platforms": ["android"],
   "android": {
-    "modules": ["com.ruvceski.hive.localprinter.LocalPrinterModule"]
+    "modules": [
+      "com.ruvceski.hive.localprinter.LocalPrinterModule",
+      "com.ruvceski.hive.localprinter.LocalReaderModule"
+    ]
   }
 }

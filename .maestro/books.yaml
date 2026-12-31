@@ -1,0 +1,68 @@
+# Books: opens from its Home card and walks through what works without a reader, an account or a file:
+# the empty shelf, a to-do for the Picco, the countdowns, a catalog address that is not one and the
+# account's form. Maestro cannot drive the file picker or share a file to Hive, and sending needs a
+# real Picco, so those are covered by Jest.
+appId: com.ruvceski.hive.dev
+tags:
+  - books
+---
+- launchApp
+- tapOn:
+    id: 'home-open-books'
+- assertVisible:
+    id: 'books-screen'
+- assertVisible:
+    id: 'books-add'
+- tapOn:
+    id: 'books-menu'
+- tapOn:
+    id: 'books-to-todos'
+- assertVisible:
+    id: 'books-todos-connect'
+- tapOn:
+    id: 'books-todos-add'
+- inputText: 'Read a chapter'
+- tapOn:
+    id: 'books-todo-save'
+- assertVisible: 'Read a chapter'
+- tapOn: 'Read a chapter'
+- tapOn:
+    id: 'books-todo-delete'
+- assertNotVisible: 'Read a chapter'
+- tapOn:
+    id: 'books-todos-back'
+- tapOn:
+    id: 'books-menu'
+- tapOn:
+    id: 'books-to-countdowns'
+- assertVisible:
+    id: 'books-countdowns-screen'
+- tapOn:
+    id: 'books-countdowns-back'
+- tapOn:
+    id: 'books-menu'
+- tapOn:
+    id: 'books-to-catalogs'
+- tapOn:
+    id: 'books-catalogs-url'
+- inputText: 'ftp://nowhere'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'books-catalogs-add'
+- tapOn:
+    id: 'books-catalogs-add'
+- assertVisible:
+    id: 'books-catalogs-error'
+- tapOn:
+    id: 'books-catalogs-back'
+- tapOn:
+    id: 'books-menu'
+- tapOn:
+    id: 'books-to-account'
+- assertVisible:
+    id: 'books-account-page'
+- tapOn:
+    id: 'books-account-back'
+- assertVisible:
+    id: 'books-screen'

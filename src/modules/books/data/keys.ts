@@ -1,0 +1,20 @@
+// Every query key of Books comes from here (07 §1).
+export const booksKeys = {
+  all: ['books'] as const,
+  items: () => [...booksKeys.all, 'items'] as const,
+  sends: () => [...booksKeys.all, 'sends'] as const,
+  sendsOf: (itemId: string) => [...booksKeys.sends(), itemId] as const,
+  readers: () => [...booksKeys.all, 'readers'] as const,
+  prefs: () => [...booksKeys.all, 'prefs'] as const,
+  /** What BOOX says: never needed to read or to send over Wi-Fi. */
+  account: () => [...booksKeys.all, 'account'] as const,
+  devices: () => [...booksKeys.all, 'devices'] as const,
+  todos: () => [...booksKeys.all, 'todos'] as const,
+  countdowns: () => [...booksKeys.all, 'countdowns'] as const,
+  store: () => [...booksKeys.all, 'store'] as const,
+  storeBooks: (search: { category: number } | { words: string }) =>
+    [...booksKeys.store(), 'books', search] as const,
+  storePictures: () => [...booksKeys.store(), 'pictures'] as const,
+  catalogs: () => [...booksKeys.all, 'catalogs'] as const,
+  catalog: (id: string, url: string | null) => [...booksKeys.all, 'catalog', id, url] as const,
+};

@@ -158,7 +158,7 @@ export type RemoteRequest = {
   timeoutMs?: number;
   /** Send and keep the host's cookies: only for a sign-in that needs them. */
   cookies?: boolean;
-  /** Ends the request when a query no longer needs it. */
+  /** Ends the request when a query no longer needs it; `timeoutMs` counts all the same. */
   signal?: AbortSignal;
   maxBytes?: number;
 };
@@ -185,11 +185,12 @@ export async function remote(url: string, request: RemoteRequest = {}): Promise<
   if (parsed.protocol !== 'https:') throw new BlockedUrlError();
   const form = typeof request.body === 'object';
   const method = request.method ?? 'GET';
+  const limit = AbortSignal.timeout(request.timeoutMs ?? 30_000);
   const response = await fetch(url, {
     method,
     credentials: request.cookies ? 'include' : 'omit',
     redirect: request.cookies ? 'follow' : 'error',
-    signal: request.signal ?? AbortSignal.timeout(request.timeoutMs ?? 30_000),
+    signal: request.signal ? AbortSignal.any([request.signal, limit]) : limit,
     headers: {
       ...(form ? { 'Content-Type': 'application/x-www-form-urlencoded' } : {}),
       ...request.headers,

@@ -9,9 +9,18 @@
 // itself), `core_error_log` (what went wrong on this phone) `health_syncs` (when this phone last
 // asked each service), `health_timers` (a workout going on right now), `feeder_status` (what the
 // feeder said last) and `feeder_overrides` (one-day changes the feeder has right now: an old copy
-// could change its schedule wrongly).
+// could change its schedule wrongly). The files of Books and the pictures of Prints are not in a
+// backup either: only what is known about them.
 import { coreBusinesses, homeApps, homeGroups } from '@/lib/db/schema';
 
+import {
+  booksCatalogs,
+  booksCountdowns,
+  booksItems,
+  booksPrefs,
+  booksSends,
+  booksTodos,
+} from './books/data/schema';
 import { feederLog, feederPrefs, feederPresets } from './feeder/data/schema';
 import {
   habitsCompletions,
@@ -118,6 +127,12 @@ export const backupTables = [
   feederLog,
   printsPrinters,
   printsJobs,
+  booksPrefs,
+  booksItems,
+  booksSends,
+  booksTodos,
+  booksCountdowns,
+  booksCatalogs,
 ] as const;
 
 /**

@@ -44,6 +44,16 @@ internal object HttpPost {
     return readExactly(input, sized(length.toIntOrNull()))
   }
 
+  /** Only how it ended: for a device whose answer has nothing else to say. */
+  fun readResult(input: InputStream): Int {
+    var status: Int
+    do {
+      status = readStatus(input)
+      readHeaders(input)
+    } while (status in 100..199)
+    return status
+  }
+
   private fun readStatus(input: InputStream): Int {
     val parts = readLine(input).split(" ")
     if (!parts[0].startsWith("HTTP/1.")) throw BadAnswerException("This is not an HTTP answer")

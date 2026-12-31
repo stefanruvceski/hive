@@ -56,6 +56,24 @@ const healthPermissions = [
 ];
 
 /**
+ * What Share → Hive takes: pictures for Prints, books for the shelf in Books. Downloads often come
+ * without a type of their own (`octet-stream`), and Books looks into the file anyway.
+ */
+const sharedTypes = [
+  'image/*',
+  'application/epub+zip',
+  'application/x-mobipocket-ebook',
+  'application/vnd.amazon.ebook',
+  'application/vnd.amazon.mobi8-ebook',
+  'application/x-fictionbook+xml',
+  'application/vnd.comicbook+zip',
+  'application/x-cbz',
+  'text/markdown',
+  'text/html',
+  'application/octet-stream',
+];
+
+/**
  * The home-screen widgets, drawn in src/modules/health/widgets/ and src/modules/feeder/widgets/. A
  * widget someone has placed is found by its name: never rename one.
  */
@@ -176,15 +194,15 @@ export default ({ config: base }: ConfigContext): ExpoConfig => ({
         microphonePermission: false,
       },
     ],
-    // Share → Hive in a photo app opens the photos in Prints (src/app/+native-intent.ts). Android
-    // only, like printing.
+    // Share → Hive opens photos in Prints and puts books on the shelf (src/app/+native-intent.ts).
+    // Android only, like printing.
     [
       'expo-sharing',
       {
         android: {
           enabled: true,
-          singleShareMimeTypes: ['image/*'],
-          multipleShareMimeTypes: ['image/*'],
+          singleShareMimeTypes: sharedTypes,
+          multipleShareMimeTypes: sharedTypes,
         },
       },
     ],

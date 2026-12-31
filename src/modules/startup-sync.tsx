@@ -8,6 +8,8 @@ import { optimizeDb } from '@/lib/db/client';
 import { takeDailySnapshot } from '@/lib/db/snapshots';
 import { logAppError } from '@/lib/error-log';
 
+import { tidyBooks } from './books/data/shelf-queries';
+import { BooksStartupSync } from './books/startup-sync';
 import { FeederStartupSync } from './feeder/startup-sync';
 import { HabitsStartupSync } from './habits/startup-sync';
 import { HealthStartupSync } from './health/startup-sync';
@@ -32,6 +34,11 @@ function upkeep() {
   } catch (error) {
     logAppError('prints-tidy', error);
   }
+  try {
+    tidyBooks();
+  } catch (error) {
+    logAppError('books-tidy', error);
+  }
   takeDailySnapshot().catch((error: unknown) => logAppError('snapshot', error));
 }
 
@@ -44,8 +51,8 @@ function optimize() {
 }
 
 /**
- * Renders nothing. Each app's own sync, plus the day's copy of the database and the pictures of prints
- * whose time is over.
+ * Renders nothing. Each app's own sync, plus the day's copy of the database, the pictures of prints
+ * whose time is over and files no book has any more.
  */
 export function StartupSync() {
   const today = useToday();
@@ -70,6 +77,8 @@ export function StartupSync() {
       <WalletStartupSync />
       <SplitStartupSync />
       <FeederStartupSync />
+      {/* Before Prints, which takes the pictures of a share and forgets the rest. */}
+      <BooksStartupSync />
       <PrintsStartupSync />
     </>
   );
