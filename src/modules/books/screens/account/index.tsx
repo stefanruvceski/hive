@@ -70,8 +70,12 @@ function Connect() {
       </ThemedText>
       <Group title="1. Ask for a code">
         <ThemedText type="footnote">
-          On BOOX’s page, choose to sign in with a code, enter your email and pass the check. Then
-          come back here: don’t type the code there, it works only once.
+          On a phone BOOX’s page only offers its app. Open the browser’s menu, turn on “Desktop
+          site” and tap Profile at the bottom left. Or open booxtiles.com/login on a computer.
+        </ThemedText>
+        <ThemedText type="footnote">
+          Enter your email, tick the box at the bottom and tap “Get code”. Then come back here with
+          the code from the email: don’t type it there, it works only once.
         </ThemedText>
         <TextButton
           label="Open booxtiles.com"
