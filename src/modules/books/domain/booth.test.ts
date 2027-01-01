@@ -5,13 +5,13 @@ import {
   boothBook,
   type BoothPage,
   drawBoothPage,
-  fitWords,
   fitPrompt,
   ROUNDS,
   samplePage,
   SHOTS,
 } from './booth';
 import { type BoothKind, boothPrompts } from './booth-prompts';
+import { fitWords } from './words';
 
 /** Numbers that look random and are the same for the same seed. */
 function dice(seed: number): () => number {

@@ -12,14 +12,27 @@ const UNITS = 1000;
 
 /** The text as it can be drawn: in capitals, without the signs there is no drawing of. */
 export const drawable = (text: string): string =>
-  [...text.toLocaleUpperCase('sr-Latn')]
+  [...text.replace(/[’‘ʼ]/g, "'").toLocaleUpperCase('sr-Latn')]
     .map((letter) => (letters[letter] ? letter : (plain(letter) ?? '')))
     .join('')
     .replace(/\s+/g, ' ')
     .trim();
 
-/** É is drawn as E. */
+/** Serbian in Cyrillic, letter by letter, and what Russian has besides. */
+const LATIN: Record<string, string> = {
+  ...Object.fromEntries(
+    [...'АБВГДЂЕЖЗИЈКЛМНОПРСТЋУФХЦЧШЙЫЭ'].map((from, i) => [
+      from,
+      'ABVGDĐEŽZIJKLMNOPRSTĆUFHCČŠJIE'.charAt(i),
+    ]),
+  ),
+  ...{ Љ: 'LJ', Њ: 'NJ', Џ: 'DŽ', Ё: 'JO', Щ: 'ŠČ', Ю: 'JU', Я: 'JA', Ъ: '', Ь: '' },
+};
+
+/** É is drawn as E, and Ћ as Ć. */
 function plain(letter: string): string | null {
+  const latin = LATIN[letter];
+  if (latin !== undefined) return latin;
   const base = letter.normalize('NFD').charAt(0);
   return letters[base] ? base : null;
 }

@@ -1,9 +1,10 @@
 // A photo booth run from the back of a phone: the e-reader sits under the camera and tells the people in
 // front of it what to do, one page a photo. Every page is a picture, drawn here. Pure; tested in
 // booth.test.ts. The words on the pages are in Serbian (ADR 0019).
-import { drawable, inkLetters, layLetters, type Outlines, type Paper } from '@/utils/letters';
+import { inkLetters, type Outlines, type Paper } from '@/utils/letters';
 
 import { type BoothKind, boothPrompts } from './booth-prompts';
+import { type Box, fitWords, write } from './words';
 
 /** The shape of a page with white around it, as in ghost.ts: it fills the reader's page. */
 export const BOOTH = { width: 480, height: 640 } as const;
@@ -67,71 +68,6 @@ export function samplePage(turn: number, roll: Roll): BoothPage {
     shot === SHOTS - 1 ? 'serious' : (kinds[Math.floor(roll() * kinds.length)] ?? 'pose');
   const from = boothPrompts[kind];
   return { kind: 'shot', round: 0, shot, prompt: from[Math.floor(roll() * from.length)] ?? '' };
-}
-
-/** Between the foot of one line and the top of the next, in heights of a capital. */
-const GAP = 0.2;
-
-type Box = { left: number; top: number; width: number; height: number };
-/** In heights of a capital: how wide a line is, how far a Č rises and a comma hangs. */
-type Line = { text: string; width: number; rise: number; drop: number };
-
-function measured(text: string): Line {
-  const { loops, width } = layLetters(text, 1);
-  const ups = loops.flatMap((loop) => loop.filter((_, i) => i % 2 === 1));
-  return { text, width, rise: Math.max(1, ...ups), drop: Math.max(0, -Math.min(0, ...ups)) };
-}
-
-/** From a line's foot to the top of the next one: a comma hangs into it. */
-const under = ({ drop }: Line) => Math.max(GAP, drop + 0.05);
-
-const heightOf = (lines: readonly Line[]) =>
-  lines.reduce((sum, line, i) => sum + line.rise + (i < lines.length - 1 ? under(line) : 0), 0);
-
-/**
- * The largest capitals with which the words fit, broken only between words: every way to break them is
- * tried. Among equals the fewest lines win, then the ones most alike in width.
- */
-export function fitWords(
-  text: string,
-  { width, height }: Pick<Box, 'width' | 'height'>,
-  most: number,
-): { size: number; lines: Line[] } {
-  const words = drawable(text).split(' ');
-  let best = { size: 0, lines: [] as Line[], narrowest: 0 };
-  for (let breaks = 0; breaks < 1 << (words.length - 1); breaks += 1) {
-    const texts = [words[0] ?? ''];
-    for (let at = 1; at < words.length; at += 1) {
-      if (breaks & (1 << (at - 1))) texts.push(words[at] ?? '');
-      else texts[texts.length - 1] += ` ${words[at] ?? ''}`;
-    }
-    const lines = texts.map(measured);
-    const widths = lines.map((line) => line.width);
-    const size = Math.floor(Math.min(most, width / Math.max(...widths), height / heightOf(lines)));
-    const narrowest = Math.min(...widths);
-    const isBetter =
-      size > best.size ||
-      (size === best.size &&
-        (lines.length < best.lines.length ||
-          (lines.length === best.lines.length && narrowest > best.narrowest)));
-    if (isBetter) best = { size, lines, narrowest };
-  }
-  return { size: best.size, lines: best.lines };
-}
-
-/** Writes the words into the box, in its middle. */
-function write(paper: Paper, text: string, box: Box, most: number, tone = 0) {
-  const { size, lines } = fitWords(text, box, most);
-  let top = box.top + (box.height - heightOf(lines) * size) / 2;
-  for (const line of lines) {
-    const foot = top + line.rise * size;
-    inkLetters(paper, layLetters(line.text, size).loops, {
-      x: box.left + (box.width - line.width * size) / 2,
-      y: foot,
-      tone,
-    });
-    top = foot + under(line) * size;
-  }
 }
 
 /** An arrow pointing up, its foot at 0 and as wide as it is high. */

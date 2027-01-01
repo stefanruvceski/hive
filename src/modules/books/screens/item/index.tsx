@@ -152,6 +152,13 @@ function Actions({ item }: { item: BookItem }) {
         onPress={() => router.push({ pathname: '/books/details/[id]', params: { id } })}
         testID="books-item-details"
       />
+      {hasFile && item.kind === 'book' ? (
+        <LinkRow
+          title="Cover on the lock screen"
+          onPress={() => router.push({ pathname: '/books/jacket/[id]', params: { id } })}
+          testID="books-item-jacket"
+        />
+      ) : null}
       {hasFile ? (
         <LinkRow
           title="Share the file"

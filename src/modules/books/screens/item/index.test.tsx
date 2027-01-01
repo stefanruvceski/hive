@@ -48,6 +48,11 @@ it('shows a book, moves it along and sends it', async () => {
     pathname: '/books/details/[id]',
     params: { id: 'b1' },
   });
+  await user.press(screen.getByTestId('books-item-jacket'));
+  expect(router.push).toHaveBeenLastCalledWith({
+    pathname: '/books/jacket/[id]',
+    params: { id: 'b1' },
+  });
 });
 
 it('says how it was sent, and asks BOOX only while something waits', async () => {
