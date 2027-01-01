@@ -42,6 +42,8 @@ it('connects with the code from the email, never asking for a password', async (
   const user = await renderScreen(<BooksAccount />);
   await user.press(screen.getByRole('button', { name: 'Open booxtiles.com' }));
   expect(openBrowserAsync).toHaveBeenCalledWith('https://www.booxtiles.com/login');
+  // Without it a phone never gets to the sign-in, only to a page that offers BOOX's app.
+  expect(screen.getByText(/Desktop site/)).toBeOnTheScreen();
   expect(screen.queryByLabelText(/password/i)).not.toBeOnTheScreen();
 
   await user.press(screen.getByRole('button', { name: 'Connect' }));
