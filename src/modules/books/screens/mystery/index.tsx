@@ -1,4 +1,3 @@
-import { router, useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -13,6 +12,7 @@ import { Spacing } from '@/constants/theme';
 
 import { NewCase } from './components/new-case';
 import { People } from './components/people';
+import { useMaking } from '../../components/use-making';
 import { type Player, useMakeMystery } from '../../data/mystery-queries';
 import { forgetPhoto } from '../../data/photo';
 import { booksErrorText, isCanceled } from '../../domain/errors';
@@ -27,7 +27,8 @@ export function BooksMystery() {
   const [choice, setChoice] = useState<Choice>('mile');
   const [written, setWritten] = useState<MysteryCase | null>(null);
   const mystery = choice === 'new' ? written : mysteryCases[choice];
-  const { making, error, make, cancel } = useMaking();
+  const { mutate, error } = useMakeMystery();
+  const { making, make, cancel } = useMaking(mutate);
   const photos = useRef<string[]>([]);
   // The photos of friends go with the screen; the book has its own.
   useEffect(() => () => photos.current.forEach(forgetPhoto), []);
@@ -73,7 +74,7 @@ export function BooksMystery() {
           <PrimaryButton
             label="Put it on the Picco"
             disabled={missing !== null}
-            onPress={() => mystery && make(mystery, players)}
+            onPress={() => mystery && make({ mystery, players })}
             testID="books-mystery-make"
           />
         </>
@@ -94,38 +95,6 @@ function whatIsMissing(players: readonly Player[], mystery: MysteryCase | null):
   if (names.includes('')) return 'Everyone needs a name.';
   if (new Set(names).size < names.length) return 'Two people have the same name.';
   return mystery ? null : 'Get the new case first.';
-}
-
-/** How far the book is, null when none is being made; leaving the screen stops it. */
-function useMaking() {
-  const { mutate, error } = useMakeMystery();
-  const focused = useIsFocused();
-  const busy = useRef(false);
-  const stop = useRef<AbortController | null>(null);
-  const [making, setMaking] = useState<number | null>(null);
-  useEffect(() => () => stop.current?.abort(), []);
-  useEffect(() => {
-    // The Send screen opens over this one: a tap meanwhile would make a second book.
-    if (focused) busy.current = false;
-  }, [focused]);
-  const make = (mystery: MysteryCase, players: readonly Player[]) => {
-    if (busy.current) return;
-    busy.current = true;
-    const { signal } = (stop.current = new AbortController());
-    setMaking(0);
-    mutate(
-      { mystery, players, signal, onProgress: setMaking },
-      {
-        // Not in place of this screen: another case with the same people is one tap away.
-        onSuccess: (id) => router.push({ pathname: '/books/send/[id]', params: { id } }),
-        onError: () => {
-          busy.current = false;
-        },
-        onSettled: () => setMaking(null),
-      },
-    );
-  };
-  return { making, error, make, cancel: () => stop.current?.abort() };
 }
 
 const styles = StyleSheet.create({

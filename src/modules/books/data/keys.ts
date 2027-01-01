@@ -14,6 +14,8 @@ export const booksKeys = {
   countdowns: () => [...booksKeys.all, 'countdowns'] as const,
   /** Only whether Claude can be asked from here. */
   claude: () => [...booksKeys.all, 'claude'] as const,
+  /** A page of the photo booth to look at, one for every tap. */
+  boothPage: (turn: number) => [...booksKeys.all, 'booth-page', turn] as const,
   store: () => [...booksKeys.all, 'store'] as const,
   storeBooks: (search: { category: number } | { words: string }) =>
     [...booksKeys.store(), 'books', search] as const,
