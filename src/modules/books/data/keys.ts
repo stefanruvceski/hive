@@ -12,6 +12,8 @@ export const booksKeys = {
   devices: () => [...booksKeys.all, 'devices'] as const,
   todos: () => [...booksKeys.all, 'todos'] as const,
   countdowns: () => [...booksKeys.all, 'countdowns'] as const,
+  /** Only whether Claude can be asked from here. */
+  claude: () => [...booksKeys.all, 'claude'] as const,
   store: () => [...booksKeys.all, 'store'] as const,
   storeBooks: (search: { category: number } | { words: string }) =>
     [...booksKeys.store(), 'books', search] as const,

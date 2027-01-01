@@ -79,6 +79,7 @@ it('leads to everything the reader can show', async () => {
     ['store', '/books/store'],
     ['wallpapers', '/books/wallpapers'],
     ['ghost', '/books/ghost'],
+    ['mystery', '/books/mystery'],
     ['trainer', '/health/pocket'],
     ['catalogs', '/books/catalogs'],
     ['web', '/books/web'],
