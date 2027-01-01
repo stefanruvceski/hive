@@ -5,7 +5,9 @@
 // One file holds: a head, the page at 2 bits a pixel, a small grey copy for the gallery, three PNGs,
 // and a few words about it. Everything has a fixed size but the PNGs, so the parts that never change
 // are kept as they are, and only the numbers that depend on the PNGs are filled in.
-import { encodeGreyPng, type GreyPicture } from './png';
+import { encodeGreyPng } from '@/utils/grey-png';
+
+import type { GreyPicture } from './png';
 
 /** The reader's screen. */
 export const SCREEN = { width: 480, height: 800 } as const;

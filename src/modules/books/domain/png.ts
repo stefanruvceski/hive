@@ -1,6 +1,6 @@
-// PNG as grey pixels, in and out. The phone hands over a finished picture as a PNG; Hermes has no way to
+// A PNG as grey pixels. The phone hands over a finished picture as a PNG; Hermes has no way to
 // look into one. Only what the phone itself writes: 8 bits, not interlaced. Pure; tested in png.test.ts.
-import { unzlibSync, zlibSync } from 'fflate';
+import { unzlibSync } from 'fflate';
 
 import { BookError } from './problems';
 
@@ -113,53 +113,4 @@ export function decodePng(bytes: Uint8Array): GreyPicture {
     }
   }
   return { width, height, grey, alpha: solid ? null : alpha };
-}
-
-let crcTable: Uint32Array | null = null;
-function crc(bytes: Uint8Array): number {
-  crcTable ??= Uint32Array.from({ length: 256 }, (_, start) => {
-    let value = start;
-    for (let bit = 0; bit < 8; bit += 1)
-      value = value & 1 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
-    return value;
-  });
-  let value = 0xffffffff;
-  for (const byte of bytes) value = (crcTable[(value ^ byte) & 0xff] ?? 0) ^ (value >>> 8);
-  return (value ^ 0xffffffff) >>> 0;
-}
-
-function chunk(name: string, data: Uint8Array): Uint8Array {
-  const all = new Uint8Array(12 + data.length);
-  const view = viewOf(all);
-  view.setUint32(0, data.length);
-  for (let at = 0; at < 4; at += 1) all[4 + at] = name.charCodeAt(at);
-  all.set(data, 8);
-  view.setUint32(8 + data.length, crc(all.subarray(4, 8 + data.length)));
-  return all;
-}
-
-/** A grey PNG, 8 bits. */
-export function encodeGreyPng(width: number, height: number, grey: Uint8Array): Uint8Array {
-  const about = new Uint8Array(13);
-  const view = viewOf(about);
-  view.setUint32(0, width);
-  view.setUint32(4, height);
-  about[8] = 8;
-  const rows = new Uint8Array((width + 1) * height);
-  for (let y = 0; y < height; y += 1) {
-    rows.set(grey.subarray(y * width, (y + 1) * width), y * (width + 1) + 1);
-  }
-  const pieces = [
-    Uint8Array.from(SIGNATURE),
-    chunk('IHDR', about),
-    chunk('IDAT', zlibSync(rows)),
-    chunk('IEND', new Uint8Array()),
-  ];
-  const all = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));
-  let at = 0;
-  for (const piece of pieces) {
-    all.set(piece, at);
-    at += piece.length;
-  }
-  return all;
 }

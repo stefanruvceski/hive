@@ -1,6 +1,6 @@
 // The Markdown people write notes in: headings, paragraphs, lists, quotes, code, emphasis. Pure; tested
 // in markdown.test.ts. The result goes through `toChapters`, which keeps only clean tags.
-import { escapeXml } from './xml';
+import { escapeXml } from '@/utils/escape-xml';
 
 /**
  * Marks inside a line. Code first, so what is in it is left alone. Each reaches only so far: a mark that

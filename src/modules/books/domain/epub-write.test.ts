@@ -1,7 +1,8 @@
 import { strFromU8, unzipSync } from 'fflate';
 
+import { EpubWriter } from '@/utils/epub-write';
+
 import { readEpub } from './epub-read';
-import { EpubWriter } from './epub-write';
 import { joined, sourceOf } from './testing/bytes';
 import { find, parseXml, textOf } from './xml';
 
@@ -34,6 +35,8 @@ it('makes a book another reader opens: contents, pictures, cover', async () => {
   expect(strFromU8(file.subarray(30, 58))).toBe('mimetypeapplication/epub+zip');
   const chapter = parseXml(strFromU8(files['OEBPS/c2.xhtml'] ?? new Uint8Array()));
   expect(textOf(find(chapter, 'body'))).toBe('Čitaj.');
+  const untitled = parseXml(strFromU8(files['OEBPS/c1.xhtml'] ?? new Uint8Array()));
+  expect(textOf(find(untitled, 'title'))).toBe('1');
   // The chapter without a title is in the book, not in its contents.
   const contents = parseXml(strFromU8(files['OEBPS/toc.ncx'] ?? new Uint8Array()));
   expect(textOf(find(contents, 'navmap'))).toBe('Glava 1 & 2');
@@ -48,6 +51,21 @@ it('gives the same bytes for the same book, and always a contents page', () => {
   expect(write(build)).toEqual(file);
   const contents = strFromU8(unzipSync(file)['OEBPS/nav.xhtml'] ?? new Uint8Array());
   expect(contents).toContain('<a href="c1.xhtml">Rat &amp; mir</a>');
+});
+
+it('puts full pages one after the other in one chapter, a picture twice when asked', () => {
+  const file = write((writer) => {
+    const [a, b] = [writer.addPicture(jpg, 'jpg'), writer.addPicture(jpg, 'jpg')];
+    writer.addFrames([a, b, a]);
+  });
+  const files = unzipSync(file);
+  const chapter = strFromU8(files['OEBPS/c1.xhtml'] ?? new Uint8Array());
+  expect([...chapter.matchAll(/src="([^"]+)"/g)].map(([, name]) => name)).toEqual([
+    'p1.jpg',
+    'p2.jpg',
+    'p1.jpg',
+  ]);
+  expect(Object.keys(files).filter((name) => name.endsWith('.jpg'))).toHaveLength(2);
 });
 
 it('lets each piece go as it comes', () => {
