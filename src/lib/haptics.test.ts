@@ -6,10 +6,10 @@ import {
   selectionAsync,
 } from 'expo-haptics';
 
-import { doneHaptic, failHaptic, liftHaptic, tapHaptic } from './haptics';
+import { doneHaptic, failHaptic, knockHaptic, liftHaptic, tapHaptic } from './haptics';
 
 jest.mock('expo-haptics', () => ({
-  ImpactFeedbackStyle: { Light: 'light' },
+  ImpactFeedbackStyle: { Light: 'light', Heavy: 'heavy' },
   impactAsync: jest.fn(() => Promise.resolve()),
   NotificationFeedbackType: { Success: 'success', Error: 'error' },
   notificationAsync: jest.fn(() => Promise.resolve()),
@@ -33,6 +33,12 @@ describe('haptics', () => {
       [NotificationFeedbackType.Success],
       [NotificationFeedbackType.Error],
     ]);
+  });
+
+  it('knocks as hard as it can', () => {
+    knockHaptic();
+
+    expect(impactAsync).toHaveBeenCalledWith(ImpactFeedbackStyle.Heavy);
   });
 
   it('swallows a device without haptics', async () => {

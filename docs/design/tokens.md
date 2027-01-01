@@ -180,6 +180,9 @@ drawn in its own lane so color is never the only sign:
 
 The 3D figure has one set of colors for both themes (`FigureColors`), like a photograph.
 
+The bomb game in Books has one set for both themes too (`BombColors`), like a board game: the toy's ink
+and keys, its spark, and six wire colors that are told apart by name at the table.
+
 Icon tiles are tinted, not filled: dark = navy gradient `#1D2A47 → #111A2E`, light = white gradient
 `#FFFFFF → #F1F5F9`; the glyph and a 1 px border (tint at ~27 % alpha) carry the app color. No app may
 use the accent teal as its tint (it would read as "selected").

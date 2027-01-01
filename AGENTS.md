@@ -4,7 +4,7 @@ Hive is an Expo / React Native app (iOS + Android only — web is not a target) 
 Expo Router and TypeScript. It is a home for mini-apps ("modules": Health, Habits, Money, Wallet,
 Books…) that keep all data on the phone in SQLite ([ADR 0001](docs/decisions/0001-modules-sqlite-native-only.md)).
 It is developed by people and AI agents together; these rules apply to both. **All repo and GitHub
-content is in English** (code, docs, commits, issues, PRs, comments), except live chat, the [mystery cases](docs/decisions/0017-books-murder-mystery.md), the [photo booth's prompts](docs/decisions/0019-books-photo-booth.md) and the [book of Ključ](docs/decisions/0021-books-the-key.md).
+content is in English** (code, docs, commits, issues, PRs, comments), except live chat, the [mystery cases](docs/decisions/0017-books-murder-mystery.md), the [photo booth's prompts](docs/decisions/0019-books-photo-booth.md), the [book of Ključ](docs/decisions/0021-books-the-key.md) and the [bomb game's manual and the words on its bomb](docs/decisions/0022-books-bomb-squad.md).
 
 **Detailed rulebooks live in [docs/agent-rules/](docs/agent-rules/README.md).** Before working on a
 feature, open the index there and read the files for the domains you'll touch (architecture,

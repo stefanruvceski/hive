@@ -242,6 +242,32 @@ export const Fonts = Platform.select({
   },
 });
 
+/**
+ * The bomb game in Books: a toy with colors of its own in both schemes, like a board game. The wires are
+ * told apart at the table by their names, so each is far from the others.
+ */
+export const BombColors = {
+  ink: '#111827',
+  key: '#F8FAFC',
+  keyPressed: '#CBD5E1',
+  panel: '#94A3B8',
+  spark: '#F59E0B',
+  burst: '#F97316',
+  burstCore: '#FDE047',
+  lampOn: '#FDE047',
+  lampOff: '#475569',
+  display: '#14532D',
+  displayText: '#BBF7D0',
+  wires: {
+    red: '#EF4444',
+    blue: '#3B82F6',
+    yellow: '#FACC15',
+    green: '#22C55E',
+    white: '#FFFFFF',
+    black: '#111827',
+  },
+} as const;
+
 /** Barcodes are always black on white, whatever the color scheme: scanners need the contrast. */
 export const BarcodeColors = { paper: '#FFFFFF', ink: '#000000' } as const;
 
@@ -367,6 +393,30 @@ export const Layout = {
     page: { width: 270, height: 360, radius: 10 },
     /** Ključ: the bar at the top of the board, a photo's corners, the ring of the team on turn. */
     key: { bar: 12, radius: 6, ring: 3, cover: 0.88 },
+    /**
+     * The bomb game: the drawing of the bomb, its clock, and what a thumb presses on it. A key is far
+     * above the smallest touch target on purpose: the hand that presses it shakes.
+     */
+    bomb: {
+      art: 116,
+      burst: 220,
+      clock: 52,
+      name: 30,
+      mark: 22,
+      tab: 48,
+      key: 76,
+      keyText: 26,
+      symbol: 96,
+      face: 168,
+      wire: { row: 56, height: 16, gap: 12 },
+      lamp: 56,
+      switch: { width: 64, height: 88, arrow: 44 },
+      heart: 132,
+      display: 44,
+      answer: 44,
+      radius: 18,
+      border: 2,
+    },
   },
   dock: {
     bottom: 28,

@@ -108,6 +108,34 @@ tags:
 - tapOn:
     id: 'books-menu'
 - tapOn:
+    id: 'books-to-bomb'
+- assertVisible:
+    id: 'books-bomb-number'
+- scrollUntilVisible:
+    element:
+      id: 'books-bomb-level-hard'
+- tapOn:
+    id: 'books-bomb-level-hard'
+- scrollUntilVisible:
+    element:
+      id: 'books-bomb-start'
+- tapOn:
+    id: 'books-bomb-start'
+- assertVisible:
+    id: 'books-bomb-clock'
+- assertVisible:
+    id: 'books-bomb-tab-4'
+- tapOn:
+    id: 'books-bomb-tab-1'
+- assertVisible:
+    id: 'books-bomb-name'
+# A ticking bomb asks before it is left.
+- tapOn:
+    id: 'books-bomb-back'
+- tapOn: 'Leave'
+- tapOn:
+    id: 'books-menu'
+- tapOn:
     id: 'books-to-catalogs'
 - tapOn:
     id: 'books-catalogs-url'
