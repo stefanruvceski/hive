@@ -46,7 +46,9 @@ it('shows today’s workout, makes its book and hands it to Books', async () => 
   const share = typeof route === 'object' ? String(route.params?.share) : '';
   expect(route).toMatchObject({ pathname: '/books/shared/[share]' });
   expect(handedOverBook(share)).toBe('file:///workout.epub');
-  expect(screen.getByTestId('health-pocket-make')).toBeOnTheScreen();
+  // Books is opening: another tap must not make it again under its hands.
+  await user.press(screen.getByTestId('health-pocket-make'));
+  expect(make).toHaveBeenCalledTimes(1);
 });
 
 it('stops when asked, and when the screen is left', async () => {
@@ -55,7 +57,10 @@ it('stops when asked, and when the screen is left', async () => {
   const first = make.mock.calls[0]?.[0].signal;
   await user.press(screen.getByRole('button', { name: 'Cancel' }));
   expect(first.aborted).toBe(true);
-  await act(async () => make.mock.calls[0]?.[1].onSettled());
+  await act(async () => {
+    make.mock.calls[0]?.[1].onError(new Error('Stopped'));
+    make.mock.calls[0]?.[1].onSettled();
+  });
   await user.press(screen.getByTestId('health-pocket-make'));
   const second = make.mock.calls[1]?.[0].signal;
   expect(second.aborted).toBe(false);
@@ -69,8 +74,16 @@ it('takes the next strength day when the asked one has none', async () => {
   expect(await screen.findByText('Upper body')).toBeOnTheScreen();
 });
 
-it('says so when no exercise can be drawn', async () => {
-  jest.mocked(usePocketDrawings).mockReturnValue({ data: undefined, isError: true } as never);
+it('offers to draw again when that failed, and says when there is nothing to draw', async () => {
+  const refetch = jest.fn();
+  jest
+    .mocked(usePocketDrawings)
+    .mockReturnValue({ data: undefined, isError: true, error: new Error('x'), refetch } as never);
+  await renderHealth(<PocketScreen />);
+  await user.press(await screen.findByTestId('health-pocket-drawing-error-retry'));
+  expect(refetch).toHaveBeenCalledTimes(1);
+  await screen.unmount();
+  jest.mocked(usePocketDrawings).mockReturnValue({ data: [], isError: false } as never);
   await renderHealth(<PocketScreen />);
   expect(await screen.findByText(/no drawing for this one/)).toBeOnTheScreen();
 });

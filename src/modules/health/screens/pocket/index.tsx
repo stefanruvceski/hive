@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 
@@ -9,9 +9,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { QueryGate } from '@/components/ui/query-gate';
 import { showSnackbar } from '@/components/ui/snackbar';
 import { TextButton } from '@/components/ui/text-button';
-import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
-import { logAppError } from '@/lib/error-log';
 import { isIsoDate } from '@/utils/iso-date';
 import { handOverBook } from '@/utils/made-book';
 import { firstParam } from '@/utils/route-params';
@@ -46,7 +44,7 @@ export function PocketScreen() {
 
 function Next({ data, from, today }: { data: HealthData; from: string; today: string }) {
   const customs = useCustomExercises();
-  const workout = customs.data && nextPocketWorkout(data, from, listExercises(customs.data));
+  const workout = customs.data && nextPocketWorkout(data, from, listExercises(customs.data), today);
   return (
     <QueryGate queries={[customs]} id="health-pocket-own">
       {workout ? (
@@ -114,33 +112,36 @@ function Workout({ workout, today }: { workout: PocketWorkout; today: string }) 
 /** How far the book is, null when none is being made; leaving the screen stops it. */
 function useMaking(workout: PocketWorkout) {
   const { mutate } = useMakePocketBook();
-  const guard = useSubmitGuard();
+  const focused = useIsFocused();
+  const busy = useRef(false);
   const stop = useRef<AbortController | null>(null);
   const [making, setMaking] = useState<number | null>(null);
   useEffect(() => () => stop.current?.abort(), []);
-  const make = () =>
-    guard((release) => {
-      const { signal } = (stop.current = new AbortController());
-      setMaking(0);
-      mutate(
-        { workout, signal, onProgress: setMaking },
-        {
-          onSuccess: (uri) =>
-            router.push({
-              pathname: '/books/shared/[share]',
-              params: { share: handOverBook(uri) },
-            }),
-          onError: (error) => {
-            if (signal.aborted) return;
-            logAppError('pocket-book', error);
-            showSnackbar({ message: 'Could not make the book. Try again.', tone: 'error' });
-          },
-          onSettled: () => {
-            release();
-            setMaking(null);
-          },
+  useEffect(() => {
+    // Books opens over this screen: a tap meanwhile would make the book again under its hands.
+    if (focused) busy.current = false;
+  }, [focused]);
+  const make = () => {
+    if (busy.current) return;
+    busy.current = true;
+    const { signal } = (stop.current = new AbortController());
+    setMaking(0);
+    mutate(
+      { workout, signal, onProgress: setMaking },
+      {
+        onSuccess: (uri) =>
+          router.push({
+            pathname: '/books/shared/[share]',
+            params: { share: handOverBook(uri) },
+          }),
+        onError: () => {
+          busy.current = false;
+          if (signal.aborted) return;
+          showSnackbar({ message: 'Could not make the book. Try again.', tone: 'error' });
         },
-      );
-    });
+        onSettled: () => setMaking(null),
+      },
+    );
+  };
   return { making, make, cancel: () => stop.current?.abort() };
 }

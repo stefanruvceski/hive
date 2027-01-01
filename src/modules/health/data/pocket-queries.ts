@@ -1,6 +1,13 @@
 // Draws the workout's book for an e-reader, and the same drawings for the screen before it is made.
-import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  type QueryClient,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { Directory, File, Paths } from 'expo-file-system';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 
 import { writeEpubFile } from '@/lib/epub-file';
 import { breathe } from '@/utils/breathe';
@@ -53,7 +60,9 @@ async function drawingsOf(
   await breathe(signal);
   const count = countFor(exercise);
   for (const { width, height, grey } of stage.draw(exercise, kg, turn, count)) {
-    drawings.push(encodeGreyPng(width, height, grey));
+    // Packing it is half the work, so the screen gets a turn in between.
+    await breathe(signal);
+    drawings.push(encodeGreyPng(width, height, grey, 1));
     onDrawn?.(drawings.length / count);
     await breathe(signal);
   }
@@ -85,8 +94,9 @@ const pocketDrawingsQuery = (id: string, kg: number) =>
       }
       return uris;
     },
-    // The same drawing every time.
+    // The same drawing every time. Not kept for long: Android may empty the cache the files are in.
     staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 60_000,
   });
 
 export const usePocketDrawings = (id: string | null, kg: number) =>
@@ -99,56 +109,71 @@ export type MakePocketBook = {
   onProgress: (done: number) => void;
 };
 
+const AWAKE = 'pocket-book';
+
 /** Makes the book and gives the address of its file, which the next one replaces. */
 export function useMakePocketBook() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ workout, signal, onProgress }: MakePocketBook): Promise<string> => {
-      const loaded = await Promise.all(
-        workout.exercises.map(({ figure }) =>
-          figure === null ? null : queryClient.ensureQueryData(exerciseQuery(figure)),
-        ),
-      );
-      const folder = new Directory(Paths.cache, 'pocket-book');
-      if (folder.exists) folder.delete();
-      folder.create({ intermediates: true, idempotent: true });
-      const title = pocketTitle(workout);
-      const about = {
-        id: `urn:hive:workout:${workout.date}`,
-        title,
-        author: 'Hive',
-        language: 'en',
-      };
-      const file = await writeEpubFile(new File(folder, 'workout.epub'), about, async (writer) => {
-        const stage = openStage();
-        writer.addChapter({ title: workout.title, body: titlePage(workout) });
-        let hasCover = false;
-        for (const [index, exercise] of workout.exercises.entries()) {
-          const figure = loaded[index];
-          writer.addChapter({
-            title: exercise.name,
-            body: exercisePage(
-              exercise,
-              figure && exercise.exerciseId === exercise.figure ? figure.steps : [],
-            ),
-          });
-          if (figure) {
-            const drawings = await drawingsOf(stage, figure, figureKg(exercise), signal, (share) =>
-              onProgress((index + share) / workout.exercises.length),
-            );
-            const cover = hasCover ? -1 : coverOf(drawings, figure);
-            hasCover = true;
-            const names = drawings.map((drawing, at) =>
-              writer.addPicture(drawing, 'png', at === cover),
-            );
-            const times = names.length > 1 ? REPETITIONS : 1;
-            writer.addFrames(Array.from({ length: times }, () => names).flat());
-          }
-          const body = turnPage(exercise, workout.exercises[index + 1]);
-          writer.addChapter({ title: null, body });
-        }
-      });
-      return file.uri;
+    mutationFn: async (input: MakePocketBook): Promise<string> => {
+      // A phone that falls asleep stops halfway through.
+      await activateKeepAwakeAsync(AWAKE).catch(() => undefined);
+      try {
+        return await makeBook(queryClient, input);
+      } finally {
+        await deactivateKeepAwake(AWAKE).catch(() => undefined);
+      }
     },
   });
+}
+
+async function makeBook(
+  queryClient: QueryClient,
+  { workout, signal, onProgress }: MakePocketBook,
+): Promise<string> {
+  const loaded = await Promise.all(
+    workout.exercises.map(({ figure }) =>
+      figure === null ? null : queryClient.ensureQueryData(exerciseQuery(figure)),
+    ),
+  );
+  const folder = new Directory(Paths.cache, 'pocket-book');
+  if (folder.exists) folder.delete();
+  folder.create({ intermediates: true, idempotent: true });
+  const title = pocketTitle(workout);
+  const about = {
+    id: `urn:hive:workout:${workout.date}`,
+    title,
+    author: 'Hive',
+    language: 'en',
+  };
+  const file = await writeEpubFile(new File(folder, 'workout.epub'), about, async (writer) => {
+    const stage = openStage();
+    writer.addChapter({ title: workout.title, body: titlePage(workout) });
+    let hasCover = false;
+    for (const [index, exercise] of workout.exercises.entries()) {
+      const figure = loaded[index];
+      writer.addChapter({
+        title: exercise.name,
+        body: exercisePage(
+          exercise,
+          figure && exercise.exerciseId === exercise.figure ? figure.steps : [],
+        ),
+      });
+      if (figure) {
+        const drawings = await drawingsOf(stage, figure, figureKg(exercise), signal, (share) =>
+          onProgress((index + share) / workout.exercises.length),
+        );
+        const cover = hasCover ? -1 : coverOf(drawings, figure);
+        hasCover = true;
+        const names = drawings.map((drawing, at) =>
+          writer.addPicture(drawing, 'png', at === cover),
+        );
+        const times = names.length > 1 ? REPETITIONS : 1;
+        writer.addFrames(Array.from({ length: times }, () => names).flat());
+      }
+      const body = turnPage(exercise, workout.exercises[index + 1]);
+      writer.addChapter({ title: null, body });
+    }
+  });
+  return file.uri;
 }

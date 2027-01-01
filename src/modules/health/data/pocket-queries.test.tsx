@@ -1,3 +1,4 @@
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { strFromU8, unzipSync } from 'fflate';
 
 import { testFiles } from '@/lib/db/testing/fake-expo-file-system';
@@ -9,6 +10,7 @@ import { pocketWorkout } from '../domain/pocket-book';
 import { testData } from '../domain/test-data';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
+jest.mock('expo-keep-awake', () => jest.requireActual('../screens/testing-mocks').mockKeepAwake());
 jest.mock('expo-file-system', () => jest.requireActual('@/lib/db/testing/fake-expo-file-system'));
 
 const BOOK = '/data/cache/pocket-book/workout.epub';
@@ -20,7 +22,10 @@ const plank = { ...squat, name: 'Plank', figure: 'bw-plank', exerciseId: 'bw-pla
 const own = { ...squat, name: 'My <own>', figure: null, exerciseId: 'own-1' };
 const workout = { ...planned, exercises: [squat, plank, own] };
 
-beforeEach(() => testFiles.clear());
+beforeEach(() => {
+  jest.clearAllMocks();
+  testFiles.clear();
+});
 
 it('makes a book whose pages move the figure', async () => {
   expect(others.length).toBeGreaterThan(2);
@@ -28,6 +33,8 @@ it('makes a book whose pages move the figure', async () => {
   const { signal } = new AbortController();
   const uri = await runMutation(useMakePocketBook, { workout, signal, onProgress });
   expect(uri).toBe(`file://${BOOK}`);
+  expect(activateKeepAwakeAsync).toHaveBeenCalledTimes(1);
+  expect(deactivateKeepAwake).toHaveBeenCalledTimes(1);
   const files = unzipSync(
     Uint8Array.from(testFiles.get(BOOK) ?? '', (letter) => letter.charCodeAt(0)),
   );

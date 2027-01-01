@@ -405,39 +405,37 @@ export class InkStage {
     }
   }
 
-  /** From light and distance to ink on paper. */
+  /** From light and distance to ink on paper. It runs over every pixel, so it makes no objects. */
   private ink(): Uint8Array {
-    const { width, height, depth, part, tone, glow } = this;
-    const out = new Uint8Array(width * height);
+    const { width, height, part, tone, glow } = this;
+    const out = new Uint8Array(width * height).fill(WHITE);
     for (let y = 0; y < height; y += 1) {
       for (let x = 0; x < width; x += 1) {
         const i = y * width + x;
         const here = part[i] ?? NOTHING;
-        let line = false;
-        for (const [dx, dy] of [
-          [1, 0],
-          [0, 1],
-          [-1, 0],
-          [0, -1],
-        ] as const) {
-          const nx = x + dx,
-            ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
-          const n = ny * width + nx;
-          const there = part[n] ?? NOTHING;
-          if (here <= SHADOW && there <= SHADOW) continue;
-          if (there !== here || (depth[n] ?? 0) - (depth[i] ?? 0) > STEP) line = true;
-        }
-        if (line) out[i] = BLACK;
-        else if (here === NOTHING) out[i] = WHITE;
-        else if (here === SHADOW) out[i] = LIGHT;
-        else if ((glow[i] ?? 0) > (x + y) % HATCH) out[i] = BLACK;
-        else {
+        if (
+          (x + 1 < width && this.isEdge(i, i + 1, here)) ||
+          (y + 1 < height && this.isEdge(i, i + width, here)) ||
+          (x > 0 && this.isEdge(i, i - 1, here)) ||
+          (y > 0 && this.isEdge(i, i - width, here))
+        ) {
+          out[i] = BLACK;
+        } else if (here === SHADOW) {
+          out[i] = LIGHT;
+        } else if (here > SHADOW) {
           const t = tone[i] ?? 0;
-          out[i] = t < 50 ? BLACK : t < 95 ? DARK : t < 150 ? LIGHT : WHITE;
+          const isHatched = (glow[i] ?? 0) > (x + y) % HATCH;
+          out[i] = isHatched || t < 50 ? BLACK : t < 95 ? DARK : t < 150 ? LIGHT : WHITE;
         }
       }
     }
     return out;
+  }
+
+  /** Whether an outline runs between a pixel and the one beside it. */
+  private isEdge(i: number, beside: number, here: number): boolean {
+    const there = this.part[beside] ?? NOTHING;
+    if (here <= SHADOW && there <= SHADOW) return false;
+    return there !== here || (this.depth[beside] ?? 0) - (this.depth[i] ?? 0) > STEP;
   }
 }

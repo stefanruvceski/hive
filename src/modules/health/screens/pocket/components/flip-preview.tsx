@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { useReducedMotion } from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
+import { ErrorState } from '@/components/ui/error-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { Layout } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -19,7 +20,7 @@ type Props = { figure: string | null; kg: number; name: string };
 export function FlipPreview({ figure, kg, name }: Props) {
   const theme = useTheme();
   const still = useReducedMotion();
-  const { data, isError } = usePocketDrawings(figure, kg);
+  const { data, isError, error, refetch } = usePocketDrawings(figure, kg);
   const [page, setPage] = useState(0);
   const count = data?.length ?? 0;
   useEffect(() => {
@@ -27,7 +28,16 @@ export function FlipPreview({ figure, kg, name }: Props) {
     const timer = setInterval(() => setPage((now) => now + 1), PAGE_MS);
     return () => clearInterval(timer);
   }, [still, count]);
-  if (figure === null || isError || data?.length === 0) {
+  if (isError) {
+    return (
+      <ErrorState
+        error={error}
+        onRetry={() => void refetch()}
+        testID="health-pocket-drawing-error"
+      />
+    );
+  }
+  if (figure === null || data?.length === 0) {
     return <ThemedText type="hint">There is no drawing for this one, only the sets.</ThemedText>;
   }
   return (
@@ -41,6 +51,8 @@ export function FlipPreview({ figure, kg, name }: Props) {
             key={uri}
             source={{ uri }}
             contentFit="contain"
+            // The next version may draw it better, under the same name.
+            cachePolicy="none"
             alt={index === 0 ? `Drawing of ${name}` : undefined}
             style={[styles.page, { opacity: index === page % count ? 1 : 0 }]}
           />

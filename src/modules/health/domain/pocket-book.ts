@@ -2,6 +2,7 @@
 // drawings come from figure/ink.ts. Pure; tested in pocket-book.test.ts.
 import { escapeXml } from '@/utils/escape-xml';
 
+import { analyzeDay } from './analysis';
 import { addDays, dateShort, dayLong } from './days';
 import { type HealthData, planFor } from './health-data';
 import type { ListedExercise } from './library-search';
@@ -32,12 +33,11 @@ export function pocketWorkout(
   const sessions = data.sessionsOn.get(date) ?? [];
   const open = sessions.find((session) => !session.finished);
   if (open) {
-    const exercises = open.exercises
-      .filter((exercise) => !exercise.done)
-      .map(({ id: _id, ...exercise }) => ({
-        ...exercise,
-        figure: find(exercise.exerciseId)?.looksLike ?? null,
-      }));
+    const exercises = open.exercises.flatMap(({ id: _id, ...exercise }): PocketExercise[] => {
+      const sets = exercise.sets.filter((set) => !set.done);
+      if (exercise.done || sets.every((set) => set.warmup)) return [];
+      return [{ ...exercise, sets, figure: find(exercise.exerciseId)?.looksLike ?? null }];
+    });
     return exercises.length > 0 ? { date, title: open.title, exercises } : null;
   }
   const plan = planFor(data, date);
@@ -54,14 +54,19 @@ export function pocketWorkout(
   return exercises.length > 0 ? { date, title: plan.title, exercises } : null;
 }
 
-/** The first workout from `from` on, at most a week ahead. */
+/** The first workout from `from` on that is still to be done, at most a week ahead. */
 export function nextPocketWorkout(
   data: HealthData,
   from: string,
   listed: readonly ListedExercise[],
+  today: string,
 ): PocketWorkout | null {
   for (let days = 0; days < 7; days += 1) {
-    const workout = pocketWorkout(data, addDays(from, days), listed);
+    const date = addDays(from, days);
+    // Done by the watch or checked off by hand; a workout that is going on is not done yet.
+    const isGoing = data.sessionsOn.get(date)?.some((session) => !session.finished);
+    if (!isGoing && analyzeDay(data, date, today).status === 'done') continue;
+    const workout = pocketWorkout(data, date, listed);
     if (workout) return workout;
   }
   return null;

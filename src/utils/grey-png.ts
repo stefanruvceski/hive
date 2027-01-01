@@ -30,8 +30,16 @@ function chunk(name: string, data: Uint8Array): Uint8Array {
   return all;
 }
 
-/** A grey PNG, 8 bits. */
-export function encodeGreyPng(width: number, height: number, grey: Uint8Array): Uint8Array {
+/**
+ * A grey PNG, 8 bits. `level` 1 packs it in half the time and a little less tightly: for many pictures
+ * one after the other, each of which holds up the app.
+ */
+export function encodeGreyPng(
+  width: number,
+  height: number,
+  grey: Uint8Array,
+  level: 1 | 6 = 6,
+): Uint8Array {
   const about = new Uint8Array(13);
   const view = viewOf(about);
   view.setUint32(0, width);
@@ -44,7 +52,7 @@ export function encodeGreyPng(width: number, height: number, grey: Uint8Array): 
   const pieces = [
     Uint8Array.from(SIGNATURE),
     chunk('IHDR', about),
-    chunk('IDAT', zlibSync(rows)),
+    chunk('IDAT', zlibSync(rows, { level })),
     chunk('IEND', new Uint8Array()),
   ];
   const all = new Uint8Array(pieces.reduce((sum, piece) => sum + piece.length, 0));

@@ -119,7 +119,7 @@ function PlanOfDay({ data, day, verdict, today }: PlanOfDayProps) {
           testID="health-day-start"
         />
       ) : null}
-      {strength && date >= today && !session?.finished ? (
+      {strength && date >= today && status !== 'done' && !session?.finished ? (
         <TextButton
           label="Take it on the e-reader"
           align="start"
