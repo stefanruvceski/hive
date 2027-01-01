@@ -235,9 +235,10 @@ export const hiveModules: readonly HiveModule[] = [
   },
   {
     id: 'books',
-    title: 'Books',
-    description: 'Your books, and everything your Picco e-reader shows.',
-    icon: { ios: 'book', android: 'menu_book', web: 'menu_book' },
+    title: 'Picco',
+    description: 'Books, games and everything else for your e-reader.',
+    // A small device with lines of text on it, not a book: it is the home of all the reader does.
+    icon: { ios: 'ipad', android: 'aod', web: 'aod' },
     tint: 'books',
     group: 'creative',
     href: '/books',
