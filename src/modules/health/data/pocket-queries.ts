@@ -1,4 +1,4 @@
-// Draws the workout's book for an e-reader, and the same drawings for the screen before it is made.
+// Draws the workout's book for an e-reader, and the same drawing for the screen before it is made.
 import {
   type QueryClient,
   queryOptions,
@@ -29,13 +29,6 @@ import type { BodyData } from '../figure/types';
 
 /** Taller than half of any reader's screen, and not so tall that it is cut. */
 const PAGE = { width: 480, height: 640 } as const;
-/** Drawings of one repetition: enough to see it move, few enough to flip through. */
-const DRAWINGS = 8;
-const LONG_DRAWINGS = 12;
-/** A get-up takes a quarter of a minute. */
-const LONG_SECONDS = 6;
-/** So that holding the button shows a set and not one repetition. The pictures are stored once. */
-const REPETITIONS = 3;
 
 /** Half a megabyte of body: read when the first drawing is made. */
 function openStage(): InkStage {
@@ -44,63 +37,45 @@ function openStage(): InkStage {
   return new InkStage(body, ink, PAGE.width, PAGE.height);
 }
 
-const countFor = ({ move }: LoadedExercise) =>
-  move.duration > LONG_SECONDS ? LONG_DRAWINGS : DRAWINGS;
-
-/** One repetition, drawing by drawing, each as a PNG. */
-async function drawingsOf(
+/** Where a repetition starts and ends, as one PNG. */
+async function drawingOf(
   stage: InkStage,
   exercise: LoadedExercise,
   kg: number,
   signal: AbortSignal,
-  onDrawn?: (share: number) => void,
-): Promise<Uint8Array[]> {
+): Promise<Uint8Array> {
   const { turn } = bestMoment(exercise.move, exercise.main);
-  const drawings: Uint8Array[] = [];
   await breathe(signal);
-  const count = countFor(exercise);
-  for (const { width, height, grey } of stage.draw(exercise, kg, turn, count)) {
-    // Packing it is half the work, so the screen gets a turn in between.
-    await breathe(signal);
-    drawings.push(encodeGreyPng(width, height, grey, 1));
-    onDrawn?.(drawings.length / count);
-    await breathe(signal);
-  }
-  return drawings;
+  const { width, height, grey } = stage.draw(exercise, kg, turn);
+  // Packing it is half the work, so the screen gets a turn in between.
+  await breathe(signal);
+  return encodeGreyPng(width, height, grey, 1);
 }
-
-/** The moment that says most, among the drawings. */
-const coverOf = (drawings: readonly Uint8Array[], { move, main }: LoadedExercise) =>
-  Math.round((bestMoment(move, main).time / move.duration) * drawings.length) % drawings.length;
 
 const previewFolder = () => new Directory(Paths.cache, 'pocket-preview');
 
-/** The drawings of one exercise as files, to show how the book will move. */
-const pocketDrawingsQuery = (id: string, kg: number) =>
+/** The drawing of one exercise as a file, to show the page before the book is made. */
+const pocketDrawingQuery = (id: string, kg: number) =>
   queryOptions({
-    queryKey: healthKeys.pocketDrawings(id, kg),
-    queryFn: async ({ client, signal }): Promise<string[]> => {
+    queryKey: healthKeys.pocketDrawing(id, kg),
+    queryFn: async ({ client, signal }): Promise<string | null> => {
       const exercise = await client.ensureQueryData(exerciseQuery(id));
-      if (!exercise) return [];
-      const drawings = await drawingsOf(openStage(), exercise, kg, signal);
+      if (!exercise) return null;
+      const drawing = await drawingOf(openStage(), exercise, kg, signal);
       const folder = previewFolder();
       folder.create({ intermediates: true, idempotent: true });
-      const uris: string[] = [];
-      for (const [index, drawing] of drawings.entries()) {
-        const file = new File(folder, `${id}-${kg}-${index}.png`);
-        file.create({ overwrite: true });
-        await file.write(drawing);
-        uris.push(file.uri);
-      }
-      return uris;
+      const file = new File(folder, `${id}-${kg}.png`);
+      file.create({ overwrite: true });
+      await file.write(drawing);
+      return file.uri;
     },
     // The same drawing every time. Not kept for long: Android may empty the cache the files are in.
     staleTime: Number.POSITIVE_INFINITY,
     gcTime: 60_000,
   });
 
-export const usePocketDrawings = (id: string | null, kg: number) =>
-  useQuery({ ...pocketDrawingsQuery(id ?? '', kg), enabled: id !== null });
+export const usePocketDrawing = (id: string | null, kg: number) =>
+  useQuery({ ...pocketDrawingQuery(id ?? '', kg), enabled: id !== null });
 
 export type MakePocketBook = {
   workout: PocketWorkout;
@@ -160,17 +135,11 @@ async function makeBook(
         ),
       });
       if (figure) {
-        const drawings = await drawingsOf(stage, figure, figureKg(exercise), signal, (share) =>
-          onProgress((index + share) / workout.exercises.length),
-        );
-        const cover = hasCover ? -1 : coverOf(drawings, figure);
+        const drawing = await drawingOf(stage, figure, figureKg(exercise), signal);
+        writer.addFrames([writer.addPicture(drawing, 'png', !hasCover)]);
         hasCover = true;
-        const names = drawings.map((drawing, at) =>
-          writer.addPicture(drawing, 'png', at === cover),
-        );
-        const times = names.length > 1 ? REPETITIONS : 1;
-        writer.addFrames(Array.from({ length: times }, () => names).flat());
       }
+      onProgress((index + 1) / workout.exercises.length);
       const body = turnPage(exercise, workout.exercises[index + 1]);
       writer.addChapter({ title: null, body });
     }

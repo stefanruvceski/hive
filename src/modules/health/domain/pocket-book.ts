@@ -101,7 +101,7 @@ export const titlePage = ({ title, date, exercises }: PocketWorkout): string =>
       .join('')}</ol>`,
   ].join('');
 
-/** Before the drawings: what to do, and how. */
+/** Before the drawing: what to do, and how. */
 export function exercisePage(exercise: PocketExercise, steps: readonly string[]): string {
   const warmups = exercise.sets.filter((set) => set.warmup);
   return [
@@ -111,11 +111,10 @@ export function exercisePage(exercise: PocketExercise, steps: readonly string[])
       ? tag('p', `Warm up: ${warmups.map((set) => setText(set, exercise)).join(', ')}`)
       : '',
     steps.length > 0 ? `<ol>${steps.map((step) => tag('li', step)).join('')}</ol>` : '',
-    exercise.figure ? '<p><i>Hold the page button and watch.</i></p>' : '',
   ].join('');
 }
 
-/** After them: the sets to count off, and what comes next. */
+/** After it: the sets to count off, and what comes next. */
 export const turnPage = (exercise: PocketExercise, next: PocketExercise | undefined): string =>
   [
     tag('h2', 'Your turn'),

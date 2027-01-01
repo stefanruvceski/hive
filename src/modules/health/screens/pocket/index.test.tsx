@@ -5,7 +5,7 @@ import { openTestDatabase } from '@/lib/db/testing';
 import { handedOverBook } from '@/utils/made-book';
 
 import { PocketScreen } from './index';
-import { useMakePocketBook, usePocketDrawings } from '../../data/pocket-queries';
+import { useMakePocketBook, usePocketDrawing } from '../../data/pocket-queries';
 import { renderHealth } from '../testing';
 
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
@@ -20,18 +20,17 @@ beforeEach(async () => {
   jest.clearAllMocks();
   jest.mocked(useLocalSearchParams).mockReturnValue({});
   jest.mocked(useMakePocketBook).mockReturnValue({ mutate: make } as never);
-  jest
-    .mocked(usePocketDrawings)
-    .mockReturnValue({ data: ['file:///1.png', 'file:///2.png'], isError: false } as never);
+  jest.mocked(usePocketDrawing).mockReturnValue({ data: 'file:///1.png', isError: false } as never);
   await openTestDatabase();
 });
 
 it('shows today’s workout, makes its book and hands it to Books', async () => {
   await renderHealth(<PocketScreen />);
   expect(await screen.findByTestId('health-pocket-workout-value')).toHaveTextContent('Today');
-  expect(usePocketDrawings).toHaveBeenLastCalledWith('kb-goblet-squat', expect.any(Number));
+  expect(screen.getByLabelText(/^Goblet squat, where it starts/)).toBeOnTheScreen();
+  expect(usePocketDrawing).toHaveBeenLastCalledWith('kb-goblet-squat', expect.any(Number));
   await user.press(screen.getByRole('radio', { name: 'Two-hand swing' }));
-  expect(usePocketDrawings).toHaveBeenLastCalledWith('kb-swing', expect.any(Number));
+  expect(usePocketDrawing).toHaveBeenLastCalledWith('kb-swing', expect.any(Number));
 
   await user.press(screen.getByRole('button', { name: 'Make the book' }));
   const [input, options] = make.mock.calls[0] ?? [];
@@ -77,13 +76,13 @@ it('takes the next strength day when the asked one has none', async () => {
 it('offers to draw again when that failed, and says when there is nothing to draw', async () => {
   const refetch = jest.fn();
   jest
-    .mocked(usePocketDrawings)
+    .mocked(usePocketDrawing)
     .mockReturnValue({ data: undefined, isError: true, error: new Error('x'), refetch } as never);
   await renderHealth(<PocketScreen />);
   await user.press(await screen.findByTestId('health-pocket-drawing-error-retry'));
   expect(refetch).toHaveBeenCalledTimes(1);
   await screen.unmount();
-  jest.mocked(usePocketDrawings).mockReturnValue({ data: [], isError: false } as never);
+  jest.mocked(usePocketDrawing).mockReturnValue({ data: null, isError: false } as never);
   await renderHealth(<PocketScreen />);
   expect(await screen.findByText(/no drawing for this one/)).toBeOnTheScreen();
 });

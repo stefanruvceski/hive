@@ -14,7 +14,7 @@ import { isIsoDate } from '@/utils/iso-date';
 import { handOverBook } from '@/utils/made-book';
 import { firstParam } from '@/utils/route-params';
 
-import { FlipPreview } from './components/flip-preview';
+import { DrawingPreview } from './components/drawing-preview';
 import { Card } from '../../components/card';
 import { HealthPage } from '../../components/health-page';
 import { ProgressBar } from '../../components/progress-bar';
@@ -30,7 +30,7 @@ import {
   workText,
 } from '../../domain/pocket-book';
 
-/** Makes a little book of the next workout: on the reader, flipping its pages moves the figure. */
+/** Makes a little book of the next workout, with one drawing for each exercise. */
 export function PocketScreen() {
   const today = useToday();
   const asked = firstParam(useLocalSearchParams().date);
@@ -68,11 +68,11 @@ function Workout({ workout, today }: { workout: PocketWorkout; today: string }) 
   return (
     <>
       <ThemedText>
-        Leave the phone in the locker. On the e-reader, hold the page button and the figure shows
-        you the exercise.
+        Leave the phone in the locker. On the e-reader, each exercise is one drawing: where it
+        starts and where it ends.
       </ThemedText>
       {exercise ? (
-        <FlipPreview
+        <DrawingPreview
           key={shown}
           figure={exercise.figure}
           kg={figureKg(exercise)}
