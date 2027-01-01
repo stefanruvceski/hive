@@ -20,14 +20,14 @@ import { DEG } from './math';
 import type { ShownPose } from './reel';
 import type { BodyData } from './types';
 
-function bytes(base64: string): Uint8Array {
+export function bytesOf(base64: string): Uint8Array {
   const text = atob(base64);
   const out = new Uint8Array(text.length);
   for (let i = 0; i < text.length; i++) out[i] = text.charCodeAt(i);
   return out;
 }
 
-const shorts = (base64: string) => new Uint16Array(bytes(base64).buffer);
+const shorts = (base64: string) => new Uint16Array(bytesOf(base64).buffer);
 
 function scaled(values: ArrayLike<number>, by: number): Float32Array {
   const out = new Float32Array(values.length);
@@ -35,7 +35,7 @@ function scaled(values: ArrayLike<number>, by: number): Float32Array {
   return out;
 }
 
-type Shape = {
+export type Shape = {
   positions: Float32Array;
   normals: Float32Array;
   uvs: Float32Array;
@@ -47,7 +47,8 @@ type Shape = {
 /** How many triangles are split before the work pauses for a moment. */
 const SLICE = 1200;
 
-function unpack(data: BodyData): Shape {
+/** The body as it was packed, without the finer triangles of `rounding`. */
+export function unpack(data: BodyData): Shape {
   const packed = shorts(data.positions);
   const positions = new Float32Array(packed.length);
   for (let axis = 0; axis < 3; axis++) {
@@ -57,10 +58,10 @@ function unpack(data: BodyData): Shape {
   }
   return {
     positions,
-    normals: scaled(new Int8Array(bytes(data.normals).buffer), 127),
+    normals: scaled(new Int8Array(bytesOf(data.normals).buffer), 127),
     uvs: scaled(shorts(data.uvs), 65535),
-    bones: bytes(data.skinIndices),
-    weights: scaled(bytes(data.skinWeights), 255),
+    bones: bytesOf(data.skinIndices),
+    weights: scaled(bytesOf(data.skinWeights), 255),
     faces: shorts(data.faces),
   };
 }

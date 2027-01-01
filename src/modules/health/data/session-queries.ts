@@ -7,18 +7,16 @@ import { newId } from '@/utils/ids';
 import { healthKeys, healthMutations, refreshHealth } from './keys';
 import { healthCustomExercises, healthSessions } from './schema';
 import { openSessionOn, putSession, readSession } from './session-store';
-import { mondayOf } from '../domain/days';
-import { type HealthData, ordinarySessions, planFor } from '../domain/health-data';
+import { type HealthData, planFor } from '../domain/health-data';
 import type { ListedExercise } from '../domain/library-search';
 import {
   exerciseInfo,
   type ExerciseInfo,
   plannedWorkout,
+  startingExercise,
   startingExercises,
-  startingSets,
 } from '../domain/plan';
 import { addExercise, restoreExercise, roundsToSets } from '../domain/session-edit';
-import { lastTime } from '../domain/strength';
 import {
   type DayKind,
   isStrength,
@@ -37,24 +35,12 @@ export const sessionQuery = (id: string) =>
 
 export const useSession = (id: string) => useQuery(sessionQuery(id));
 
-export function newSessionExercise(
+export const newSessionExercise = (
   data: HealthData,
   session: Pick<Session, 'id' | 'date'>,
   info: ExerciseInfo,
   planned?: PlannedExercise,
-): SessionExercise {
-  const deload = data.deloadWeeks.has(mondayOf(session.date));
-  const ordinary = ordinarySessions(data);
-  // Only ever done in lighter weeks: that is still better to go by than nothing.
-  const sessions = lastTime(ordinary, session, info) ? ordinary : data.sessions;
-  return {
-    id: newId(),
-    ...info,
-    done: false,
-    toFailure: null,
-    sets: startingSets({ ...data, sessions }, session, info, deload, planned),
-  };
-}
+): SessionExercise => ({ id: newId(), ...startingExercise(data, session, info, planned) });
 
 /** The library's exercise, or the user's own; an archived one is no longer offered. */
 function infoOf(id: string): ExerciseInfo | null {

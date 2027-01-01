@@ -19,6 +19,8 @@ export const openCoach = (kind: 'week' | 'day', date: string) =>
   router.push({ pathname: '/health/coach', params: { kind, date } });
 export const openShare = (date: string) =>
   router.push({ pathname: '/health/share', params: { date } });
+export const openPocket = (date: string) =>
+  router.push({ pathname: '/health/pocket', params: { date } });
 export const openSettings = () => router.push('/health/settings');
 export const openConnections = () => router.push('/health/connections');
 export const openWorkouts = () => router.push('/health/workouts');

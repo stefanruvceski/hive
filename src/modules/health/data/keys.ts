@@ -9,6 +9,9 @@ export const healthKeys = {
   recent: (since: string) => [...healthKeys.data(), 'since', since] as const,
   session: (id: string) => [...healthKeys.all, 'session', id] as const,
   exercise: (id: string) => [...healthKeys.all, 'exercise', id] as const,
+  /** Drawn on this phone for an e-reader. */
+  pocketDrawings: (id: string, kg: number) =>
+    [...healthKeys.all, 'pocket-drawings', id, kg] as const,
   custom: () => [...healthKeys.all, 'custom-exercises'] as const,
   coach: () => [...healthKeys.all, 'coach'] as const,
   /** News already dismissed. */

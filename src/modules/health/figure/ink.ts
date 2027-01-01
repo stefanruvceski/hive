@@ -1,0 +1,443 @@
+// Draws the figure as an ink drawing for an e-reader: four greys, dark outlines, and the muscles that
+// work hatched like in an old anatomy book. It paints every triangle itself and needs no graphics chip,
+// so a drawing is the same on every phone and in a test. Pure; tested in ink.test.ts.
+import {
+  type Group,
+  Matrix4,
+  Mesh,
+  MeshStandardMaterial,
+  PerspectiveCamera,
+  SphereGeometry,
+  Vector3,
+} from 'three';
+
+import { bytesOf, type Shape, unpack } from './body-mesh';
+import { GearShelf, prop } from './gear';
+import { DEG } from './math';
+import { Reel, type ShownPose } from './reel';
+import { bellRadius, Rig } from './rig';
+import { FIELD_OF_VIEW, type Show } from './stage';
+import type { BodyData } from './types';
+
+/** What the drawing needs of the body's textures, for each point of it (scripts/figure/body/ink.py). */
+export type InkData = { tones: string; muscles: string };
+
+export type InkPicture = { width: number; height: number; grey: Uint8Array };
+
+/** The four greys of the paper, from black. */
+const GREYS = [0, 85, 170, 255] as const;
+const [BLACK, DARK, LIGHT, WHITE] = GREYS;
+
+/** Which part a pixel shows: outlines run where two of them meet. */
+const NOTHING = 0;
+const SHADOW = 1;
+const BODY = 2;
+const THING = 3;
+
+const HATCH = 7;
+const MAIN_LINE = 4;
+const HELPING_LINE = 2;
+/** Two points this far apart in depth (metres) are not one surface. */
+const STEP = 0.045;
+
+/** Where the camera stands, in metres; how large the figure is follows from `fit`. */
+const DISTANCE = 6;
+const MIDDLE = 0.9;
+/** A joint that moves less (metres) only breathes: 1.5 cm in a hold, 4.5 cm in the smallest exercise. */
+const BREATH = 0.03;
+/** What is around the middle of a joint, and around a handle. */
+const AROUND_BONE = 0.075;
+const AROUND_GEAR = 0.1;
+/** A short shadow: a long one would leave the paper. */
+const SHADOW_LENGTH = 0.25;
+/** White around the drawing, in pixels. */
+const MARGIN = 8;
+
+/** How dark a thing is on paper: iron stays dark, and a mat becomes light enough to see the body on it. */
+function inkOf({ material }: Mesh): number {
+  if (!(material instanceof MeshStandardMaterial)) return DARK;
+  const color = material.color.getHex();
+  const bright =
+    (((color >> 16) & 255) * 77 + ((color >> 8) & 255) * 150 + (color & 255) * 29) >> 8;
+  return Math.min(WHITE, 30 + bright * 1.3);
+}
+
+export class InkStage {
+  private readonly shape: Shape;
+  private readonly tones: Uint8Array;
+  private readonly muscles: Uint8Array;
+  private readonly rig: Rig;
+  private readonly gear = new GearShelf();
+  private readonly eye: Mesh;
+  private readonly camera: PerspectiveCamera;
+  private readonly depth: Float32Array;
+  private readonly tone: Float32Array;
+  private readonly part: Uint8Array;
+  private readonly glow: Uint8Array;
+
+  constructor(
+    private readonly data: BodyData,
+    ink: InkData,
+    private readonly width: number,
+    private readonly height: number,
+  ) {
+    this.shape = unpack(data);
+    this.tones = bytesOf(ink.tones);
+    this.muscles = bytesOf(ink.muscles);
+    this.rig = new Rig(data);
+    this.eye = new Mesh(new SphereGeometry((data.joints['eyeRL']?.[0] ?? 0.016) * 0.95, 8, 6));
+    this.camera = new PerspectiveCamera(FIELD_OF_VIEW, width / height, 0.1, 30);
+    const pixels = width * height;
+    this.depth = new Float32Array(pixels);
+    this.tone = new Float32Array(pixels);
+    this.part = new Uint8Array(pixels);
+    this.glow = new Uint8Array(pixels);
+  }
+
+  /**
+   * One repetition in `count` drawings, all seen from the same place; a single one when nothing moves, as
+   * in a plank.
+   */
+  *draw({ move, tracks, main, helping }: Show, kg: number, turn: number, count: number) {
+    const reel = new Reel(this.rig, move, tracks, kg);
+    const times = Array.from({ length: count }, (_, i) => (move.duration * i) / count);
+    const shine = new Uint8Array(this.data.muscles.length + 1);
+    this.data.muscles.forEach((name, i) => {
+      shine[i + 1] = main.includes(name) ? MAIN_LINE : helping.includes(name) ? HELPING_LINE : 0;
+    });
+    const props = (move.props ?? []).map(prop);
+    this.look(turn * DEG);
+    const moves = this.fit(times, (time) => reel.at(time), props);
+    for (const time of moves ? times : times.slice(0, 1)) {
+      yield this.picture(reel.at(time), shine, props);
+    }
+  }
+
+  private picture(pose: ShownPose, shine: Uint8Array, props: readonly Group[]): InkPicture {
+    this.depth.fill(Infinity);
+    this.part.fill(NOTHING);
+    this.tone.fill(WHITE);
+    this.glow.fill(0);
+    this.body(pose, shine);
+    this.gear.show(pose.gear);
+    const head = pose.bones.get('head');
+    const headAt = this.data.joints['head'];
+    for (const side of ['L', 'R']) {
+      const at = this.data.joints[`eye${side}`];
+      if (!head || !headAt || !at) continue;
+      this.eye.position
+        .set(at[0] - headAt[0], at[1] - headAt[1], at[2] - headAt[2])
+        .applyQuaternion(head.turn)
+        .add(head.at);
+      this.eye.updateMatrixWorld(true);
+      this.mesh(this.eye, BODY, BLACK);
+    }
+    for (const group of [this.gear.root, ...props]) {
+      group.updateMatrixWorld(true);
+      group.traverseVisible((child) => {
+        if (child instanceof Mesh) this.mesh(child, THING, inkOf(child));
+      });
+    }
+    return { width: this.width, height: this.height, grey: this.ink() };
+  }
+
+  /** From eight degrees above, like the figure on the phone at first. */
+  private look(turn: number) {
+    const { camera } = this;
+    const tilt = 8 * DEG;
+    camera.position.set(
+      Math.sin(turn) * Math.cos(tilt) * DISTANCE,
+      MIDDLE + Math.sin(tilt) * DISTANCE,
+      Math.cos(turn) * Math.cos(tilt) * DISTANCE,
+    );
+    camera.lookAt(0, MIDDLE, 0);
+    camera.updateMatrixWorld(true);
+    this.light.set(Math.sin(turn - 0.75), 0.9, Math.cos(turn - 0.75)).normalize();
+    this.seen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+  }
+
+  /**
+   * Brings the whole repetition as close as the paper allows, once for all of it: a figure that jumps is
+   * hard to follow. Says whether any of it moves.
+   */
+  private fit(
+    times: readonly number[],
+    poseAt: (time: number) => ShownPose,
+    props: readonly Group[],
+  ): boolean {
+    const start = new Map<string, Vector3>();
+    let moved = 0;
+    const low = { x: Infinity, y: Infinity };
+    const high = { x: -Infinity, y: -Infinity };
+    const point = new Vector3();
+    const reach = ({ x, y, z }: Vector3, around: number) => {
+      for (const side of [-around, around]) {
+        for (const up of [-around, around]) {
+          // Around the point as the camera sees it: to the side and up.
+          point.set(side, up, 0).applyQuaternion(this.camera.quaternion);
+          point.set(point.x + x, point.y + y, point.z + z).applyMatrix4(this.seen);
+          low.x = Math.min(low.x, point.x);
+          low.y = Math.min(low.y, point.y);
+          high.x = Math.max(high.x, point.x);
+          high.y = Math.max(high.y, point.y);
+        }
+      }
+    };
+    for (const time of times) {
+      const pose = poseAt(time);
+      for (const [name, { at }] of pose.bones) {
+        reach(at, AROUND_BONE);
+        const from = start.get(name);
+        if (from) moved = Math.max(moved, from.distanceTo(at));
+        else start.set(name, at.clone());
+      }
+      for (const { at, down, kg, kind } of pose.gear) {
+        const ball = kind === 'kettlebell' ? bellRadius(kg) : 0;
+        reach(at.clone().addScaledVector(down, ball + 0.06), ball + AROUND_GEAR);
+      }
+    }
+    for (const group of props) reach(group.position, AROUND_GEAR);
+    // As large in both directions, on the middle of the paper.
+    const { width, height } = this;
+    const size = Math.min(
+      (width - 2 * MARGIN) / ((high.x - low.x) * (width / 2)),
+      (height - 2 * MARGIN) / ((high.y - low.y) * (height / 2)),
+    );
+    const closer = new Matrix4().makeScale(size, size, 1);
+    closer.setPosition((-size * (low.x + high.x)) / 2, (-size * (low.y + high.y)) / 2, 0);
+    this.seen.premultiply(closer);
+    return moved > BREATH;
+  }
+
+  private readonly light = new Vector3();
+  private readonly seen = new Matrix4();
+  /** Screen x and y, distance, and light for each point of what is being painted. */
+  private points = new Float32Array(0);
+
+  private room(count: number) {
+    if (this.points.length < count * 4) this.points = new Float32Array(count * 4);
+    return this.points;
+  }
+
+  private put(i: number, x: number, y: number, z: number, nx: number, ny: number, nz: number) {
+    const e = this.seen.elements;
+    const w = (e[3] ?? 0) * x + (e[7] ?? 0) * y + (e[11] ?? 0) * z + (e[15] ?? 0);
+    const sx = ((e[0] ?? 0) * x + (e[4] ?? 0) * y + (e[8] ?? 0) * z + (e[12] ?? 0)) / w;
+    const sy = ((e[1] ?? 0) * x + (e[5] ?? 0) * y + (e[9] ?? 0) * z + (e[13] ?? 0)) / w;
+    const { points, light } = this;
+    points[i * 4] = ((sx + 1) / 2) * this.width;
+    points[i * 4 + 1] = ((1 - sy) / 2) * this.height;
+    points[i * 4 + 2] = w;
+    const length = Math.hypot(nx, ny, nz) || 1;
+    points[i * 4 + 3] = (nx * light.x + ny * light.y + nz * light.z) / length;
+  }
+
+  /** The body's points in the room, with their normals. */
+  private placed = new Float32Array(0);
+
+  /** The body flattened to the floor, away from the light: without it the figure floats. */
+  private shadow(count: number, faces: Shape['faces']) {
+    const { light, placed } = this;
+    for (let i = 0; i < count; i += 1) {
+      const up = Math.max(0, placed[i * 6 + 1] ?? 0);
+      const x = (placed[i * 6] ?? 0) - (light.x / light.y) * up * SHADOW_LENGTH;
+      const z = (placed[i * 6 + 2] ?? 0) - (light.z / light.y) * up * SHADOW_LENGTH;
+      this.put(i, x, 0, z, 0, 1, 0);
+    }
+    for (let i = 0; i < faces.length; i += 3) {
+      this.triangle(faces[i] ?? 0, faces[i + 1] ?? 0, faces[i + 2] ?? 0, SHADOW, 0, 0);
+    }
+  }
+
+  private body(pose: ShownPose, shine: Uint8Array) {
+    const { positions, normals, bones, weights, faces } = this.shape;
+    const count = positions.length / 3;
+    this.room(count);
+    if (this.placed.length !== count * 6) this.placed = new Float32Array(count * 6);
+    // Where each bone takes a point: a turn about the joint, then along with it.
+    const moves = new Float32Array(this.data.bones.length * 12);
+    const turned = new Matrix4();
+    const rest = new Vector3();
+    this.data.bones.forEach((name, b) => {
+      const bone = pose.bones.get(name);
+      if (!bone) return;
+      turned.makeRotationFromQuaternion(bone.turn);
+      const e = turned.elements;
+      rest.set(...(this.data.joints[name] ?? [0, 0, 0])).applyMatrix4(turned);
+      moves.set(
+        [
+          e[0],
+          e[4],
+          e[8],
+          bone.at.x - rest.x,
+          e[1],
+          e[5],
+          e[9],
+          bone.at.y - rest.y,
+          e[2],
+          e[6],
+          e[10],
+          bone.at.z - rest.z,
+        ],
+        b * 12,
+      );
+    });
+    for (let i = 0; i < count; i += 1) {
+      const px = positions[i * 3] ?? 0;
+      const py = positions[i * 3 + 1] ?? 0;
+      const pz = positions[i * 3 + 2] ?? 0;
+      const qx = normals[i * 3] ?? 0;
+      const qy = normals[i * 3 + 1] ?? 0;
+      const qz = normals[i * 3 + 2] ?? 0;
+      let x = 0,
+        y = 0,
+        z = 0,
+        nx = 0,
+        ny = 0,
+        nz = 0;
+      for (let k = i * 4; k < i * 4 + 4; k += 1) {
+        const weight = weights[k] ?? 0;
+        if (weight === 0) continue;
+        const m = (bones[k] ?? 0) * 12;
+        const a = moves[m] ?? 0,
+          b = moves[m + 1] ?? 0,
+          c = moves[m + 2] ?? 0;
+        const d = moves[m + 4] ?? 0,
+          e = moves[m + 5] ?? 0,
+          f = moves[m + 6] ?? 0;
+        const g = moves[m + 8] ?? 0,
+          h = moves[m + 9] ?? 0,
+          j = moves[m + 10] ?? 0;
+        x += weight * (a * px + b * py + c * pz + (moves[m + 3] ?? 0));
+        y += weight * (d * px + e * py + f * pz + (moves[m + 7] ?? 0));
+        z += weight * (g * px + h * py + j * pz + (moves[m + 11] ?? 0));
+        nx += weight * (a * qx + b * qy + c * qz);
+        ny += weight * (d * qx + e * qy + f * qz);
+        nz += weight * (g * qx + h * qy + j * qz);
+      }
+      this.placed.set([x, y, z, nx, ny, nz], i * 6);
+    }
+    this.shadow(count, faces);
+    for (let i = 0; i < count; i += 1) {
+      const at = i * 6;
+      const p = this.placed;
+      this.put(
+        i,
+        p[at] ?? 0,
+        p[at + 1] ?? 0,
+        p[at + 2] ?? 0,
+        p[at + 3] ?? 0,
+        p[at + 4] ?? 0,
+        p[at + 5] ?? 0,
+      );
+    }
+    for (let i = 0; i < faces.length; i += 3) {
+      const a = faces[i] ?? 0;
+      const tone = this.tones[a] ?? 0;
+      this.triangle(
+        a,
+        faces[i + 1] ?? 0,
+        faces[i + 2] ?? 0,
+        BODY,
+        tone,
+        shine[this.muscles[a] ?? 0] ?? 0,
+      );
+    }
+  }
+
+  private mesh(mesh: Mesh, part: number, tone: number) {
+    const at = mesh.geometry.getAttribute('position');
+    const normal = mesh.geometry.getAttribute('normal');
+    const index = mesh.geometry.getIndex();
+    this.room(at.count);
+    const point = new Vector3();
+    const way = new Vector3();
+    for (let i = 0; i < at.count; i += 1) {
+      point.fromBufferAttribute(at, i).applyMatrix4(mesh.matrixWorld);
+      way.fromBufferAttribute(normal, i).transformDirection(mesh.matrixWorld);
+      this.put(i, point.x, point.y, point.z, way.x, way.y, way.z);
+    }
+    const count = index?.count ?? at.count;
+    const corner = (i: number) => index?.getX(i) ?? i;
+    for (let i = 0; i < count; i += 3) {
+      this.triangle(corner(i), corner(i + 1), corner(i + 2), part, tone, 0);
+    }
+  }
+
+  private triangle(a: number, b: number, c: number, part: number, tone: number, glow: number) {
+    const { points, width, height } = this;
+    const ax = points[a * 4] ?? 0,
+      ay = points[a * 4 + 1] ?? 0;
+    const bx = points[b * 4] ?? 0,
+      by = points[b * 4 + 1] ?? 0;
+    const cx = points[c * 4] ?? 0,
+      cy = points[c * 4 + 1] ?? 0;
+    const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+    // Turned away from the eye.
+    if (area >= 0) return;
+    const left = Math.max(0, Math.ceil(Math.min(ax, bx, cx) - 0.5));
+    const right = Math.min(width - 1, Math.floor(Math.max(ax, bx, cx) - 0.5));
+    const top = Math.max(0, Math.ceil(Math.min(ay, by, cy) - 0.5));
+    const bottom = Math.min(height - 1, Math.floor(Math.max(ay, by, cy) - 0.5));
+    const az = points[a * 4 + 2] ?? 0,
+      bz = points[b * 4 + 2] ?? 0,
+      cz = points[c * 4 + 2] ?? 0;
+    const al = points[a * 4 + 3] ?? 0,
+      bl = points[b * 4 + 3] ?? 0,
+      cl = points[c * 4 + 3] ?? 0;
+    for (let y = top; y <= bottom; y += 1) {
+      const py = y + 0.5;
+      for (let x = left; x <= right; x += 1) {
+        const px = x + 0.5;
+        const u = ((cx - bx) * (py - by) - (cy - by) * (px - bx)) / area;
+        const v = ((ax - cx) * (py - cy) - (ay - cy) * (px - cx)) / area;
+        const w = 1 - u - v;
+        if (u < 0 || v < 0 || w < 0) continue;
+        const i = y * width + x;
+        const z = u * az + v * bz + w * cz;
+        if (z >= (this.depth[i] ?? 0)) continue;
+        this.depth[i] = z;
+        this.part[i] = part;
+        this.glow[i] = glow;
+        // Half light in the shade, so a dark corner still shows its shape.
+        this.tone[i] = tone * (0.72 + 0.5 * (u * al + v * bl + w * cl));
+      }
+    }
+  }
+
+  /** From light and distance to ink on paper. */
+  private ink(): Uint8Array {
+    const { width, height, depth, part, tone, glow } = this;
+    const out = new Uint8Array(width * height);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) {
+        const i = y * width + x;
+        const here = part[i] ?? NOTHING;
+        let line = false;
+        for (const [dx, dy] of [
+          [1, 0],
+          [0, 1],
+          [-1, 0],
+          [0, -1],
+        ] as const) {
+          const nx = x + dx,
+            ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const n = ny * width + nx;
+          const there = part[n] ?? NOTHING;
+          if (here <= SHADOW && there <= SHADOW) continue;
+          if (there !== here || (depth[n] ?? 0) - (depth[i] ?? 0) > STEP) line = true;
+        }
+        if (line) out[i] = BLACK;
+        else if (here === NOTHING) out[i] = WHITE;
+        else if (here === SHADOW) out[i] = LIGHT;
+        else if ((glow[i] ?? 0) > (x + y) % HATCH) out[i] = BLACK;
+        else {
+          const t = tone[i] ?? 0;
+          out[i] = t < 50 ? BLACK : t < 95 ? DARK : t < 150 ? LIGHT : WHITE;
+        }
+      }
+    }
+    return out;
+  }
+}

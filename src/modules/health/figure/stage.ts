@@ -37,7 +37,7 @@ export type View = {
   zoom: number;
 };
 
-const FIELD_OF_VIEW = 26;
+export const FIELD_OF_VIEW = 26;
 
 /** The space a movement needs, so that the camera shows all of it. */
 export type Frame = { middle: number; radius: number };

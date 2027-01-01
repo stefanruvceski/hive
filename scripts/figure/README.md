@@ -76,4 +76,5 @@ cd scripts/figure/body && mkdir -p out
 export MAKEHUMAN_DATA=/tmp/makehuman/makehuman/data
 python build_body.py raw.npz && python geo.py && python bake.py 1024 && python paint.py 1024 && python pack.py
 cp out/{skin,relief,muscle-lines}.jpg out/muscles.png out/body.json ../../../assets/figure/
+python ink.py   # how dark each point is and its muscle, for the drawings on an e-reader
 ```
