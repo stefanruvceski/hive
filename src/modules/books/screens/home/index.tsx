@@ -122,6 +122,22 @@ const menu: OverflowMenuItem[] = [
     testID: 'books-to-wallpapers',
   },
   {
+    label: 'Ghost photo',
+    icon: { ios: 'theatermasks', android: 'theater_comedy', web: 'theater_comedy' },
+    onPress: () => router.push('/books/ghost'),
+    testID: 'books-to-ghost',
+  },
+  {
+    label: 'Pocket trainer',
+    icon: {
+      ios: 'figure.strengthtraining.traditional',
+      android: 'fitness_center',
+      web: 'fitness_center',
+    },
+    onPress: () => router.push('/health/pocket'),
+    testID: 'books-to-trainer',
+  },
+  {
     label: 'Catalogs',
     icon: { ios: 'server.rack', android: 'dns', web: 'dns' },
     onPress: () => router.push('/books/catalogs'),

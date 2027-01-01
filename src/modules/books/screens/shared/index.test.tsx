@@ -40,6 +40,20 @@ it('opens the book it added', async () => {
   });
 });
 
+it('sends a book Hive made, and says to make it again when it is gone', async () => {
+  sharing({ data: { added: [], already: ['b2'], refused: [] } });
+  const user = await renderScreen(<BooksShared share="made-1" />);
+  await user.press(screen.getByRole('button', { name: 'Send to the Picco' }));
+  expect(router.replace).toHaveBeenCalledWith({
+    pathname: '/books/send/[id]',
+    params: { id: 'b2' },
+  });
+  await screen.unmount();
+  sharing({ data: null });
+  await renderScreen(<BooksShared share="made-1" />);
+  expect(screen.getByText('Make it again.')).toBeOnTheScreen();
+});
+
 it.each([
   [{ data: null }, /no longer here/],
   [{ data: { added: [], already: [], refused: [{ name: 'a', problem: 'damaged' }] } }, /damaged/],
