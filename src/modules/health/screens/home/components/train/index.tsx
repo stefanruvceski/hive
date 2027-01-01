@@ -62,6 +62,12 @@ export function TrainTab({ data }: { data: HealthData }) {
             onPress={() => router.push('/health/pocket')}
             testID="health-pocket-card"
           />
+          <Card
+            title="Figurine"
+            about="Your best lift as a small statue for a 3D printer, with the weight and the day on its base."
+            onPress={() => router.push('/health/figurine')}
+            testID="health-figurine-card"
+          />
           <ThemedText type="section" role="heading">
             Against the clock
           </ThemedText>

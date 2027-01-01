@@ -14,12 +14,15 @@ import {
 } from 'three';
 
 import { bytesOf, type Shape, unpack } from './body-mesh';
-import { GearShelf, prop } from './gear';
+import { endsOf } from './ends';
+import { GearShelf, meshesOf, prop } from './gear';
 import { DEG } from './math';
 import { Reel, type ShownPose } from './reel';
 import { Rig } from './rig';
+import { placeBody } from './skin';
+import type { Solid } from './solid';
 import { FIELD_OF_VIEW, type Show } from './stage';
-import type { BodyData, Move } from './types';
+import type { BodyData } from './types';
 
 /** What the drawing needs of the body's textures, for each point of it (scripts/figure/body/ink.py). */
 export type InkData = { tones: string; muscles: string };
@@ -45,8 +48,6 @@ const STEP = 0.045;
 /** Where the camera stands, in metres; how large the figure is follows from `fit`. */
 const DISTANCE = 6;
 const MIDDLE = 0.9;
-/** A joint that moves less (metres) only breathes: 1.5 cm in a hold, 4.5 cm in the smallest exercise. */
-const BREATH = 0.03;
 /** What is around the middle of a joint. */
 const AROUND_BONE = 0.075;
 /** How far to the side a weight is in one hand, and not in front of the body. */
@@ -67,31 +68,6 @@ function inkOf({ material }: Mesh): number {
   return Math.min(WHITE, 30 + bright * 1.3);
 }
 
-/**
- * The moments to draw: where a repetition starts, and the pose farthest from there. Only the first when the
- * figure just breathes.
- */
-function endsOf(reel: Reel, move: Move): readonly number[] {
-  if (move.ends) return move.ends;
-  const start = new Map([...reel.at(0).bones].map(([name, { at }]) => [name, at.clone()]));
-  let end: number | null = null;
-  let farthest = 0;
-  for (const { t } of move.keys) {
-    let way = 0;
-    let most = 0;
-    for (const [name, { at }] of reel.at(t).bones) {
-      const moved = start.get(name)?.distanceTo(at) ?? 0;
-      way += moved;
-      most = Math.max(most, moved);
-    }
-    if (most > BREATH && way > farthest) {
-      farthest = way;
-      end = t;
-    }
-  }
-  return end === null ? [0] : [0, end];
-}
-
 /** Seen from behind, a bell on the far side is hidden by the trunk: then it is the other shoulder's turn. */
 function turnFor({ gear }: ShownPose, turn: number): number {
   const side = gear.reduce((sum, { at }) => sum + at.x, 0) / (gear.length || 1);
@@ -99,16 +75,63 @@ function turnFor({ gear }: ShownPose, turn: number): number {
   return isHidden ? -turn : turn;
 }
 
-/** What is shown of these, each with its place in the room. */
-function meshesOf(groups: readonly Group[]): Mesh[] {
-  const meshes: Mesh[] = [];
-  for (const group of groups) {
-    group.updateMatrixWorld(true);
-    group.traverseVisible((child) => {
-      if (child instanceof Mesh) meshes.push(child);
-    });
+/** What the camera sees of a drawing before it is brought closer. */
+class Bounds {
+  private readonly low = { x: Infinity, y: Infinity };
+  private readonly high = { x: -Infinity, y: -Infinity };
+
+  take({ x, y }: Vector3) {
+    this.low.x = Math.min(this.low.x, x);
+    this.low.y = Math.min(this.low.y, y);
+    this.high.x = Math.max(this.high.x, x);
+    this.high.y = Math.max(this.high.y, y);
   }
-  return meshes;
+
+  /** In pixels of a page. */
+  on(width: number, height: number) {
+    return {
+      wide: ((this.high.x - this.low.x) * width) / 2,
+      tall: ((this.high.y - this.low.y) * height) / 2,
+    };
+  }
+
+  /** Makes it `size` times larger, with its middle on the middle of the page. */
+  closer(size: number): Matrix4 {
+    const { low, high } = this;
+    return new Matrix4()
+      .makeScale(size, size, 1)
+      .setPosition((-size * (low.x + high.x)) / 2, (-size * (low.y + high.y)) / 2, 0);
+  }
+}
+
+const farthest = (points: ArrayLike<number>): number => {
+  let most = 0;
+  for (let i = 0; i < points.length; i += 1) most = Math.max(most, Math.abs(points[i] ?? 0));
+  return most;
+};
+
+/** With points of its own for each triangle: then no edge is rounded. */
+const apart = ({ points, faces }: Solid): Solid => ({
+  points: Array.from(faces, (at) => [0, 1, 2].map((axis) => points[at * 3 + axis] ?? 0)).flat(),
+  faces: Array.from(faces, (_, i) => i),
+});
+
+/** A normal for each point, the mean of the triangles around it. */
+function smooth(points: ArrayLike<number>, faces: ArrayLike<number>): Float32Array {
+  const normals = new Float32Array(points.length);
+  for (let i = 0; i < faces.length; i += 3) {
+    const [a = 0, b = 0, c = 0] = [faces[i], faces[i + 1], faces[i + 2]].map((at) => (at ?? 0) * 3);
+    const side = (to: number, axis: number) => (points[to + axis] ?? 0) - (points[a + axis] ?? 0);
+    const across = [
+      side(b, 1) * side(c, 2) - side(b, 2) * side(c, 1),
+      side(b, 2) * side(c, 0) - side(b, 0) * side(c, 2),
+      side(b, 0) * side(c, 1) - side(b, 1) * side(c, 0),
+    ];
+    for (const at of [a, b, c]) {
+      across.forEach((value, axis) => (normals[at + axis] = (normals[at + axis] ?? 0) + value));
+    }
+  }
+  return normals;
 }
 
 export class InkStage {
@@ -158,10 +181,7 @@ export class InkStage {
     const props = (move.props ?? []).map(prop);
     const times = endsOf(reel, move);
     this.look(turnFor(reel.at(times.at(-1) ?? 0), turn) * DEG);
-    this.depth.fill(Infinity);
-    this.part.fill(NOTHING);
-    this.tone.fill(WHITE);
-    this.glow.fill(0);
+    this.clear();
     const { places, arrow } = this.fit(times, reel, props);
     const middle = this.seen.clone();
     for (const { time, x, y } of places) {
@@ -171,6 +191,62 @@ export class InkStage {
     const grey = this.ink();
     if (arrow) this.arrow(grey, arrow);
     return { width: this.width, height: this.height, grey };
+  }
+
+  /**
+   * A model of closed shapes in millimetres, z up, each in its own tone, seen from `turn` degrees around it.
+   * `sharp` ones have flat sides; the others are round.
+   */
+  model(
+    shapes: readonly { solid: Solid; tone: number; sharp: boolean }[],
+    turn: number,
+  ): InkPicture {
+    this.look(turn * DEG);
+    this.clear();
+    // The room is in metres with y up; what is this large stands as tall in it as the figure.
+    const scale = 1.8 / Math.max(1, ...shapes.map(({ solid }) => farthest(solid.points)));
+    const bounds = new Bounds();
+    const point = new Vector3();
+    const shown = shapes.map(({ solid, tone, sharp }) => {
+      const { points, faces } = sharp ? apart(solid) : solid;
+      const room = new Float32Array(points.length);
+      for (let i = 0; i < points.length; i += 3) {
+        point.set(points[i] ?? 0, points[i + 2] ?? 0, -(points[i + 1] ?? 0)).multiplyScalar(scale);
+        point.toArray(room, i);
+        bounds.take(point.applyMatrix4(this.seen));
+      }
+      return { points: room, faces, tone };
+    });
+    const { width, height } = this;
+    const { wide, tall } = bounds.on(width, height);
+    const size = Math.min((width - 2 * MARGIN) / wide, (height - 2 * MARGIN) / tall);
+    this.seen.premultiply(bounds.closer(size));
+    for (const { points, faces, tone } of shown) {
+      const normals = smooth(points, faces);
+      this.room(points.length / 3);
+      for (let i = 0; i < points.length; i += 3) {
+        this.put(
+          i / 3,
+          points[i] ?? 0,
+          points[i + 1] ?? 0,
+          points[i + 2] ?? 0,
+          normals[i] ?? 0,
+          normals[i + 1] ?? 0,
+          normals[i + 2] ?? 0,
+        );
+      }
+      for (let i = 0; i < faces.length; i += 3) {
+        this.triangle(faces[i] ?? 0, faces[i + 1] ?? 0, faces[i + 2] ?? 0, THING, tone, 0);
+      }
+    }
+    return { width, height, grey: this.ink() };
+  }
+
+  private clear() {
+    this.depth.fill(Infinity);
+    this.part.fill(NOTHING);
+    this.tone.fill(WHITE);
+    this.glow.fill(0);
   }
 
   private pose(pose: ShownPose, shine: Uint8Array, props: readonly Group[]) {
@@ -224,17 +300,8 @@ export class InkStage {
    * see. They stand beside each other, or under each other when a lying figure becomes larger that way.
    */
   private fit(times: readonly number[], reel: Reel, props: readonly Group[]) {
-    const low = { x: Infinity, y: Infinity };
-    const high = { x: -Infinity, y: -Infinity };
+    const bounds = new Bounds();
     const point = new Vector3();
-    /** Takes in `point`, a place in the room. */
-    const reach = () => {
-      point.applyMatrix4(this.seen);
-      low.x = Math.min(low.x, point.x);
-      low.y = Math.min(low.y, point.y);
-      high.x = Math.max(high.x, point.x);
-      high.y = Math.max(high.y, point.y);
-    };
     const sides = [-AROUND_BONE, AROUND_BONE];
     const box = new Box3();
     for (const time of times) {
@@ -244,7 +311,7 @@ export class InkStage {
           for (const up of sides) {
             // Around the joint as the camera sees it: to the side and up.
             point.set(side, up, 0).applyQuaternion(this.camera.quaternion).add(at);
-            reach();
+            bounds.take(point.applyMatrix4(this.seen));
           }
         }
       }
@@ -255,7 +322,7 @@ export class InkStage {
           for (const y of [box.min.y, box.max.y]) {
             for (const z of [box.min.z, box.max.z]) {
               point.set(x, y, z).applyMatrix4(mesh.matrixWorld);
-              reach();
+              bounds.take(point.applyMatrix4(this.seen));
             }
           }
         }
@@ -263,17 +330,14 @@ export class InkStage {
     }
 
     const { width, height, gap } = this;
-    const wide = ((high.x - low.x) * width) / 2;
-    const tall = ((high.y - low.y) * height) / 2;
+    const { wide, tall } = bounds.on(width, height);
     const roomX = width - 2 * MARGIN;
     const roomY = height - 2 * MARGIN;
     const isOne = times.length < 2;
     const beside = Math.min((roomX - gap) / 2 / wide, roomY / tall);
     const below = Math.min(roomX / wide, (roomY - gap) / 2 / tall);
     const size = isOne ? Math.min(roomX / wide, roomY / tall) : Math.max(beside, below);
-    const closer = new Matrix4().makeScale(size, size, 1);
-    closer.setPosition((-size * (low.x + high.x)) / 2, (-size * (low.y + high.y)) / 2, 0);
-    this.seen.premultiply(closer);
+    this.seen.premultiply(bounds.closer(size));
     // From the middle of the page to the middle of each drawing, in halves of the page.
     const isBeside = beside >= below;
     const x = isOne || !isBeside ? 0 : (size * wide + gap) / width;
@@ -325,73 +389,11 @@ export class InkStage {
   }
 
   private body(pose: ShownPose, shine: Uint8Array) {
-    const { positions, normals, bones, weights, faces } = this.shape;
-    const count = positions.length / 3;
+    const { faces } = this.shape;
+    const count = this.shape.positions.length / 3;
     this.room(count);
     if (this.placed.length !== count * 6) this.placed = new Float32Array(count * 6);
-    // Where each bone takes a point: a turn about the joint, then along with it.
-    const moves = new Float32Array(this.data.bones.length * 12);
-    const turned = new Matrix4();
-    const rest = new Vector3();
-    this.data.bones.forEach((name, b) => {
-      const bone = pose.bones.get(name);
-      if (!bone) return;
-      turned.makeRotationFromQuaternion(bone.turn);
-      const e = turned.elements;
-      rest.set(...(this.data.joints[name] ?? [0, 0, 0])).applyMatrix4(turned);
-      moves.set(
-        [
-          e[0],
-          e[4],
-          e[8],
-          bone.at.x - rest.x,
-          e[1],
-          e[5],
-          e[9],
-          bone.at.y - rest.y,
-          e[2],
-          e[6],
-          e[10],
-          bone.at.z - rest.z,
-        ],
-        b * 12,
-      );
-    });
-    for (let i = 0; i < count; i += 1) {
-      const px = positions[i * 3] ?? 0;
-      const py = positions[i * 3 + 1] ?? 0;
-      const pz = positions[i * 3 + 2] ?? 0;
-      const qx = normals[i * 3] ?? 0;
-      const qy = normals[i * 3 + 1] ?? 0;
-      const qz = normals[i * 3 + 2] ?? 0;
-      let x = 0,
-        y = 0,
-        z = 0,
-        nx = 0,
-        ny = 0,
-        nz = 0;
-      for (let k = i * 4; k < i * 4 + 4; k += 1) {
-        const weight = weights[k] ?? 0;
-        if (weight === 0) continue;
-        const m = (bones[k] ?? 0) * 12;
-        const a = moves[m] ?? 0,
-          b = moves[m + 1] ?? 0,
-          c = moves[m + 2] ?? 0;
-        const d = moves[m + 4] ?? 0,
-          e = moves[m + 5] ?? 0,
-          f = moves[m + 6] ?? 0;
-        const g = moves[m + 8] ?? 0,
-          h = moves[m + 9] ?? 0,
-          j = moves[m + 10] ?? 0;
-        x += weight * (a * px + b * py + c * pz + (moves[m + 3] ?? 0));
-        y += weight * (d * px + e * py + f * pz + (moves[m + 7] ?? 0));
-        z += weight * (g * px + h * py + j * pz + (moves[m + 11] ?? 0));
-        nx += weight * (a * qx + b * qy + c * qz);
-        ny += weight * (d * qx + e * qy + f * qz);
-        nz += weight * (g * qx + h * qy + j * qz);
-      }
-      this.placed.set([x, y, z, nx, ny, nz], i * 6);
-    }
+    placeBody(this.data, this.shape, pose, this.placed);
     this.shadow(count, faces);
     for (let i = 0; i < count; i += 1) {
       const at = i * 6;
