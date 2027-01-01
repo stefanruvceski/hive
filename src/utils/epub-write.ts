@@ -75,13 +75,13 @@ export class EpubWriter {
   /**
    * Full pages one after the other in one chapter, so a reader turns them as fast as it can. A picture
    * has to be taller than half the screen: then even a reader that ignores the style puts each on a page
-   * of its own.
+   * of its own. With a `title` the chapter stands in the table of contents.
    */
-  addFrames(pictures: readonly string[]) {
+  addFrames(pictures: readonly string[], title: string | null = null) {
     const body = pictures
       .map((name) => `<p class="frame"><img src="${name}" alt=""/></p>`)
       .join('');
-    this.addChapter({ title: null, body });
+    this.addChapter({ title, body });
   }
 
   addChapter({ title, body }: Chapter) {

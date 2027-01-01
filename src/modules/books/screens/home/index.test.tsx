@@ -81,6 +81,8 @@ it('leads to everything the reader can show', async () => {
     ['ghost', '/books/ghost'],
     ['mystery', '/books/mystery'],
     ['booth', '/books/booth'],
+    ['key', '/books/key'],
+    ['bomb', '/books/bomb'],
     ['trainer', '/health/pocket'],
     ['catalogs', '/books/catalogs'],
     ['web', '/books/web'],

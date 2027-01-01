@@ -21,3 +21,13 @@ export function liftHaptic() {
 export function doneHaptic() {
   notificationAsync(NotificationFeedbackType.Success).catch(() => {});
 }
+
+/** A knock to be counted in the hand: as strong as the phone can. */
+export function knockHaptic() {
+  impactAsync(ImpactFeedbackStyle.Heavy).catch(() => {});
+}
+
+/** Something went wrong: a mistake in a game, or the one that loses it. */
+export function failHaptic() {
+  notificationAsync(NotificationFeedbackType.Error).catch(() => {});
+}

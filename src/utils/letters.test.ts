@@ -12,6 +12,11 @@ it('draws capitals, with the letters of Serbian, and leaves out what it has no d
   expect(drawable('Łódź 💪 naïve')).toBe('ÓDŹ NAIVE'.normalize('NFD').replace(/\p{M}/gu, ''));
 });
 
+it('draws Cyrillic in Latin letters', () => {
+  expect(drawable('Тврђава, Меша Селимовић')).toBe('TVRĐAVA, MEŠA SELIMOVIĆ');
+  expect(drawable('Љуљашка и џем')).toBe('LJULJAŠKA I DŽEM');
+});
+
 it('lays a line from left to right', () => {
   const one = layLetters('H', 10);
   const three = layLetters('HHH', 10);

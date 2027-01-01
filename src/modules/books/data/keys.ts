@@ -16,6 +16,11 @@ export const booksKeys = {
   claude: () => [...booksKeys.all, 'claude'] as const,
   /** A page of the photo booth to look at, one for every tap. */
   boothPage: (turn: number) => [...booksKeys.all, 'booth-page', turn] as const,
+  /** A book on the lock screen, with the title and author it has now. */
+  jacket: (item: object, look: string, turn: number) =>
+    [...booksKeys.all, 'jacket', item, look, turn] as const,
+  /** The photos Ključ is played with. */
+  keyPool: () => [...booksKeys.all, 'key-pool'] as const,
   store: () => [...booksKeys.all, 'store'] as const,
   storeBooks: (search: { category: number } | { words: string }) =>
     [...booksKeys.store(), 'books', search] as const,

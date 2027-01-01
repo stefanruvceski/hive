@@ -16,7 +16,7 @@ const smooth = (share: number) => {
 };
 
 /** Numbers that look random and are the same for the same seed (mulberry32). */
-function dice(seed: number): () => number {
+export function dice(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;

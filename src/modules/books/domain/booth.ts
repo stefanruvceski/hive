@@ -1,9 +1,10 @@
 // A photo booth run from the back of a phone: the e-reader sits under the camera and tells the people in
 // front of it what to do, one page a photo. Every page is a picture, drawn here. Pure; tested in
 // booth.test.ts. The words on the pages are in Serbian (ADR 0019).
-import { drawable, inkLetters, layLetters, type Outlines, type Paper } from '@/utils/letters';
+import { inkLetters, type Outlines, type Paper } from '@/utils/letters';
 
 import { type BoothKind, boothPrompts } from './booth-prompts';
+import { type Box, fitWords, writeWords } from './words';
 
 /** The shape of a page with white around it, as in ghost.ts: it fills the reader's page. */
 export const BOOTH = { width: 480, height: 640 } as const;
@@ -69,71 +70,6 @@ export function samplePage(turn: number, roll: Roll): BoothPage {
   return { kind: 'shot', round: 0, shot, prompt: from[Math.floor(roll() * from.length)] ?? '' };
 }
 
-/** Between the foot of one line and the top of the next, in heights of a capital. */
-const GAP = 0.2;
-
-type Box = { left: number; top: number; width: number; height: number };
-/** In heights of a capital: how wide a line is, how far a Č rises and a comma hangs. */
-type Line = { text: string; width: number; rise: number; drop: number };
-
-function measured(text: string): Line {
-  const { loops, width } = layLetters(text, 1);
-  const ups = loops.flatMap((loop) => loop.filter((_, i) => i % 2 === 1));
-  return { text, width, rise: Math.max(1, ...ups), drop: Math.max(0, -Math.min(0, ...ups)) };
-}
-
-/** From a line's foot to the top of the next one: a comma hangs into it. */
-const under = ({ drop }: Line) => Math.max(GAP, drop + 0.05);
-
-const heightOf = (lines: readonly Line[]) =>
-  lines.reduce((sum, line, i) => sum + line.rise + (i < lines.length - 1 ? under(line) : 0), 0);
-
-/**
- * The largest capitals with which the words fit, broken only between words: every way to break them is
- * tried. Among equals the fewest lines win, then the ones most alike in width.
- */
-export function fitWords(
-  text: string,
-  { width, height }: Pick<Box, 'width' | 'height'>,
-  most: number,
-): { size: number; lines: Line[] } {
-  const words = drawable(text).split(' ');
-  let best = { size: 0, lines: [] as Line[], narrowest: 0 };
-  for (let breaks = 0; breaks < 1 << (words.length - 1); breaks += 1) {
-    const texts = [words[0] ?? ''];
-    for (let at = 1; at < words.length; at += 1) {
-      if (breaks & (1 << (at - 1))) texts.push(words[at] ?? '');
-      else texts[texts.length - 1] += ` ${words[at] ?? ''}`;
-    }
-    const lines = texts.map(measured);
-    const widths = lines.map((line) => line.width);
-    const size = Math.floor(Math.min(most, width / Math.max(...widths), height / heightOf(lines)));
-    const narrowest = Math.min(...widths);
-    const isBetter =
-      size > best.size ||
-      (size === best.size &&
-        (lines.length < best.lines.length ||
-          (lines.length === best.lines.length && narrowest > best.narrowest)));
-    if (isBetter) best = { size, lines, narrowest };
-  }
-  return { size: best.size, lines: best.lines };
-}
-
-/** Writes the words into the box, in its middle. */
-function write(paper: Paper, text: string, box: Box, most: number, tone = 0) {
-  const { size, lines } = fitWords(text, box, most);
-  let top = box.top + (box.height - heightOf(lines) * size) / 2;
-  for (const line of lines) {
-    const foot = top + line.rise * size;
-    inkLetters(paper, layLetters(line.text, size).loops, {
-      x: box.left + (box.width - line.width * size) / 2,
-      y: foot,
-      tone,
-    });
-    top = foot + under(line) * size;
-  }
-}
-
 /** An arrow pointing up, its foot at 0 and as wide as it is high. */
 function arrowUp(height: number): Outlines {
   const head = height / 2;
@@ -174,7 +110,7 @@ function shotPage(prompt: string, shot: number): Paper {
   const paper = blank(255);
   const middle = BOOTH.width / 2;
   inkLetters(paper, arrowUp(40), { x: middle, y: 52 });
-  write(paper, prompt, PROMPT, MOST);
+  writeWords(paper, prompt, PROMPT, MOST);
   for (let dot = 0; dot < SHOTS; dot += 1) {
     const ring = dot === shot ? [] : [circle(DOT.radius - DOT.line)];
     inkLetters(paper, [circle(DOT.radius), ...ring], {
@@ -188,9 +124,9 @@ function shotPage(prompt: string, shot: number): Paper {
 function coverPage(): Paper {
   const paper = blank(255);
   inkLetters(paper, arrowUp(84), { x: BOOTH.width / 2, y: 104 });
-  write(paper, 'Gledajte u objektiv', box(116, 130), 44);
-  write(paper, 'Foto kabina', box(250, 250), MOST);
-  write(paper, 'Ovde piše šta radite. Četiri slike u rundi.', box(510, 114), 26);
+  writeWords(paper, 'Gledajte u objektiv', box(116, 130), 44);
+  writeWords(paper, 'Foto kabina', box(250, 250), MOST);
+  writeWords(paper, 'Ovde piše šta radite. Četiri slike u rundi.', box(510, 114), 26);
   return paper;
 }
 
@@ -200,9 +136,9 @@ const CHEERS = ['Bravo!', 'Sjajno!', 'To je to!', 'Aplauz!', 'Odlično!'];
 function roundEndPage(round: number, rounds: number): Paper {
   const paper = blank(0);
   const isLast = round === rounds - 1;
-  write(paper, CHEERS[round % CHEERS.length] ?? '', box(60, 240), MOST, 255);
-  write(paper, `Runda ${round + 1} od ${rounds}`, box(320, 90), 52, 255);
-  write(
+  writeWords(paper, CHEERS[round % CHEERS.length] ?? '', box(60, 240), MOST, 255);
+  writeWords(paper, `Runda ${round + 1} od ${rounds}`, box(320, 90), 52, 255);
+  writeWords(
     paper,
     isLast ? 'To je bila poslednja' : `Predah, pa runda ${round + 2}`,
     box(440, 140),
@@ -214,9 +150,9 @@ function roundEndPage(round: number, rounds: number): Paper {
 
 function endPage(): Paper {
   const paper = blank(255);
-  write(paper, 'Kraj!', box(70, 220), MOST);
-  write(paper, 'Hvala, bili ste sjajni', box(310, 150), 52);
-  write(paper, 'Slike stižu', box(490, 100), 40, 85);
+  writeWords(paper, 'Kraj!', box(70, 220), MOST);
+  writeWords(paper, 'Hvala, bili ste sjajni', box(310, 150), 52);
+  writeWords(paper, 'Slike stižu', box(490, 100), 40, 85);
   return paper;
 }
 

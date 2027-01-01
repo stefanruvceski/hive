@@ -68,6 +68,21 @@ it('puts full pages one after the other in one chapter, a picture twice when ask
   expect(Object.keys(files).filter((name) => name.endsWith('.jpg'))).toHaveLength(2);
 });
 
+it('puts full pages with a title in the table of contents, and leaves the others out', () => {
+  const file = write((writer) => {
+    const picture = writer.addPicture(jpg, 'jpg');
+    writer.addFrames([picture]);
+    writer.addFrames([picture, picture], 'Ključevi 1–25');
+  });
+  const files = unzipSync(file);
+  const text = (name: string) => strFromU8(files[name] ?? new Uint8Array());
+  expect(text('OEBPS/c2.xhtml').match(/class="frame"/g)).toHaveLength(2);
+  expect(text('OEBPS/c2.xhtml')).toContain('<title>Ključevi 1–25</title>');
+  expect([...text('OEBPS/nav.xhtml').matchAll(/<li><a href="([^"]+)">([^<]+)</g)]).toEqual([
+    expect.arrayContaining(['c2.xhtml', 'Ključevi 1–25']),
+  ]);
+});
+
 it('lets each piece go as it comes', () => {
   let written = 0;
   const writer = new EpubWriter((bytes) => {

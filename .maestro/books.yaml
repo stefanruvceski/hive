@@ -1,8 +1,8 @@
 # Books: opens from its Home card and walks through what works without a reader, an account or a file:
 # the empty shelf, a to-do for the Picco, the countdowns, a catalog address that is not one and the
-# account's form, the ghost photo and the murder mystery up to picking a photo, and the photo booth up to
-# making its book. Maestro cannot drive the pickers or share a file to Hive, and sending needs a real
-# Picco, so those are covered by Jest.
+# account's form, the ghost photo and the murder mystery up to picking a photo, the photo booth up to
+# making its book, and The Key up to a game that can not start without photos. Maestro cannot drive the
+# pickers or share a file to Hive, and sending needs a real Picco, so those are covered by Jest.
 appId: com.ruvceski.hive.dev
 tags:
   - books
@@ -86,6 +86,53 @@ tags:
     id: 'books-booth-make'
 - tapOn:
     id: 'books-booth-back'
+- tapOn:
+    id: 'books-menu'
+- tapOn:
+    id: 'books-to-key'
+- assertVisible:
+    id: 'books-key-add'
+- scrollUntilVisible:
+    element:
+      id: 'books-key-number'
+- tapOn:
+    id: 'books-key-number'
+- inputText: '7'
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: 'books-key-missing'
+- assertVisible: 'Add 20 photos more: a game needs 20.'
+- tapOn:
+    id: 'books-key-back'
+- tapOn:
+    id: 'books-menu'
+- tapOn:
+    id: 'books-to-bomb'
+- assertVisible:
+    id: 'books-bomb-number'
+- scrollUntilVisible:
+    element:
+      id: 'books-bomb-level-hard'
+- tapOn:
+    id: 'books-bomb-level-hard'
+- scrollUntilVisible:
+    element:
+      id: 'books-bomb-start'
+- tapOn:
+    id: 'books-bomb-start'
+- assertVisible:
+    id: 'books-bomb-clock'
+- assertVisible:
+    id: 'books-bomb-tab-4'
+- tapOn:
+    id: 'books-bomb-tab-1'
+- assertVisible:
+    id: 'books-bomb-name'
+# A ticking bomb asks before it is left.
+- tapOn:
+    id: 'books-bomb-back'
+- tapOn: 'Leave'
 - tapOn:
     id: 'books-menu'
 - tapOn:

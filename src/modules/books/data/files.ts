@@ -15,6 +15,7 @@ import {
   type BookFormat,
   FILE_LIMIT,
   type Format,
+  isFormat,
   kindOf,
   sniff,
   textFormat,
@@ -148,6 +149,16 @@ async function aboutBook(file: File, source: ByteSource, format: BookFormat): Pr
     case 'md':
       return nothing;
   }
+}
+
+/** The cover inside a book, as large as it is there; null when it has none or it can't be read. */
+export async function fullCover({ file, format }: { file: string; format: string }) {
+  const book = itemFile(file);
+  if (!isFormat(format) || kindOf(format) !== 'book' || !book.exists) return null;
+  const { cover } = await withSource(book, (source) =>
+    aboutBook(book, source, format as BookFormat),
+  ).catch(() => nothing);
+  return cover;
 }
 
 /** Twice the size it is shown at: enough for every screen, and a few KB each. */
