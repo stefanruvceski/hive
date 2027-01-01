@@ -11,3 +11,6 @@ export async function breathe(signal?: AbortSignal): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
   if (signal?.aborted) throw new StoppedError();
 }
+
+/** What something that takes a while is made with: a way to stop it, and how far it is, from 0 to 1. */
+export type Making = { signal: AbortSignal; onProgress: (share: number) => void };

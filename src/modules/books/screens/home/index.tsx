@@ -134,6 +134,12 @@ const menu: OverflowMenuItem[] = [
     testID: 'books-to-mystery',
   },
   {
+    label: 'Photo booth',
+    icon: { ios: 'camera', android: 'photo_camera', web: 'photo_camera' },
+    onPress: () => router.push('/books/booth'),
+    testID: 'books-to-booth',
+  },
+  {
     label: 'Pocket trainer',
     icon: {
       ios: 'figure.strengthtraining.traditional',

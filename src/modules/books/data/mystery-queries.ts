@@ -4,7 +4,7 @@ import { File } from 'expo-file-system';
 
 import { askClaude, hasClaudeKey } from '@/lib/claude';
 import { writeEpubFile } from '@/lib/epub-file';
-import { breathe } from '@/utils/breathe';
+import { breathe, type Making } from '@/utils/breathe';
 import type { EpubWriter } from '@/utils/epub-write';
 import { encodeGreyPng } from '@/utils/grey-png';
 import { newId } from '@/utils/ids';
@@ -35,12 +35,7 @@ export const useAskMystery = () =>
 
 export type Player = { id: string; name: string; photo: string };
 
-type MakeMystery = {
-  mystery: MysteryCase;
-  players: readonly Player[];
-  signal: AbortSignal;
-  onProgress: (share: number) => void;
-};
+type MakeMystery = Making & { mystery: MysteryCase; players: readonly Player[] };
 
 /** A face above a few words: half as wide as the page. */
 const FACE = { width: GHOST.width / 2, height: GHOST.height / 2 } as const;
