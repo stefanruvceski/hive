@@ -35,6 +35,16 @@ tags:
     id: 'books-shared-back'
 - tapOn:
     id: 'health-pocket-back'
+# The best lift as a small statue for a 3D printer; nothing was lifted yet.
+- scrollUntilVisible:
+    element:
+      id: 'health-figurine-card-open'
+- tapOn:
+    id: 'health-figurine-card-open'
+- assertVisible:
+    id: 'health-figurine-none'
+- tapOn:
+    id: 'health-figurine-back'
 - scrollUntilVisible:
     element:
       id: 'health-search'

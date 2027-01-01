@@ -21,6 +21,8 @@ export const openShare = (date: string) =>
   router.push({ pathname: '/health/share', params: { date } });
 export const openPocket = (date: string) =>
   router.push({ pathname: '/health/pocket', params: { date } });
+export const openFigurine = (id: string) =>
+  router.push({ pathname: '/health/figurine', params: { id } });
 export const openSettings = () => router.push('/health/settings');
 export const openConnections = () => router.push('/health/connections');
 export const openWorkouts = () => router.push('/health/workouts');

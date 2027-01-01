@@ -133,6 +133,18 @@ export function prop({ kind, at, size, turn = 0 }: Prop): Group {
   return group;
 }
 
+/** What is shown of these, each with its place in the room. */
+export function meshesOf(groups: readonly Group[]): Mesh[] {
+  const meshes: Mesh[] = [];
+  for (const group of groups) {
+    group.updateMatrixWorld(true);
+    group.traverseVisible((child) => {
+      if (child instanceof Mesh) meshes.push(child);
+    });
+  }
+  return meshes;
+}
+
 function shaded(group: Group) {
   group.traverse((child) => {
     child.castShadow = true;

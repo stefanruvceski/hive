@@ -11,6 +11,9 @@ export const healthKeys = {
   exercise: (id: string) => [...healthKeys.all, 'exercise', id] as const,
   /** Drawn on this phone for an e-reader. */
   pocketDrawing: (id: string, kg: number) => [...healthKeys.all, 'pocket-drawing', id, kg] as const,
+  /** What figurines are made with, and how one looks. */
+  workshop: () => [...healthKeys.all, 'workshop'] as const,
+  figurine: (plan: object, turn: number) => [...healthKeys.all, 'figurine', plan, turn] as const,
   custom: () => [...healthKeys.all, 'custom-exercises'] as const,
   coach: () => [...healthKeys.all, 'coach'] as const,
   /** News already dismissed. */

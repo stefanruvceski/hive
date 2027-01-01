@@ -10,6 +10,7 @@ import { PrimaryButton } from '@/components/ui/primary-button';
 import { QueryGate } from '@/components/ui/query-gate';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { showSnackbar } from '@/components/ui/snackbar';
+import { TextButton } from '@/components/ui/text-button';
 import { FigureColors, Layout, Spacing } from '@/constants/theme';
 import { useSubmitGuard } from '@/hooks/use-submit-guard';
 import { useToday } from '@/hooks/use-today';
@@ -30,7 +31,7 @@ import { muscleList } from '../../exercises/catalog';
 import type { Muscle } from '../../exercises/types';
 import { FigureView } from '../../figure/figure-view';
 import { bestTurn } from '../../figure/thumb';
-import { openWorkout } from '../links';
+import { openFigurine, openWorkout } from '../links';
 
 const views = [
   { value: 'front', label: 'Front', turn: 18 },
@@ -262,6 +263,14 @@ function History({ data, exercise }: { data: HealthData; exercise: ListedExercis
         to={dateShort(last.date)}
         testID="health-exercise-chart"
       />
+      {exercise.looksLike ? (
+        <TextButton
+          label="Make a figurine of the best one"
+          align="start"
+          onPress={() => openFigurine(exercise.id)}
+          testID="health-exercise-figurine"
+        />
+      ) : null}
     </Card>
   );
 }
