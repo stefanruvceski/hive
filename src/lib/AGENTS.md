@@ -14,6 +14,7 @@ No UI, hooks-with-UI, screen or module imports here (lint enforces the layer). E
 - **`local-printer.ts`** — the one way to a printer on the Wi-Fi (native part: `modules/local-printer`, Android only), and **`ipp/`** — its messages as bytes, pure ([ADR 0008](../../docs/decisions/0008-prints-local-printer.md)).
 - **`local-reader.ts`** — the one way to a BOOX reader on the Wi-Fi: finds it and sends it one file (native part: `LocalReaderModule` in `modules/local-printer`, Android only; [ADR 0015](../../docs/decisions/0015-books-shelf-and-picco.md)).
 - **`transfer.ts`** — whole files between the phone's storage and an https server (`uploadFile`, `downloadFile`), without passing through JavaScript. A download always has a limit.
+- **`claude.ts`** — the one way to the Claude API, with the key from Health's settings, for every app. Without a key a question goes through the share sheet and comes back by paste (`@/utils/claude-answer`).
 - **`epub-file.ts`** — writes an EPUB to storage while it is made (`@/utils/epub-write`), for any app that makes a book ([ADR 0016](../../docs/decisions/0016-books-made-on-the-phone.md)).
 - **`app-icon.ts`** — the one way to change Hive's icon on the phone (native part: `modules/app-icon` and `plugins/with-android-app-icons.js`, Android only; [ADR 0011](../../docs/decisions/0011-choose-the-logo.md)).
 - **`secrets.ts`** — keys and tokens the user gave Hive, in the Keychain/Keystore. A new one goes into `secretNames`, so "delete everything" finds it. Screens only learn whether it is there.
