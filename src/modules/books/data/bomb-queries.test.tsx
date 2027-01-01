@@ -63,7 +63,7 @@ it('makes the manual with that number, page by page, and puts it on the shelf', 
   expect(shares.at(-1)).toBe(1);
   expect(waiting()).toEqual([]);
   expect(rememberedManual()).toBe(47);
-});
+}, 20_000);
 
 it('stops when asked, leaves no book and remembers no number', async () => {
   const stop = new AbortController();

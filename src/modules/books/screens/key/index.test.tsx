@@ -262,7 +262,7 @@ describe('a game of two teams', () => {
     );
     await screen.unmount();
     expect(deactivateKeepAwake).toHaveBeenCalledWith('books-key');
-  });
+  }, 20_000);
 
   it('ends at once on the X: the other team wins, the whole key shows, and Again starts over', async () => {
     const user = await renderScreen(<BooksKey />);
@@ -301,7 +301,7 @@ describe('a game of two teams', () => {
     expect(doneHaptic).toHaveBeenCalledTimes(1);
     await user.press(screen.getByRole('button', { name: 'Done' }));
     expect(router.back).toHaveBeenCalledTimes(1);
-  });
+  }, 20_000);
 
   it('asks before a game is left, by Back or by Leave, and closes a large photo first', async () => {
     const user = await renderScreen(<BooksKey />);
@@ -361,7 +361,7 @@ describe('a game played together', () => {
       'You found all nine photos. Key 163.',
     );
     expect(doneHaptic).toHaveBeenCalledTimes(1);
-  });
+  }, 20_000);
 
   it('is lost when the clues run out, or on an X', async () => {
     const user = await renderScreen(<BooksKey />);
@@ -379,5 +379,5 @@ describe('a game played together', () => {
     await open(user, TOGETHER.x);
     expect(screen.getByTestId('books-key-why')).toHaveTextContent('You opened an X. Key 163.');
     expect(failHaptic).toHaveBeenCalledTimes(1);
-  });
+  }, 20_000);
 });

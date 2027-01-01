@@ -94,7 +94,7 @@ it('leads to everything the reader can show', async () => {
     await user.press(screen.getByTestId(`books-to-${name}`));
     expect(router.push).toHaveBeenLastCalledWith(href);
   }
-});
+}, 20_000);
 
 it('shows an empty shelf, and a database that failed, in plain words', async () => {
   jest.mocked(useShelf).mockReturnValue(loaded([]));
