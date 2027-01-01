@@ -17,7 +17,7 @@ export const tickSet = (session: Session, id: string, index: number, done: boole
   change(session, id, (exercise) => withSetDone(exercise, index, done));
 
 /** Whether an exercise is done with bells, and not with plates. */
-const onBells = (exercise: SessionExercise) =>
+export const onBells = (exercise: Pick<SessionExercise, 'exerciseId'>): boolean =>
   exercise.exerciseId === null || exercise.exerciseId.startsWith('kb-');
 
 const PLATE_STEP = 2.5;

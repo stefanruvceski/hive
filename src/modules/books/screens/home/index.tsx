@@ -26,7 +26,7 @@ import {
 
 const filters = shelfFilters.map((value) => ({ value, label: filterNames[value] }));
 
-/** Books' entry screen: everything on the shelf, and the way to everything the reader can show. */
+/** The entry screen: everything on the shelf, and the way to everything the reader can show. */
 export function BooksHome() {
   const shelf = useShelf();
   const { add, isAdding } = useAddBooks();
@@ -37,9 +37,9 @@ export function BooksHome() {
   return (
     <ModuleScreen
       id="books"
-      title="Books"
+      title="Picco"
       scrolls={false}
-      trailing={<OverflowMenu label="More from Books" items={menu} testID="books-menu" />}>
+      trailing={<OverflowMenu label="More for the Picco" items={menu} testID="books-menu" />}>
       <QueryGate queries={[shelf]} id="books">
         <BookList
           data={onShelf(items, filter, words)}
@@ -184,6 +184,12 @@ const menu: OverflowMenuItem[] = [
     icon: { ios: 'calendar', android: 'event', web: 'event' },
     onPress: () => router.push('/books/countdowns'),
     testID: 'books-to-countdowns',
+  },
+  {
+    label: 'Connect the Picco',
+    icon: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner', web: 'qr_code_scanner' },
+    onPress: () => router.push('/books/reader'),
+    testID: 'books-to-reader',
   },
   {
     label: 'BOOX account',

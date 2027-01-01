@@ -10,6 +10,8 @@ export const booksKeys = {
   /** What BOOX says: never needed to read or to send over Wi-Fi. */
   account: () => [...booksKeys.all, 'account'] as const,
   devices: () => [...booksKeys.all, 'devices'] as const,
+  /** The Picco the apps on it are connected through. */
+  box: () => [...booksKeys.all, 'box'] as const,
   todos: () => [...booksKeys.all, 'todos'] as const,
   countdowns: () => [...booksKeys.all, 'countdowns'] as const,
   /** Only whether Claude can be asked from here. */

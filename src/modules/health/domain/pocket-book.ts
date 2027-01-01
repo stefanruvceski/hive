@@ -9,14 +9,19 @@ import type { ListedExercise } from './library-search';
 import { formatDuration, formatKg } from './numbers';
 import { plannedWorkout, startingExercise, startingExercises } from './plan';
 import { setLines, topKg, workingSets } from './strength';
-import { isStrength, type SessionExercise, type SetEntry } from './types';
+import { type DayKind, isStrength, type SessionExercise, type SetEntry } from './types';
 
 export type PocketExercise = Omit<SessionExercise, 'id'> & {
   /** Whose movement the figure shows; null for an own exercise without one. */
   figure: string | null;
 };
 
-export type PocketWorkout = { date: string; title: string; exercises: PocketExercise[] };
+export type PocketWorkout = {
+  date: string;
+  kind: DayKind;
+  title: string;
+  exercises: PocketExercise[];
+};
 
 /** Nothing is in the hand: the figure still needs some weight to know how large a bell would be. */
 const NO_WEIGHT = 16;
@@ -38,7 +43,7 @@ export function pocketWorkout(
       if (exercise.done || sets.every((set) => set.warmup)) return [];
       return [{ ...exercise, sets, figure: find(exercise.exerciseId)?.looksLike ?? null }];
     });
-    return exercises.length > 0 ? { date, title: open.title, exercises } : null;
+    return exercises.length > 0 ? { date, kind: open.kind, title: open.title, exercises } : null;
   }
   const plan = planFor(data, date);
   if (!plan || !isStrength(plan.kind) || sessions.length > 0) return null;
@@ -51,7 +56,7 @@ export function pocketWorkout(
     const planned = given.find(({ exerciseId }) => exerciseId === id);
     return [{ ...startingExercise(data, { id: '', date }, info, planned), figure: looksLike }];
   });
-  return exercises.length > 0 ? { date, title: plan.title, exercises } : null;
+  return exercises.length > 0 ? { date, kind: plan.kind, title: plan.title, exercises } : null;
 }
 
 /** The first workout from `from` on that is still to be done, at most a week ahead. */
@@ -89,7 +94,7 @@ export const workText = (exercise: PocketExercise): string =>
 const tag = (name: string, text: string) => `<${name}>${escapeXml(text)}</${name}>`;
 
 /** The first page: the day and everything that is coming. */
-export const titlePage = ({ title, date, exercises }: PocketWorkout): string =>
+export const titlePage = ({ title, date, exercises }: Omit<PocketWorkout, 'kind'>): string =>
   [
     tag('h1', title),
     tag('p', `${dayLong(date)} ${dateShort(date)}`),
