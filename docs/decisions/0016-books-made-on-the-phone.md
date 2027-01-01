@@ -15,13 +15,13 @@ An e-reader turns pages and nothing else, and it can tell the phone nothing back
 2. **The figure is drawn in JavaScript** (`figure/ink.ts`), not with the graphics chip: every triangle is painted into an array, with outlines, four greys and the working muscles hatched. The same drawing comes out on every phone and in a test. What it needs of the textures is read once, by `scripts/figure/body/ink.py`, into `assets/figure/ink.json` (38 KB).
 3. **Only the four greys of the paper**, drawn flat or mixed from dots by Hive, so the reader has nothing left to decide.
 4. **Health hands the finished file to Books** through `utils/made-book.ts`: the address waits in memory and the route carries an id. A route can not point Books at a file.
-5. **The workout in the book** is what is left of the one going on, or what the plan starts the next strength day with, with the same weights as in Health.
-6. **The ghost photo stays on the phone.** The copy from the camera or the picker and the pages are deleted when the book is made or the screen is left. The book is called "Fog" and its cover is fog. Sent through the cloud it goes to BOOX like any book, which the Send screen says.
-7. **The camera on Android only.** On iOS the reason shown for the camera speaks of cards and receipts, and changing it takes a store release. There a photo is picked.
+5. **The workout in the book** is what is left of the one going on, without the sets ticked off already, or what the plan starts the next strength day with, with the same weights as in Health.
+6. **The ghost photo stays on the phone.** The copy from the camera or the picker and the pages are deleted when the book is made or the screen is left, the pages are shown past the picture cache, and what stays when Hive is killed halfway is swept at a later start. The book is called "Fog", its cover is fog, and its id says nothing either. Sent through the cloud it goes to BOOX like any book, which the Send screen says.
+7. **The camera on Android 10 and later only.** Before that the camera needs a permission to write files that Hive does not ask for. On iOS the reason shown for the camera speaks of cards and receipts, and changing it takes a store release. There a photo is picked.
 
 ## Consequences
 
 - No native change, no dependency, no new table.
 - Each workout and each trick is a book on the shelf until it is deleted.
-- A workout of five exercises is about forty drawings and 300 KB. Measured on a computer a drawing takes some 25 ms; a phone will need many times that, so there is progress and Cancel.
+- A workout of five exercises is about forty drawings and 300 KB. On a phone JavaScript runs without a compiler; a computer running it the same way takes some 0.3 s a drawing, so a workout may take a quarter of a minute or more. So there is progress and Cancel, the screen gets a turn between drawing and packing, and the phone stays awake.
 - How fast the Picco turns such pages, and how it shows the greys, was not tried when this was written.

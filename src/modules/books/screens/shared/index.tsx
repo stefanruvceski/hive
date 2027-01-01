@@ -8,9 +8,15 @@ import { ModuleScreen } from '@/components/ui/module-screen';
 import { PrimaryButton } from '@/components/ui/primary-button';
 import { isMadeBook } from '@/utils/made-book';
 
-import { useAddShared } from '../../data/shelf-queries';
+import { type Added, useAddShared } from '../../data/shelf-queries';
 import { addedText } from '../../domain/added-text';
 import { booksErrorText } from '../../domain/errors';
+
+/** A book Hive just made is not "nothing new", also when the same one was there. */
+function resultTitle({ added, already }: Added, isMade: boolean): string {
+  if (added.length > 0 || (isMade && already.length > 0)) return 'On your shelf';
+  return isMade ? 'Could not add it' : 'Nothing new';
+}
 
 /** Books another app shared, or one Hive made: put on the shelf at once, and here is what became of them. */
 export function BooksShared({ share }: { share: string }) {
@@ -32,7 +38,7 @@ export function BooksShared({ share }: { share: string }) {
         ? ['This book is no longer here', 'Make it again.']
         : ['This share is no longer here', 'Share the book to Hive again.']
       : data
-        ? [data.added.length > 0 || isMade ? 'On your shelf' : 'Nothing new', addedText(data)]
+        ? [resultTitle(data, isMade), addedText(data)]
         : ['', ''];
   return (
     <ModuleScreen

@@ -22,7 +22,7 @@ const around = (grey: Uint8Array, x: number, y: number) => {
 };
 
 it('goes from fog to the photo, the face last, in the four greys of the paper', () => {
-  const pages = [...ghostPages(photo, 7)];
+  const pages = [...ghostPages(photo, 7)].filter((page) => page !== null);
   expect(pages).toHaveLength(GHOST_PAGES);
   for (const { grey } of pages) {
     expect([...new Set(grey)].every((value) => value % 85 === 0)).toBe(true);

@@ -52,6 +52,10 @@ it('sends a book Hive made, and says to make it again when it is gone', async ()
   sharing({ data: null });
   await renderScreen(<BooksShared share="made-1" />);
   expect(screen.getByText('Make it again.')).toBeOnTheScreen();
+  await screen.unmount();
+  sharing({ data: { added: [], already: [], refused: [{ name: 'a', problem: 'unread' }] } });
+  await renderScreen(<BooksShared share="made-1" />);
+  expect(screen.getByText('Could not add it')).toBeOnTheScreen();
 });
 
 it.each([

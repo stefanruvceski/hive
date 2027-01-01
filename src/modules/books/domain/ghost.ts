@@ -116,12 +116,18 @@ function ranked(values: Float32Array): Float32Array {
   return values.map((value) => (below[stepOf(value)] ?? 0) / values.length);
 }
 
-/** The pages, from fog to face; each one only takes more of the fog away. */
-export function* ghostPages(photo: Grey, seed: number): Generator<Grey> {
+/**
+ * The pages, from fog to face; each one only takes more of the fog away. Null where a long step before the
+ * first page ends, so that the caller can let the screen draw.
+ */
+export function* ghostPages(photo: Grey, seed: number): Generator<Grey | null> {
   const { width, height } = photo;
   const picture = stretched(photo.grey);
+  yield null;
   const fog = clouds(width, height, seed);
+  yield null;
   const thick = clouds(width, height, seed + 1);
+  yield null;
   const order = new Float32Array(picture.length);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
@@ -132,6 +138,7 @@ export function* ghostPages(photo: Grey, seed: number): Generator<Grey> {
   }
   // When each point clears: 0 first, 1 last.
   const late = ranked(order);
+  yield null;
   for (let page = 0; page < GHOST_PAGES; page += 1) {
     const time = mix(-EDGE, 1, page / (GHOST_PAGES - 1));
     const grey = picture.map((value, i) => {

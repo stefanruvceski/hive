@@ -1,6 +1,6 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -20,10 +20,26 @@ import { booksErrorText } from '../../domain/errors';
 /** A trick: hand someone the reader full of fog, and page by page their own face comes out of it. */
 export function BooksGhost() {
   const draw = useDrawGhost();
+  const guard = useSubmitGuard();
+  const stop = useRef<AbortController | null>(null);
   const [pages, setPages] = useState<readonly string[] | null>(null);
-  useEffect(() => forgetGhost, []);
+  // Here and not with the pages: another photo does not change what was typed.
+  const [message, setMessage] = useState('');
+  useEffect(
+    () => () => {
+      stop.current?.abort();
+      forgetGhost();
+    },
+    [],
+  );
   const take = (source: 'camera' | 'library') =>
-    draw.mutate(source, { onSuccess: (drawn) => drawn && setPages(drawn) });
+    guard((release) => {
+      const { signal } = (stop.current = new AbortController());
+      draw.mutate(
+        { source, signal },
+        { onSuccess: (drawn) => drawn && setPages(drawn), onSettled: release },
+      );
+    });
   return (
     <ModuleScreen
       id="books-ghost"
@@ -39,7 +55,7 @@ export function BooksGhost() {
       ) : (
         <>
           {pages ? (
-            <Trick key={pages[0]} pages={pages} />
+            <Trick key={pages[0]} pages={pages} message={message} onMessage={setMessage} />
           ) : (
             <ThemedText>
               Take a photo of a friend and hand them the Picco. They see only fog. With every page a
@@ -65,13 +81,18 @@ const TakePhoto = ({ isFirst, onPress }: { isFirst: boolean; onPress: () => void
     <TextButton label="Take another photo" onPress={onPress} testID="books-ghost-take" />
   );
 
+type TrickProps = {
+  pages: readonly string[];
+  message: string;
+  onMessage: (message: string) => void;
+};
+
 /** The pages to try out, the last words, and the way to the reader. */
-function Trick({ pages }: { pages: readonly string[] }) {
+function Trick({ pages, message, onMessage }: TrickProps) {
   const theme = useTheme();
   const save = useSaveGhost();
   const guard = useSubmitGuard();
   const [page, setPage] = useState(0);
-  const [message, setMessage] = useState('');
   const onSave = () =>
     guard((release) =>
       save.mutate(
@@ -95,6 +116,8 @@ function Trick({ pages }: { pages: readonly string[] }) {
             key={uri}
             source={{ uri }}
             contentFit="contain"
+            // The photo of a friend: it must not stay in the cache of pictures.
+            cachePolicy="none"
             style={[styles.page, { opacity: index === page ? 1 : 0 }]}
           />
         ))}
@@ -105,7 +128,7 @@ function Trick({ pages }: { pages: readonly string[] }) {
       <Field
         label="Last words, after the face"
         value={message}
-        onChangeText={setMessage}
+        onChangeText={onMessage}
         placeholder="I knew you would look"
         maxLength={80}
         error={save.error ? booksErrorText(save.error) : undefined}

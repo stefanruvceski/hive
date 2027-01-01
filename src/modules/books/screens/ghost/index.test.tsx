@@ -30,12 +30,16 @@ it('draws a photo, lets the pages be turned, and takes the book to the reader', 
   jest.mocked(useSaveGhost).mockReturnValue(mutation(save));
   const user = await renderScreen(<BooksGhost />);
   await user.press(screen.getByRole('button', { name: 'Take a photo' }));
-  expect(draw).toHaveBeenCalledWith('camera', expect.anything());
+  const [input] = draw.mock.calls[0] ?? [];
+  expect(input).toMatchObject({ source: 'camera', signal: { aborted: false } });
 
   expect(screen.getByText('Tap to turn the page: 1 of 2')).toBeOnTheScreen();
   await user.press(screen.getByTestId('books-ghost-page'));
   expect(screen.getByText('Tap to turn the page: 2 of 2')).toBeOnTheScreen();
   await user.type(screen.getByLabelText('Last words, after the face'), 'Boo');
+  // Another photo, or none after all, does not take the words away.
+  await user.press(screen.getByRole('button', { name: 'Take another photo' }));
+  expect(screen.getByLabelText('Last words, after the face')).toHaveDisplayValue('Boo');
   await user.press(screen.getByRole('button', { name: 'Put it on the Picco' }));
   expect(save).toHaveBeenCalledWith(
     { pages: ['file:///p1.png', 'file:///p2.png'], message: 'Boo' },
@@ -48,6 +52,7 @@ it('draws a photo, lets the pages be turned, and takes the book to the reader', 
   // The photo of a friend does not stay behind.
   await screen.unmount();
   expect(forgetGhost).toHaveBeenCalled();
+  expect(draw.mock.calls.at(-1)?.[0]).toMatchObject({ signal: { aborted: true } });
 });
 
 it('stays as it was when no photo was taken', async () => {
@@ -55,8 +60,17 @@ it('stays as it was when no photo was taken', async () => {
   jest.mocked(useDrawGhost).mockReturnValue(mutation(draw));
   const user = await renderScreen(<BooksGhost />);
   await user.press(screen.getByTestId('books-ghost-pick'));
-  expect(draw).toHaveBeenCalledWith('library', expect.anything());
+  expect(draw.mock.calls[0]?.[0]).toMatchObject({ source: 'library' });
   expect(screen.queryByTestId('books-ghost-page')).not.toBeOnTheScreen();
+});
+
+it('asks for one photo, however quickly it is tapped', async () => {
+  const draw = jest.fn();
+  jest.mocked(useDrawGhost).mockReturnValue(mutation(draw));
+  const user = await renderScreen(<BooksGhost />);
+  await user.press(screen.getByTestId('books-ghost-take'));
+  await user.press(screen.getByTestId('books-ghost-pick'));
+  expect(draw).toHaveBeenCalledTimes(1);
 });
 
 it('shows that it is drawing, and what went wrong', async () => {
