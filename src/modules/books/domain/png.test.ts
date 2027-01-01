@@ -1,6 +1,8 @@
 import { zlibSync } from 'fflate';
 
-import { decodePng, encodeGreyPng } from './png';
+import { encodeGreyPng } from '@/utils/grey-png';
+
+import { decodePng } from './png';
 import { joined } from './testing/bytes';
 
 /** A PNG with the given rows, each with its filter in front. The checksums are not looked at. */

@@ -2,14 +2,16 @@
 // author, chapters and pictures, which the caller writes with `EpubWriter`. Pure; tested in
 // convert.test.ts and, against files made by Calibre, in mobi.test.ts.
 
-import type { Chapter, PictureType } from './epub-write';
+import type { Chapter, PictureType } from '@/utils/epub-write';
+import { escapeXml } from '@/utils/escape-xml';
+
 import type { BookFormat } from './formats';
 import { toChapters } from './html-chapters';
 import { markdownToHtml } from './markdown';
 import { readMobi } from './mobi';
 import { BookError } from './problems';
 import { decodeText } from './text-encoding';
-import { childrenOf, escapeXml, find, isNode, parseXml, textOf, type XmlNode } from './xml';
+import { childrenOf, find, isNode, parseXml, textOf, type XmlNode } from './xml';
 import { type ByteSource, readEntry, readZip } from './zip';
 
 export type Picture = { bytes: Uint8Array; type: PictureType };

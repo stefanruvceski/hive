@@ -78,6 +78,8 @@ it('leads to everything the reader can show', async () => {
   for (const [name, href] of [
     ['store', '/books/store'],
     ['wallpapers', '/books/wallpapers'],
+    ['ghost', '/books/ghost'],
+    ['trainer', '/health/pocket'],
     ['catalogs', '/books/catalogs'],
     ['web', '/books/web'],
     ['todos', '/books/todos'],

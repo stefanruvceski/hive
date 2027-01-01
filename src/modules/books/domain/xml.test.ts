@@ -1,4 +1,4 @@
-import { childrenOf, decodeEntities, escapeXml, find, parseXml, textOf } from './xml';
+import { childrenOf, decodeEntities, find, parseXml, textOf } from './xml';
 
 it('reads names without prefixes, attributes in either quotes, CDATA and entities', () => {
   const root = parseXml(
@@ -48,8 +48,4 @@ it('decodes only what it knows, and nothing that is not a letter', () => {
   expect(decodeEntities('&nope; &#0; &#xD800; &#x1F4DA; &euro')).toBe('&nope;   📚 &euro');
   // Windows' dash and quotes, by numbers that mean control characters elsewhere.
   expect(decodeEntities('a &#150; &#147;b&#x94;')).toBe('a – “b”');
-});
-
-it('writes text that can stand in XML', () => {
-  expect(escapeXml('a<b> & "c"\u0000\u0007')).toBe('a&lt;b&gt; &amp; &quot;c&quot;');
 });

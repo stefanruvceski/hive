@@ -1,8 +1,10 @@
 // Turns any web page or old e-book into clean chapters: only the tags a small reader draws are kept,
 // written out again from scratch, so nothing in the source (a script, a broken tag) comes along. Pure;
 // tested in html-chapters.test.ts.
-import type { Chapter } from './epub-write';
-import { decodeEntities, escapeXml, isNode, textOf, type XmlNode } from './xml';
+import type { Chapter } from '@/utils/epub-write';
+import { escapeXml } from '@/utils/escape-xml';
+
+import { decodeEntities, isNode, textOf, type XmlNode } from './xml';
 
 const words = (text: string) => new Set(text.split(' '));
 /** Kept as they are. */

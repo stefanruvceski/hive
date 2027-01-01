@@ -1,7 +1,8 @@
 // Kindle books without copy protection: the older MOBI and the newer AZW3 (KF8). Written from the public
 // description of the format (wiki.mobileread.com/wiki/MOBI). Pure; tested in mobi.test.ts with books made by Calibre.
+import type { PictureType } from '@/utils/epub-write';
+
 import type { Converted, Picture } from './convert';
-import type { PictureType } from './epub-write';
 import { toChapters } from './html-chapters';
 import { BookError } from './problems';
 import { decodePage } from './text-encoding';

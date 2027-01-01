@@ -8,6 +8,7 @@ import { optimizeDb } from '@/lib/db/client';
 import { takeDailySnapshot } from '@/lib/db/snapshots';
 import { logAppError } from '@/lib/error-log';
 
+import { tidyGhost } from './books/data/ghost-queries';
 import { tidyBooks } from './books/data/shelf-queries';
 import { BooksStartupSync } from './books/startup-sync';
 import { FeederStartupSync } from './feeder/startup-sync';
@@ -33,6 +34,11 @@ function upkeep() {
     tidyPictures();
   } catch (error) {
     logAppError('prints-tidy', error);
+  }
+  try {
+    tidyGhost();
+  } catch (error) {
+    logAppError('ghost-tidy', error);
   }
   try {
     tidyBooks();

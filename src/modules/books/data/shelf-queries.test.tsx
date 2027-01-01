@@ -6,6 +6,7 @@ import { takeSnapshot } from '@/lib/db/snapshots';
 import { openTestDatabase } from '@/lib/db/testing';
 import { testFiles } from '@/lib/db/testing/fake-expo-file-system';
 import { readQuery, runMutation } from '@/lib/db/testing/hooks';
+import { handOverBook } from '@/utils/made-book';
 
 import { useBooksHomeSummary } from './home-summary';
 import { booksItems } from './schema';
@@ -138,6 +139,14 @@ it('goes on after a file that can’t be opened', async () => {
   picking(new File('content://cloud/1'), outside('/d/b.txt', 'b'));
   const result = await runMutation(useAddFiles, undefined);
   expect(result).toMatchObject({ added: [{ title: 'b' }], refused: [{ problem: 'unread' }] });
+});
+
+it('takes a book Hive made, by the id it was handed over with', async () => {
+  outside('/data/cache/pocket-book/workout.txt', 'Goblet squat');
+  const id = handOverBook('file:///data/cache/pocket-book/workout.txt');
+  await expect(runMutation(useAddShared, id)).resolves.toMatchObject({
+    added: [{ title: 'workout' }],
+  });
 });
 
 describe('files shared by another app', () => {

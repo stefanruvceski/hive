@@ -6,12 +6,19 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { LoadingState } from '@/components/ui/loading-state';
 import { ModuleScreen } from '@/components/ui/module-screen';
 import { PrimaryButton } from '@/components/ui/primary-button';
+import { isMadeBook } from '@/utils/made-book';
 
-import { useAddShared } from '../../data/shelf-queries';
+import { type Added, useAddShared } from '../../data/shelf-queries';
 import { addedText } from '../../domain/added-text';
 import { booksErrorText } from '../../domain/errors';
 
-/** Books another app shared: put on the shelf at once, and here is what became of them. */
+/** A book Hive just made is not "nothing new", also when the same one was there. */
+function resultTitle({ added, already }: Added, isMade: boolean): string {
+  if (added.length > 0 || (isMade && already.length > 0)) return 'On your shelf';
+  return isMade ? 'Could not add it' : 'Nothing new';
+}
+
+/** Books another app shared, or one Hive made: put on the shelf at once, and here is what became of them. */
 export function BooksShared({ share }: { share: string }) {
   const { mutate, data, isError, error } = useAddShared();
   const started = useRef<string | null>(null);
@@ -23,25 +30,34 @@ export function BooksShared({ share }: { share: string }) {
   }, [share, mutate]);
 
   const item = data?.added[0]?.id ?? data?.already[0];
+  const isMade = isMadeBook(share);
   const [text, description] = isError
     ? ['Could not add it', booksErrorText(error)]
     : data === null
-      ? ['This share is no longer here', 'Share the book to Hive again.']
+      ? isMade
+        ? ['This book is no longer here', 'Make it again.']
+        : ['This share is no longer here', 'Share the book to Hive again.']
       : data
-        ? [data.added.length > 0 ? 'On your shelf' : 'Nothing new', addedText(data)]
+        ? [resultTitle(data, isMade), addedText(data)]
         : ['', ''];
   return (
-    <ModuleScreen id="books-shared" title="Shared with Hive" scrolls={false}>
+    <ModuleScreen
+      id="books-shared"
+      title={isMade ? 'Your new book' : 'Shared with Hive'}
+      scrolls={false}>
       {text ? (
         <EmptyState
           title={text}
           description={description}
           action={
             <PrimaryButton
-              label={item ? 'Open it' : 'Open your shelf'}
+              label={item ? (isMade ? 'Send to the Picco' : 'Open it') : 'Open your shelf'}
               onPress={() =>
                 item
-                  ? router.replace({ pathname: '/books/item/[id]', params: { id: item } })
+                  ? router.replace({
+                      pathname: isMade ? '/books/send/[id]' : '/books/item/[id]',
+                      params: { id: item },
+                    })
                   : router.replace('/books')
               }
               testID="books-shared-open"

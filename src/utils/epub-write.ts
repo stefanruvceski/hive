@@ -1,8 +1,9 @@
 // Makes an EPUB, one piece at a time: each chapter and picture leaves for storage as soon as it is
-// added, so a long comic never has to fit in memory. Pure; tested in epub-write.test.ts.
+// added, so a long comic never has to fit in memory. Pure; tested in Books' domain/epub-write.test.ts,
+// which reads the result back.
 import { strToU8, Zip, ZipDeflate, ZipPassThrough } from 'fflate';
 
-import { escapeXml } from './xml';
+import { escapeXml } from './escape-xml';
 
 export type Chapter = {
   /** For the table of contents; null leaves it out of there. */
@@ -25,7 +26,8 @@ const MADE = new Date(2026, 0, 1);
 
 const css = `body{margin:0}p{margin:0 0 .5em}h1,h2,h3{margin:1em 0 .5em;page-break-after:avoid}
 blockquote{margin:.5em 1em}pre{white-space:pre-wrap}img{max-width:100%;max-height:100%}
-.page{text-align:center;margin:0}`;
+.page{text-align:center;margin:0}
+.frame{text-align:center;margin:0;page-break-after:always}`;
 
 const page = (title: string, body: string) =>
   `<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><head><title>${escapeXml(title)}</title><link rel="stylesheet" type="text/css" href="style.css"/></head><body>${body}</body></html>`;
@@ -70,9 +72,23 @@ export class EpubWriter {
     return file;
   }
 
+  /**
+   * Full pages one after the other in one chapter, so a reader turns them as fast as it can. A picture
+   * has to be taller than half the screen: then even a reader that ignores the style puts each on a page
+   * of its own.
+   */
+  addFrames(pictures: readonly string[]) {
+    const body = pictures
+      .map((name) => `<p class="frame"><img src="${name}" alt=""/></p>`)
+      .join('');
+    this.addChapter({ title: null, body });
+  }
+
   addChapter({ title, body }: Chapter) {
-    const file = `c${this.chapters.length + 1}.xhtml`;
-    this.addText(`OEBPS/${file}`, page(title ?? '', body));
+    const number = this.chapters.length + 1;
+    const file = `c${number}.xhtml`;
+    // A page must have some title, also one that is in no table of contents.
+    this.addText(`OEBPS/${file}`, page(title ?? String(number), body));
     this.chapters.push({ file, title });
   }
 

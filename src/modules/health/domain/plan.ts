@@ -1,5 +1,6 @@
 // The week's plan and what a strength day starts with.
-import { type HealthData, isLogged } from './health-data';
+import { mondayOf } from './days';
+import { type HealthData, isLogged, ordinarySessions } from './health-data';
 import {
   deloadKg,
   hintFor,
@@ -163,6 +164,21 @@ export function startingSets(
   const { kg, reps } = deload ? { ...wanted, kg: deloadKg(wanted.kg, bells) } : wanted;
   const work = Array.from({ length: count }, () => ({ kg, reps, done: false, warmup: false }));
   return warmups && !info.timed ? withWarmups(work, bells) : work;
+}
+
+/** An exercise as a workout on that day starts with it. */
+export function startingExercise(
+  data: HealthData,
+  session: Pick<Session, 'id' | 'date'>,
+  info: ExerciseInfo,
+  planned?: PlannedExercise,
+): Omit<SessionExercise, 'id'> {
+  const deload = data.deloadWeeks.has(mondayOf(session.date));
+  const ordinary = ordinarySessions(data);
+  // Only ever done in lighter weeks: that is still better to go by than nothing.
+  const sessions = lastTime(ordinary, session, info) ? ordinary : data.sessions;
+  const sets = startingSets({ ...data, sessions }, session, info, deload, planned);
+  return { ...info, done: false, toFailure: null, sets };
 }
 
 /** A ready workout against the clock has exercises of its own, so it is not such a day's workout. */

@@ -351,6 +351,8 @@ export const Layout = {
     cover: { width: 48, height: 72, radius: 6 },
     largeCover: { width: 132, height: 198, radius: 10 },
     wallpaper: { aspectRatio: 3 / 5, radius: 14, columns: 2 },
+    /** A page of a trick, in the shape its pictures have. */
+    page: { width: 270, height: 360, radius: 10 },
   },
   dock: {
     bottom: 28,
@@ -443,6 +445,8 @@ export const Layout = {
     badge: { width: 104, emoji: 30 },
     /** A ready workout's card: the edge of the next one shows. */
     ready: 232,
+    /** A page of the book for an e-reader, in the shape its drawings have. */
+    page: { width: 225, height: 300, radius: 10 },
   },
   /** Round glass button (Settings, Close, Back). */
   control: { size: 44, glyph: 21 },

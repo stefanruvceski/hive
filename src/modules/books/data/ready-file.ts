@@ -1,16 +1,19 @@
 // Makes a file the reader can open from any item on the shelf. What had to be made is in the cache and
 // gone after the send.
 import { randomUUID } from 'expo-crypto';
-import { type Directory, File, FileMode } from 'expo-file-system';
-import { type ImageRef, ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import { type Directory, File } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+
+import { writeEpubFile } from '@/lib/epub-file';
+import { breathe, StoppedError } from '@/utils/breathe';
+import type { EpubWriter } from '@/utils/epub-write';
 
 import { bookBytes, inTemporaryFolder, itemFile, withSource } from './files';
+import { bytesOf, middleOf } from './pixels';
 import { comicPages } from '../domain/comic';
 import { convert } from '../domain/convert';
-import { EpubWriter } from '../domain/epub-write';
 import { type BookFormat, isFormat, kindOf, readerName, readsItself } from '../domain/formats';
-import { decodePng } from '../domain/png';
-import { BookError, StoppedError } from '../domain/problems';
+import { BookError } from '../domain/problems';
 import { makeWallpaper, SCREEN } from '../domain/wallpaper';
 import { readEntry, readZip } from '../domain/zip';
 
@@ -23,12 +26,6 @@ export type ReadyFile = {
   extension: 'epub' | 'opub' | 'opg';
   type: 'book' | 'picture';
 };
-
-/** Between two long steps: lets the screen draw and a press on Cancel through. */
-async function breathe(signal?: AbortSignal): Promise<void> {
-  await new Promise<void>((resolve) => setTimeout(resolve, 0));
-  if (signal?.aborted) throw new StoppedError();
-}
 
 /** Gives `send` the file to send, made for this one time when the item is in another format. */
 export async function withReadyFile<T>(
@@ -55,25 +52,21 @@ export async function withReadyFile<T>(
   });
 }
 
-/** Writes an EPUB straight to a file as `fill` makes it. */
-async function writeEpub(
+/** The book as the reader gets it; one with nothing in it is refused. */
+const writeEpub = (
   { id, title, author }: Item,
   folder: Directory,
   fill: (writer: EpubWriter) => Promise<{ language: string }>,
-): Promise<File> {
-  const file = new File(folder, 'book.epub');
-  file.create();
-  const handle = file.open(FileMode.WriteOnly);
-  try {
-    const writer = new EpubWriter((bytes) => handle.writeBytesSync(bytes));
-    const { language } = await fill(writer);
-    if (writer.isEmpty) throw new BookError('empty');
-    writer.finish({ id: `urn:hive:${id}`, title, author, language });
-  } finally {
-    handle.close();
-  }
-  return file;
-}
+): Promise<File> =>
+  writeEpubFile(
+    new File(folder, 'book.epub'),
+    { id: `urn:hive:${id}`, title, author },
+    async (writer) => {
+      const more = await fill(writer);
+      if (writer.isEmpty) throw new BookError('empty');
+      return more;
+    },
+  );
 
 async function epub(
   item: Item,
@@ -106,16 +99,6 @@ async function epub(
 }
 
 const PAGE_LIMIT = 64 * 1024 * 1024;
-
-/** Saves a changed picture and reads it back. */
-async function bytesOf(image: ImageRef, format: SaveFormat): Promise<Uint8Array> {
-  const saved = new File((await image.saveAsync({ format, compress: 0.8 })).uri);
-  try {
-    return await saved.bytes();
-  } finally {
-    saved.delete();
-  }
-}
 
 /** Page by page, each made as large as the screen: a tenth of the size, and nothing lost on it. */
 async function comic(
@@ -152,34 +135,9 @@ async function comic(
   });
 }
 
-/** Large enough to cut the screen's shape out of any picture, small enough for the memory. */
-const BEFORE_CROP = 1600;
-
 /** The middle of the picture, as large as the screen. */
 async function wallpaper(original: File, folder: Directory, signal?: AbortSignal): Promise<File> {
-  const loaded = await ImageManipulator.manipulate(original.uri, {
-    maxWidth: BEFORE_CROP,
-    maxHeight: BEFORE_CROP,
-  }).renderAsync();
-  const scale = Math.max(SCREEN.width / loaded.width, SCREEN.height / loaded.height);
-  const width = Math.max(SCREEN.width, Math.round(loaded.width * scale));
-  const height = Math.max(SCREEN.height, Math.round(loaded.height * scale));
-  const context = ImageManipulator.manipulate(loaded)
-    .resize({ width, height })
-    .crop({
-      originX: Math.floor((width - SCREEN.width) / 2),
-      originY: Math.floor((height - SCREEN.height) / 2),
-      ...SCREEN,
-    });
-  const image = await context.renderAsync();
-  let png: Uint8Array;
-  try {
-    png = await bytesOf(image, SaveFormat.PNG);
-  } finally {
-    for (const one of [image, context, loaded]) one.release();
-  }
-  await breathe(signal);
-  const picture = decodePng(png);
+  const picture = await middleOf(original.uri, SCREEN, () => breathe(signal));
   await breathe(signal);
   const file = new File(folder, 'picture.opg');
   file.create();

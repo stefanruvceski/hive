@@ -17,6 +17,24 @@ tags:
 # The library: search looks at every exercise, whatever is filtered.
 - tapOn:
     id: 'health-tab-train'
+# The next workout as a book for an e-reader: the figure is drawn, and the book lands on Books' shelf.
+- tapOn:
+    id: 'health-pocket-card-open'
+- assertVisible:
+    id: 'health-pocket-preview'
+- scrollUntilVisible:
+    element:
+      id: 'health-pocket-make'
+- tapOn:
+    id: 'health-pocket-make'
+- extendedWaitUntil:
+    visible:
+      id: 'books-shared-result'
+    timeout: 180000
+- tapOn:
+    id: 'books-shared-back'
+- tapOn:
+    id: 'health-pocket-back'
 - scrollUntilVisible:
     element:
       id: 'health-search'

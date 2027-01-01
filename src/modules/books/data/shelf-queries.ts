@@ -7,6 +7,7 @@ import { getDb } from '@/lib/db/client';
 import { listSnapshots } from '@/lib/db/snapshots';
 import { logAppError } from '@/lib/error-log';
 import { rollback } from '@/lib/optimistic';
+import { handedOverBook } from '@/utils/made-book';
 
 import { deleteItemFiles, deleteStrays, itemFile, keptNames, shareItemFile, takeIn } from './files';
 import { booksKeys } from './keys';
@@ -127,9 +128,13 @@ export const useAddFiles = () =>
     return picked.canceled ? null : picked.result;
   });
 
-/** What another app shared; null when that is no longer there. */
+/** What another app shared, or a book Hive made; null when that is no longer there. */
 export const useAddShared = () =>
-  useAdding<string>(async (share) => sharedFiles(share)?.map((uri) => new File(uri)) ?? null);
+  useAdding<string>(async (share) => {
+    const made = handedOverBook(share);
+    const uris = made === null ? sharedFiles(share) : [made];
+    return uris?.map((uri) => new File(uri)) ?? null;
+  });
 
 export type BookDetails = { id: string; title: string; author: string };
 

@@ -8,7 +8,6 @@ import {
   Matrix4,
   Mesh,
   MeshStandardMaterial,
-  type Object3D,
   SphereGeometry,
   TubeGeometry,
   Vector2,
@@ -105,7 +104,7 @@ function build(kind: GearKind, kg: number): Group {
   }
 }
 
-export function prop({ kind, at, size, turn = 0 }: Prop): Object3D {
+export function prop({ kind, at, size, turn = 0 }: Prop): Group {
   const group = new Group();
   if (kind === 'bar') {
     group.add(bar(size?.[0] ?? 1.3, 0.016, []));

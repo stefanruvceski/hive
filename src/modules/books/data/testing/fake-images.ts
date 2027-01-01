@@ -1,8 +1,7 @@
 // Jest only: stands in for expo-image-manipulator over the files of fake-expo-file-system. It draws
 // nothing; it keeps the sizes right and notes what was asked for.
 import { testFiles } from '@/lib/db/testing/fake-expo-file-system';
-
-import { encodeGreyPng } from '../../domain/png';
+import { encodeGreyPng } from '@/utils/grey-png';
 
 export const SaveFormat = { JPEG: 'jpeg', PNG: 'png' };
 

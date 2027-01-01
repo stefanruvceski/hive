@@ -56,6 +56,12 @@ export function TrainTab({ data }: { data: HealthData }) {
             onPress={openWorkouts}
             testID="health-workouts-card"
           />
+          <Card
+            title="Pocket trainer"
+            about="Your next strength workout as a little book for an e-reader: flip its pages and the figure moves."
+            onPress={() => router.push('/health/pocket')}
+            testID="health-pocket-card"
+          />
           <ThemedText type="section" role="heading">
             Against the clock
           </ThemedText>
