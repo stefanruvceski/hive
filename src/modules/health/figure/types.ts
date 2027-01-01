@@ -99,6 +99,11 @@ export type Move = {
   props?: readonly Prop[];
   /** Degrees around the figure where it is seen best, if the side of its muscles is not (`bestTurn`). */
   seenFrom?: number;
+  /**
+   * The two moments that show it in two drawings, in seconds: where it starts and where it ends. Without it
+   * they are the first key and the one farthest from it, which is wrong for a movement that begins at its end.
+   */
+  ends?: readonly [start: number, end: number];
 };
 
 /**

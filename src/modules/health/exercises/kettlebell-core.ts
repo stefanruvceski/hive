@@ -1150,6 +1150,8 @@ const complexes: readonly Exercise[] = [
         weightR: 0.7,
       },
       { ...splitDown, ...rackR, ...splitFeet('L', -0.74, 62) },
+      {},
+      { ends: [1.65, 0] },
     ),
   },
   {

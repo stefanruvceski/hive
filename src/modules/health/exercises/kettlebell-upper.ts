@@ -533,7 +533,7 @@ function thruster(low: Pose, middle: Pose, top: Pose, rest: Parameters<typeof se
       [0.5, { ...stand, ...middle }, 0.5],
     ],
     0.45,
-    rest,
+    { ends: [0.95, 2.2], ...rest },
   );
 }
 

@@ -158,6 +158,7 @@ export function swingWith(
     balance: 0.5,
     ...rest,
     duration: 1.9,
+    ends: [0.88, 0],
     keys: [
       { t: 0, ...stand, pelvis: [-2, 0, 0], ...top, ...footing, effort: 0.55 },
       { t: 0.42, hip: [0, 0.905, -0.07], pelvis: [14, 0, 0], ...mid, effort: 0.25 },

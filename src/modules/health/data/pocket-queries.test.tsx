@@ -4,7 +4,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { testFiles } from '@/lib/db/testing/fake-expo-file-system';
 import { readQuery, runMutation } from '@/lib/db/testing/hooks';
 
-import { useMakePocketBook, usePocketDrawings } from './pocket-queries';
+import { useMakePocketBook, usePocketDrawing } from './pocket-queries';
 import { listExercises } from '../domain/library-search';
 import { pocketWorkout } from '../domain/pocket-book';
 import { testData } from '../domain/test-data';
@@ -27,7 +27,7 @@ beforeEach(() => {
   testFiles.clear();
 });
 
-it('makes a book whose pages move the figure', async () => {
+it('makes a book with a drawing for each exercise', async () => {
   expect(others.length).toBeGreaterThan(2);
   const onProgress = jest.fn();
   const { signal } = new AbortController();
@@ -39,8 +39,8 @@ it('makes a book whose pages move the figure', async () => {
     Uint8Array.from(testFiles.get(BOOK) ?? '', (letter) => letter.charCodeAt(0)),
   );
   const text = (name: string) => strFromU8(files[`OEBPS/${name}`] ?? new Uint8Array());
-  // Eight drawings of a squat and one of a plank, each stored once.
-  expect(Object.keys(files).filter((name) => name.endsWith('.png'))).toHaveLength(9);
+  // A squat and a plank; an own exercise has none.
+  expect(Object.keys(files).filter((name) => name.endsWith('.png'))).toHaveLength(2);
   expect(text('book.opf')).toContain('<dc:title>Legs, ');
   expect(text('book.opf')).toContain('properties="cover-image"');
   expect([...text('nav.xhtml').matchAll(/<li><a[^>]*>([^<]*)/g)].map(([, name]) => name)).toEqual([
@@ -49,13 +49,8 @@ it('makes a book whose pages move the figure', async () => {
     'Plank',
     'My &lt;own&gt;',
   ]);
-  // Three repetitions, page by page.
-  const flip = [...text('c3.xhtml').matchAll(/src="(p\d+)\.png"/g)].map(([, name]) => name);
-  expect(flip).toHaveLength(24);
-  expect(flip.slice(0, 8)).toEqual(flip.slice(8, 16));
-  const done = onProgress.mock.calls.map(([share]) => share);
-  expect(done).toEqual([...done].sort((a, b) => a - b));
-  expect(done.at(-1)).toBeLessThanOrEqual(1);
+  expect(text('c3.xhtml').match(/src="[^"]*"/g)).toEqual(['src="p1.png"']);
+  expect(onProgress.mock.calls.flat()).toEqual([1 / 3, 2 / 3, 1]);
 });
 
 it('stops when asked', async () => {
@@ -65,8 +60,8 @@ it('stops when asked', async () => {
 });
 
 it('draws an exercise for the screen, and none for an exercise it does not know', async () => {
-  const uris = await readQuery(() => usePocketDrawings('bw-plank', 16));
-  expect(uris).toEqual(['file:///data/cache/pocket-preview/bw-plank-16-0.png']);
-  expect(testFiles.get(uris[0]?.slice(7) ?? '')).toMatch(/^.PNG/);
-  expect(await readQuery(() => usePocketDrawings('gone', 16))).toEqual([]);
+  const uri = await readQuery(() => usePocketDrawing('bw-plank', 16));
+  expect(uri).toBe('file:///data/cache/pocket-preview/bw-plank-16.png');
+  expect(testFiles.get(uri?.slice(7) ?? '')).toMatch(/^.PNG/);
+  expect(await readQuery(() => usePocketDrawing('gone', 16))).toBeNull();
 });

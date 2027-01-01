@@ -2,6 +2,8 @@
 // work hatched like in an old anatomy book. It paints every triangle itself and needs no graphics chip,
 // so a drawing is the same on every phone and in a test. Pure; tested in ink.test.ts.
 import {
+  Box3,
+  type BufferAttribute,
   type Group,
   Matrix4,
   Mesh,
@@ -15,9 +17,9 @@ import { bytesOf, type Shape, unpack } from './body-mesh';
 import { GearShelf, prop } from './gear';
 import { DEG } from './math';
 import { Reel, type ShownPose } from './reel';
-import { bellRadius, Rig } from './rig';
+import { Rig } from './rig';
 import { FIELD_OF_VIEW, type Show } from './stage';
-import type { BodyData } from './types';
+import type { BodyData, Move } from './types';
 
 /** What the drawing needs of the body's textures, for each point of it (scripts/figure/body/ink.py). */
 export type InkData = { tones: string; muscles: string };
@@ -45,13 +47,16 @@ const DISTANCE = 6;
 const MIDDLE = 0.9;
 /** A joint that moves less (metres) only breathes: 1.5 cm in a hold, 4.5 cm in the smallest exercise. */
 const BREATH = 0.03;
-/** What is around the middle of a joint, and around a handle. */
+/** What is around the middle of a joint. */
 const AROUND_BONE = 0.075;
-const AROUND_GEAR = 0.1;
+/** How far to the side a weight is in one hand, and not in front of the body. */
+const HIDDEN = 0.08;
 /** A short shadow: a long one would leave the paper. */
 const SHADOW_LENGTH = 0.25;
 /** White around the drawing, in pixels. */
 const MARGIN = 8;
+/** White between the two drawings, as a share of the page's width; the arrow stands in it. */
+const GAP = 0.1;
 
 /** How dark a thing is on paper: iron stays dark, and a mat becomes light enough to see the body on it. */
 function inkOf({ material }: Mesh): number {
@@ -60,6 +65,50 @@ function inkOf({ material }: Mesh): number {
   const bright =
     (((color >> 16) & 255) * 77 + ((color >> 8) & 255) * 150 + (color & 255) * 29) >> 8;
   return Math.min(WHITE, 30 + bright * 1.3);
+}
+
+/**
+ * The moments to draw: where a repetition starts, and the pose farthest from there. Only the first when the
+ * figure just breathes.
+ */
+function endsOf(reel: Reel, move: Move): readonly number[] {
+  if (move.ends) return move.ends;
+  const start = new Map([...reel.at(0).bones].map(([name, { at }]) => [name, at.clone()]));
+  let end: number | null = null;
+  let farthest = 0;
+  for (const { t } of move.keys) {
+    let way = 0;
+    let most = 0;
+    for (const [name, { at }] of reel.at(t).bones) {
+      const moved = start.get(name)?.distanceTo(at) ?? 0;
+      way += moved;
+      most = Math.max(most, moved);
+    }
+    if (most > BREATH && way > farthest) {
+      farthest = way;
+      end = t;
+    }
+  }
+  return end === null ? [0] : [0, end];
+}
+
+/** Seen from behind, a bell on the far side is hidden by the trunk: then it is the other shoulder's turn. */
+function turnFor({ gear }: ShownPose, turn: number): number {
+  const side = gear.reduce((sum, { at }) => sum + at.x, 0) / (gear.length || 1);
+  const isHidden = Math.abs(turn) > 90 && side * Math.sin(turn * DEG) < -HIDDEN;
+  return isHidden ? -turn : turn;
+}
+
+/** What is shown of these, each with its place in the room. */
+function meshesOf(groups: readonly Group[]): Mesh[] {
+  const meshes: Mesh[] = [];
+  for (const group of groups) {
+    group.updateMatrixWorld(true);
+    group.traverseVisible((child) => {
+      if (child instanceof Mesh) meshes.push(child);
+    });
+  }
+  return meshes;
 }
 
 export class InkStage {
@@ -74,6 +123,7 @@ export class InkStage {
   private readonly tone: Float32Array;
   private readonly part: Uint8Array;
   private readonly glow: Uint8Array;
+  private readonly gap: number;
 
   constructor(
     private readonly data: BodyData,
@@ -88,6 +138,7 @@ export class InkStage {
     this.eye = new Mesh(new SphereGeometry((data.joints['eyeRL']?.[0] ?? 0.016) * 0.95, 8, 6));
     this.camera = new PerspectiveCamera(FIELD_OF_VIEW, width / height, 0.1, 30);
     const pixels = width * height;
+    this.gap = Math.round(width * GAP);
     this.depth = new Float32Array(pixels);
     this.tone = new Float32Array(pixels);
     this.part = new Uint8Array(pixels);
@@ -95,29 +146,34 @@ export class InkStage {
   }
 
   /**
-   * One repetition in `count` drawings, all seen from the same place; a single one when nothing moves, as
-   * in a plank.
+   * Where a repetition starts and where it ends, on one page; a single drawing when nothing moves, as in a
+   * plank.
    */
-  *draw({ move, tracks, main, helping }: Show, kg: number, turn: number, count: number) {
+  draw({ move, tracks, main, helping }: Show, kg: number, turn: number): InkPicture {
     const reel = new Reel(this.rig, move, tracks, kg);
-    const times = Array.from({ length: count }, (_, i) => (move.duration * i) / count);
     const shine = new Uint8Array(this.data.muscles.length + 1);
     this.data.muscles.forEach((name, i) => {
       shine[i + 1] = main.includes(name) ? MAIN_LINE : helping.includes(name) ? HELPING_LINE : 0;
     });
     const props = (move.props ?? []).map(prop);
-    this.look(turn * DEG);
-    const moves = this.fit(times, (time) => reel.at(time), props);
-    for (const time of moves ? times : times.slice(0, 1)) {
-      yield this.picture(reel.at(time), shine, props);
-    }
-  }
-
-  private picture(pose: ShownPose, shine: Uint8Array, props: readonly Group[]): InkPicture {
+    const times = endsOf(reel, move);
+    this.look(turnFor(reel.at(times.at(-1) ?? 0), turn) * DEG);
     this.depth.fill(Infinity);
     this.part.fill(NOTHING);
     this.tone.fill(WHITE);
     this.glow.fill(0);
+    const { places, arrow } = this.fit(times, reel, props);
+    const middle = this.seen.clone();
+    for (const { time, x, y } of places) {
+      this.seen.makeTranslation(x, y, 0).multiply(middle);
+      this.pose(reel.at(time), shine, props);
+    }
+    const grey = this.ink();
+    if (arrow) this.arrow(grey, arrow);
+    return { width: this.width, height: this.height, grey };
+  }
+
+  private pose(pose: ShownPose, shine: Uint8Array, props: readonly Group[]) {
     this.body(pose, shine);
     this.gear.show(pose.gear);
     const head = pose.bones.get('head');
@@ -132,13 +188,20 @@ export class InkStage {
       this.eye.updateMatrixWorld(true);
       this.mesh(this.eye, BODY, BLACK);
     }
-    for (const group of [this.gear.root, ...props]) {
-      group.updateMatrixWorld(true);
-      group.traverseVisible((child) => {
-        if (child instanceof Mesh) this.mesh(child, THING, inkOf(child));
-      });
+    for (const mesh of meshesOf([this.gear.root, ...props])) this.mesh(mesh, THING, inkOf(mesh));
+  }
+
+  /** In the middle of the page, between the two drawings: a triangle from the first to the second. */
+  private arrow(grey: Uint8Array, way: 'right' | 'down') {
+    const { width, height } = this;
+    const size = Math.round(this.gap / 4);
+    for (let along = -size; along < size; along += 1) {
+      const half = (size - along) / 2;
+      for (let across = Math.ceil(-half); across < half; across += 1) {
+        const [x, y] = way === 'right' ? [along, across] : [across, along];
+        grey[((height >> 1) + y) * width + (width >> 1) + x] = BLACK;
+      }
     }
-    return { width: this.width, height: this.height, grey: this.ink() };
   }
 
   /** From eight degrees above, like the figure on the phone at first. */
@@ -157,56 +220,68 @@ export class InkStage {
   }
 
   /**
-   * Brings the whole repetition as close as the paper allows, once for all of it: a figure that jumps is
-   * hard to follow. Says whether any of it moves.
+   * Brings the figure as close as the paper allows, the same for both drawings, so what moved is easy to
+   * see. They stand beside each other, or under each other when a lying figure becomes larger that way.
    */
-  private fit(
-    times: readonly number[],
-    poseAt: (time: number) => ShownPose,
-    props: readonly Group[],
-  ): boolean {
-    const start = new Map<string, Vector3>();
-    let moved = 0;
+  private fit(times: readonly number[], reel: Reel, props: readonly Group[]) {
     const low = { x: Infinity, y: Infinity };
     const high = { x: -Infinity, y: -Infinity };
     const point = new Vector3();
-    const reach = ({ x, y, z }: Vector3, around: number) => {
-      for (const side of [-around, around]) {
-        for (const up of [-around, around]) {
-          // Around the point as the camera sees it: to the side and up.
-          point.set(side, up, 0).applyQuaternion(this.camera.quaternion);
-          point.set(point.x + x, point.y + y, point.z + z).applyMatrix4(this.seen);
-          low.x = Math.min(low.x, point.x);
-          low.y = Math.min(low.y, point.y);
-          high.x = Math.max(high.x, point.x);
-          high.y = Math.max(high.y, point.y);
+    /** Takes in `point`, a place in the room. */
+    const reach = () => {
+      point.applyMatrix4(this.seen);
+      low.x = Math.min(low.x, point.x);
+      low.y = Math.min(low.y, point.y);
+      high.x = Math.max(high.x, point.x);
+      high.y = Math.max(high.y, point.y);
+    };
+    const sides = [-AROUND_BONE, AROUND_BONE];
+    const box = new Box3();
+    for (const time of times) {
+      const { bones, gear } = reel.at(time);
+      for (const { at } of bones.values()) {
+        for (const side of sides) {
+          for (const up of sides) {
+            // Around the joint as the camera sees it: to the side and up.
+            point.set(side, up, 0).applyQuaternion(this.camera.quaternion).add(at);
+            reach();
+          }
         }
       }
-    };
-    for (const time of times) {
-      const pose = poseAt(time);
-      for (const [name, { at }] of pose.bones) {
-        reach(at, AROUND_BONE);
-        const from = start.get(name);
-        if (from) moved = Math.max(moved, from.distanceTo(at));
-        else start.set(name, at.clone());
-      }
-      for (const { at, down, kg, kind } of pose.gear) {
-        const ball = kind === 'kettlebell' ? bellRadius(kg) : 0;
-        reach(at.clone().addScaledVector(down, ball + 0.06), ball + AROUND_GEAR);
+      this.gear.show(gear);
+      for (const mesh of meshesOf([this.gear.root, ...props])) {
+        box.setFromBufferAttribute(mesh.geometry.getAttribute('position') as BufferAttribute);
+        for (const x of [box.min.x, box.max.x]) {
+          for (const y of [box.min.y, box.max.y]) {
+            for (const z of [box.min.z, box.max.z]) {
+              point.set(x, y, z).applyMatrix4(mesh.matrixWorld);
+              reach();
+            }
+          }
+        }
       }
     }
-    for (const group of props) reach(group.position, AROUND_GEAR);
-    // As large in both directions, on the middle of the paper.
-    const { width, height } = this;
-    const size = Math.min(
-      (width - 2 * MARGIN) / ((high.x - low.x) * (width / 2)),
-      (height - 2 * MARGIN) / ((high.y - low.y) * (height / 2)),
-    );
+
+    const { width, height, gap } = this;
+    const wide = ((high.x - low.x) * width) / 2;
+    const tall = ((high.y - low.y) * height) / 2;
+    const roomX = width - 2 * MARGIN;
+    const roomY = height - 2 * MARGIN;
+    const isOne = times.length < 2;
+    const beside = Math.min((roomX - gap) / 2 / wide, roomY / tall);
+    const below = Math.min(roomX / wide, (roomY - gap) / 2 / tall);
+    const size = isOne ? Math.min(roomX / wide, roomY / tall) : Math.max(beside, below);
     const closer = new Matrix4().makeScale(size, size, 1);
     closer.setPosition((-size * (low.x + high.x)) / 2, (-size * (low.y + high.y)) / 2, 0);
     this.seen.premultiply(closer);
-    return moved > BREATH;
+    // From the middle of the page to the middle of each drawing, in halves of the page.
+    const isBeside = beside >= below;
+    const x = isOne || !isBeside ? 0 : (size * wide + gap) / width;
+    const y = isOne || isBeside ? 0 : (size * tall + gap) / height;
+    return {
+      places: times.map((time, i) => (i === 0 ? { time, x: -x, y } : { time, x, y: -y })),
+      arrow: isOne ? null : isBeside ? ('right' as const) : ('down' as const),
+    };
   }
 
   private readonly light = new Vector3();

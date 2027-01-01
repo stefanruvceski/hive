@@ -107,7 +107,6 @@ describe('its pages', () => {
     expect(page).toContain('<h1>Squat</h1>');
     expect(page).toContain('Warm up: 12 kg × 5');
     expect(page).toContain('<li>Sit between the knees.</li>');
-    expect(page).toContain('Hold the page button');
     expect([figureKg(first), figureKg(second)]).toEqual([24, 16]);
   });
 
@@ -115,7 +114,6 @@ describe('its pages', () => {
     expect(turnPage(first, second)).toContain('<p>2.  24 kg × 8</p>');
     expect(turnPage(first, second)).toContain('Next: Sled &lt;push&gt;');
     expect(turnPage(second, undefined)).toContain('That was all of it');
-    expect(exercisePage(second, [])).not.toContain('Hold the page button');
     const cover = titlePage({ date: TUESDAY, title: 'Legs & more', exercises: [first, second] });
     expect(cover).toContain('<h1>Legs &amp; more</h1>');
     expect(cover).toContain('Sled &lt;push&gt;');
