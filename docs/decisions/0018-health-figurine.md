@@ -21,6 +21,6 @@ Health knows the heaviest set of every exercise and has a figure that can do all
 ## Consequences
 
 - No native change, no dependency, no new table. Nothing is stored: the file is in the cache until the next one.
-- All 191 exercises were made in both moments and checked with manifold3d: every part is closed, and all of them together are one piece. lib3mf reads the file without a warning.
+- All 191 exercises were made in both moments and checked with manifold3d: every part is closed, and together they hold as one piece. lib3mf reads the file without a warning.
 - At 9 cm a bell's handle is under 2 mm thick, so 12 cm is the size at first. Arms and bells need supports, which the screen says.
 - Not printed when this was written.

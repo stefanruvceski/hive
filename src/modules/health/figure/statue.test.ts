@@ -71,6 +71,14 @@ it.each([
   expect(span(statue, 'Letters', 0)[1]).toBeLessThan(span(statue, 'Base', 0)[1]);
 });
 
+it('sits down on the base with the shorts, when they are all that touches it', () => {
+  const statue = carve('kb-russian-twist', { moment: 'start' });
+  const [, top] = span(statue, 'Base', 2);
+  const [lowest] = span(statue, 'Shorts', 2);
+  expect(lowest).toBeLessThan(top);
+  expect(lowest).toBeGreaterThan(top - 1);
+});
+
 it('is as tall as asked, and the bell is as large as its weight', () => {
   const tall = (statue: Statue) => span(statue, 'Hair', 2)[1] - span(statue, 'Base', 2)[1];
   const swing = carve('kb-swing');

@@ -144,7 +144,7 @@ export class Sculptor {
       ? { left: low.front, right: low.back, front: -low.right, back: -low.left }
       : low;
     // A bell on the floor may sink into the base a little; a figure above it would float.
-    const standing = room.filter(({ name }) => name === 'Figure' || name === 'Bench');
+    const standing = room.filter(({ name }) => name !== 'Weight');
     const floor = bars.length > 0 ? 0 : lowest(standing.flatMap(({ solids }) => solids));
     const text = laidOut(lines, tall);
     const wide = Math.max((right - left) * scale, text.wide) + 2 * MARGIN;
@@ -193,7 +193,9 @@ export class Sculptor {
     this.shorts.sink(placed);
     const points = new Float32Array(count * 3);
     for (let i = 0; i < count; i += 1) {
-      points.set(placed.subarray(i * 6, i * 6 + 3), i * 3);
+      // From the first point in the same place: only that one is moved under the shorts.
+      const from = (this.first[i] ?? 0) * 6;
+      points.set(placed.subarray(from, from + 3), i * 3);
     }
     const figure = [closed({ points, faces: this.shape.faces }, this.first)];
     const head = pose.bones.get('head');
