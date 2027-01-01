@@ -80,7 +80,7 @@ function fitMany(
 }
 
 /** Writes the words into the box, in its middle. */
-export function write(paper: Paper, text: string, box: Box, most: number, tone = 0) {
+export function writeWords(paper: Paper, text: string, box: Box, most: number, tone = 0) {
   const { size, lines } = fitWords(text, box, most);
   let top = box.top + (box.height - heightOf(lines) * size) / 2;
   for (const line of lines) {

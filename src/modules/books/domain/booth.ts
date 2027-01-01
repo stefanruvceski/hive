@@ -4,7 +4,7 @@
 import { inkLetters, type Outlines, type Paper } from '@/utils/letters';
 
 import { type BoothKind, boothPrompts } from './booth-prompts';
-import { type Box, fitWords, write } from './words';
+import { type Box, fitWords, writeWords } from './words';
 
 /** The shape of a page with white around it, as in ghost.ts: it fills the reader's page. */
 export const BOOTH = { width: 480, height: 640 } as const;
@@ -110,7 +110,7 @@ function shotPage(prompt: string, shot: number): Paper {
   const paper = blank(255);
   const middle = BOOTH.width / 2;
   inkLetters(paper, arrowUp(40), { x: middle, y: 52 });
-  write(paper, prompt, PROMPT, MOST);
+  writeWords(paper, prompt, PROMPT, MOST);
   for (let dot = 0; dot < SHOTS; dot += 1) {
     const ring = dot === shot ? [] : [circle(DOT.radius - DOT.line)];
     inkLetters(paper, [circle(DOT.radius), ...ring], {
@@ -124,9 +124,9 @@ function shotPage(prompt: string, shot: number): Paper {
 function coverPage(): Paper {
   const paper = blank(255);
   inkLetters(paper, arrowUp(84), { x: BOOTH.width / 2, y: 104 });
-  write(paper, 'Gledajte u objektiv', box(116, 130), 44);
-  write(paper, 'Foto kabina', box(250, 250), MOST);
-  write(paper, 'Ovde piše šta radite. Četiri slike u rundi.', box(510, 114), 26);
+  writeWords(paper, 'Gledajte u objektiv', box(116, 130), 44);
+  writeWords(paper, 'Foto kabina', box(250, 250), MOST);
+  writeWords(paper, 'Ovde piše šta radite. Četiri slike u rundi.', box(510, 114), 26);
   return paper;
 }
 
@@ -136,9 +136,9 @@ const CHEERS = ['Bravo!', 'Sjajno!', 'To je to!', 'Aplauz!', 'Odlično!'];
 function roundEndPage(round: number, rounds: number): Paper {
   const paper = blank(0);
   const isLast = round === rounds - 1;
-  write(paper, CHEERS[round % CHEERS.length] ?? '', box(60, 240), MOST, 255);
-  write(paper, `Runda ${round + 1} od ${rounds}`, box(320, 90), 52, 255);
-  write(
+  writeWords(paper, CHEERS[round % CHEERS.length] ?? '', box(60, 240), MOST, 255);
+  writeWords(paper, `Runda ${round + 1} od ${rounds}`, box(320, 90), 52, 255);
+  writeWords(
     paper,
     isLast ? 'To je bila poslednja' : `Predah, pa runda ${round + 2}`,
     box(440, 140),
@@ -150,9 +150,9 @@ function roundEndPage(round: number, rounds: number): Paper {
 
 function endPage(): Paper {
   const paper = blank(255);
-  write(paper, 'Kraj!', box(70, 220), MOST);
-  write(paper, 'Hvala, bili ste sjajni', box(310, 150), 52);
-  write(paper, 'Slike stižu', box(490, 100), 40, 85);
+  writeWords(paper, 'Kraj!', box(70, 220), MOST);
+  writeWords(paper, 'Hvala, bili ste sjajni', box(310, 150), 52);
+  writeWords(paper, 'Slike stižu', box(490, 100), 40, 85);
   return paper;
 }
 

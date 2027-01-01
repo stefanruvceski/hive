@@ -140,6 +140,12 @@ const menu: OverflowMenuItem[] = [
     testID: 'books-to-booth',
   },
   {
+    label: 'The Key',
+    icon: { ios: 'key', android: 'key', web: 'key' },
+    onPress: () => router.push('/books/key'),
+    testID: 'books-to-key',
+  },
+  {
     label: 'Pocket trainer',
     icon: {
       ios: 'figure.strengthtraining.traditional',

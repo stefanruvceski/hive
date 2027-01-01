@@ -83,7 +83,9 @@ Placeholders in the screens are not product copy: `[AMOUNT]`, `[DESCRIPTION]`, `
   the module frame, `Group`, `GlassSurface` rows, `Chips` and `BottomSheet`; its color is orange. Covers are
   2:3 (48×72 in a row, 132×198 on the book's page), wallpapers 3:5 like the reader's screen, two in a row.
   Pages made for the reader (Ghost photo 270×360, Health's Pocket trainer and Figurine 225×300) lie on `photoPaper`, 3:4. The photos of
-  people in the Murder mystery have the size of a small cover.
+  people in the Murder mystery have the size of a small cover. Ključ's board is the 20 photos of a game, 4 by 5 and
+  as large as the screen, under a bar 12 thick; an open photo is covered by `keyBlack`, `keyWhite`,
+  `keyNeutral` or `keyLoses` with the word for it.
 - Accent teal `#2DD4BF`; light theme uses `#0F766E` for teal text.
 
 ## Rules for agents

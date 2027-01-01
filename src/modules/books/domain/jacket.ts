@@ -5,7 +5,7 @@ import { inkLetters, type Paper } from '@/utils/letters';
 
 import { dice, type Grey, stretched } from './ghost';
 import { dither, SCREEN } from './wallpaper';
-import { type Box, write } from './words';
+import { type Box, writeWords } from './words';
 
 /** The part of the screen a cover takes; most covers are two by three, so little of it is cut. */
 export const ART = { width: SCREEN.width, height: 696 } as const;
@@ -31,9 +31,9 @@ export function coverJacket({ title, author }: About, art: Grey): Paper {
   paper.grey.fill(0, ART.width * ART.height);
   const inside = BAND.top + 12;
   if (author) {
-    write(paper, title, { ...BAND, top: inside, height: 48 }, 30, 255);
-    write(paper, author, { ...BAND, top: inside + 56, height: 24 }, 16, 255);
-  } else write(paper, title, { ...BAND, top: inside, height: 80 }, 40, 255);
+    writeWords(paper, title, { ...BAND, top: inside, height: 48 }, 30, 255);
+    writeWords(paper, author, { ...BAND, top: inside + 56, height: 24 }, 16, 255);
+  } else writeWords(paper, title, { ...BAND, top: inside, height: 80 }, 40, 255);
   return hard(paper);
 }
 
@@ -57,10 +57,10 @@ export function madeJacket({ title, author }: About, turn = 0): Paper {
   paper.grey.fill(0, DRAWN * SCREEN.width, (DRAWN + 10) * SCREEN.width);
   const left = 24;
   const width = SCREEN.width - 2 * left;
-  write(paper, title, { left, top: DRAWN + 36, width, height: author ? 214 : 290 }, 92);
+  writeWords(paper, title, { left, top: DRAWN + 36, width, height: author ? 214 : 290 }, 92);
   if (author) {
     inkLetters(paper, [[0, 0, 72, 0, 72, 6, 0, 6]], { x: (SCREEN.width - 72) / 2, y: 714 });
-    write(paper, author, { left, top: 728, width, height: 48 }, 24);
+    writeWords(paper, author, { left, top: 728, width, height: 48 }, 24);
   }
   return hard(paper);
 }

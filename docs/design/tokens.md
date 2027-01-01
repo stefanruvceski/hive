@@ -90,6 +90,10 @@ settle.
 | `heat3`      | `rgba(45,212,191,0.75)` | `rgba(20,184,166,0.80)` | Up to three quarters                 |
 | `heat4`      | `#2DD4BF`               | `#0F766E`               | More than three quarters, up to all  |
 | `photoPaper` | `#FFFFFF`               | `#FFFFFF`               | Paper under a print preview (Prints) |
+| `keyBlack`   | `#0B0B0F`               | `#0B0B0F`               | Ključ (Books): team Crni             |
+| `keyWhite`   | `#FFFFFF`               | `#FFFFFF`               | Ključ: team Beli                     |
+| `keyNeutral` | `#B9A47E`               | `#B9A47E`               | Ključ: a photo that is nobody's      |
+| `keyLoses`   | `#B91C1C`               | `#B91C1C`               | Ključ: the photo that loses (X)      |
 
 Section: the heading 4 in from the first widget, then the widget strip and the dots, 10 apart. The strip
 starts where the group grid starts (20 on a 390 pt phone, more on wider screens, so Today and the cards

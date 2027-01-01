@@ -71,6 +71,14 @@ export const Colors = {
     heat4: '#0F766E',
     /** Photo paper under a print's preview: white in both themes, like the real one. */
     photoPaper: '#FFFFFF',
+    /**
+     * Ključ (Books): the two teams, a photo that is nobody's and the one that loses. The same in both
+     * themes: they are the colors of a game, said aloud at the table.
+     */
+    keyBlack: '#0B0B0F',
+    keyWhite: '#FFFFFF',
+    keyNeutral: '#B9A47E',
+    keyLoses: '#B91C1C',
   },
   dark: {
     background: '#0A0F1C',
@@ -115,6 +123,10 @@ export const Colors = {
     heat3: 'rgba(45,212,191,0.75)',
     heat4: '#2DD4BF',
     photoPaper: '#FFFFFF',
+    keyBlack: '#0B0B0F',
+    keyWhite: '#FFFFFF',
+    keyNeutral: '#B9A47E',
+    keyLoses: '#B91C1C',
   },
 } as const;
 
@@ -353,6 +365,8 @@ export const Layout = {
     wallpaper: { aspectRatio: 3 / 5, radius: 14, columns: 2 },
     /** A page of a trick, in the shape its pictures have. */
     page: { width: 270, height: 360, radius: 10 },
+    /** Ključ: the bar at the top of the board, a photo's corners, the ring of the team on turn. */
+    key: { bar: 12, radius: 6, ring: 3, cover: 0.88 },
   },
   dock: {
     bottom: 28,

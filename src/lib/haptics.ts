@@ -21,3 +21,8 @@ export function liftHaptic() {
 export function doneHaptic() {
   notificationAsync(NotificationFeedbackType.Success).catch(() => {});
 }
+
+/** Something went wrong for good: the photo that loses a game. */
+export function failHaptic() {
+  notificationAsync(NotificationFeedbackType.Error).catch(() => {});
+}
