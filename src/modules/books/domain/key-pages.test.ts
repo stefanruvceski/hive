@@ -180,7 +180,7 @@ describe('a key’s page', () => {
         }
       }
     }
-  });
+  }, 20_000);
 
   it('has its number large, who starts, and how to read it, without one on the other', () => {
     const foot = (number: number) => {

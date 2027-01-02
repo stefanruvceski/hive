@@ -1,5 +1,5 @@
-// The part of Node's crypto that tests use in place of the phone's (src/utils/hmac.test.ts and the
-// feeder's tests). Declared here because the app has no Node types.
+// The part of Node's crypto that tests use in place of the phone's (src/utils/hmac.test.ts, the
+// feeder's tests and src/lib/picco-box-testing.ts). Declared here because the app has no Node types.
 declare module 'node:crypto' {
   type Hashing = {
     update: (data: Uint8Array | string) => Hashing;
@@ -10,12 +10,12 @@ declare module 'node:crypto' {
 
   type Cipher = { update: (data: Uint8Array) => Uint8Array; final: () => Uint8Array };
   export function createCipheriv(
-    name: 'aes-128-gcm',
+    name: 'aes-128-gcm' | 'aes-256-gcm',
     key: Uint8Array,
     nonce: Uint8Array,
   ): Cipher & { getAuthTag: () => Uint8Array };
   export function createDecipheriv(
-    name: 'aes-128-gcm',
+    name: 'aes-128-gcm' | 'aes-256-gcm',
     key: Uint8Array,
     nonce: Uint8Array,
   ): Cipher & { setAuthTag: (tag: Uint8Array) => void };

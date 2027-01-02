@@ -1,8 +1,9 @@
-# Books: opens from its Home card and walks through what works without a reader, an account or a file:
-# the empty shelf, a to-do for the Picco, the countdowns, a catalog address that is not one and the
-# account's form, the ghost photo and the murder mystery up to picking a photo, the photo booth up to
-# making its book, and The Key up to a game that can not start without photos. Maestro cannot drive the
-# pickers or share a file to Hive, and sending needs a real Picco, so those are covered by Jest.
+# Picco (Books): opens from its Home card and walks through what works without a reader, an
+# account or a file: the empty shelf, a to-do for the Picco, the countdowns, a catalog address
+# that is not one and the account's form, the screen that connects the Picco, the ghost photo and
+# the murder mystery up to picking a photo, the photo booth up to making its book, and The Key up
+# to a game that can not start without photos. Maestro cannot drive the pickers or share a file to
+# Hive, and sending needs a real Picco, so those are covered by Jest.
 appId: com.ruvceski.hive.dev
 tags:
   - books
@@ -150,6 +151,14 @@ tags:
     id: 'books-catalogs-error'
 - tapOn:
     id: 'books-catalogs-back'
+- tapOn:
+    id: 'books-menu'
+- tapOn:
+    id: 'books-to-reader'
+- assertVisible:
+    id: 'books-reader-status'
+- tapOn:
+    id: 'books-reader-back'
 - tapOn:
     id: 'books-menu'
 - tapOn:

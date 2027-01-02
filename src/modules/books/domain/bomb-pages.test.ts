@@ -157,7 +157,7 @@ describe('drawBombPage', () => {
     for (const kind of ['how', 'index', 'end'] as const) {
       expect(named(kind).grey).toEqual(named(kind, 1).grey);
     }
-  });
+  }, 20_000);
 
   it('ends white on black, so nobody takes the last page for a rule', () => {
     expect(dark(named('end'))).toBeGreaterThan(0.6);

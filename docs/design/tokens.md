@@ -142,7 +142,7 @@ glows (alpha 0.45–0.75); light uses pale ones (alpha 0.16–0.32). Exact gradi
 | Money   | `#34D399` | `#047857` |
 | Wallet  | `#60A5FA` | `#2563EB` |
 | Invest  | `#7DD3FC` | `#0369A1` |
-| Books   | `#FDBA74` | `#C2410C` |
+| Picco   | `#FDBA74` | `#C2410C` |
 | Drawify | `#C4B5FD` | `#6D28D9` |
 | Music   | `#F9A8D4` | `#BE185D` |
 | Split   | `#818CF8` | `#4338CA` |

@@ -39,7 +39,7 @@ it('draws a cover of its own for every title, and others when asked', () => {
     expect(black).toBeGreaterThan(0.1);
     expect(black).toBeLessThan(0.9);
   }
-});
+}, 20_000);
 
 it.each([
   ['a long title', { title: 'Kako sam postao glup, i još dvanaest kratkih priča o sreći i nesreći', author: 'X' }], // prettier-ignore

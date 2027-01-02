@@ -1,16 +1,22 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { showSnackbar } from '@/components/ui/snackbar';
 import { useToday } from '@/hooks/use-today';
 import { logAppError } from '@/lib/error-log';
+import { onPiccoBoxChange } from '@/lib/picco-box';
+import { ServiceError } from '@/lib/service-error';
 
 import { syncsQuery, useRecentHealth } from './data/health-queries';
+import { refreshHealth } from './data/keys';
 import { hasNoticePermission, scheduleNotices, useNoticeTap } from './data/notice-notifications';
+import { swapWithPicco } from './data/picco-sync';
 import { useSyncHealth } from './data/sync';
 import type { HealthData } from './domain/health-data';
 import { planNotices } from './domain/notices';
+import { cameText } from './domain/picco-letters';
 import { widgetContent } from './domain/widget-content';
 import { openCoach, openDay, openPlan } from './screens/links';
 import { updateHomeWidgets } from './widgets/home-widgets';
@@ -21,6 +27,7 @@ const START_LIMIT_MS = 6000;
 const SYNC_EVERY_MS = 30 * 60_000;
 /** Changes often come in a row; one plan is enough for all of them. */
 const SETTLE_MS = 800;
+const PICCO_SETTLE_MS = 3000;
 
 /**
  * Renders nothing. A tapped reminder opens its screen right away. Once the first screen is drawn it
@@ -43,6 +50,7 @@ export function HealthStartupSync() {
     <>
       <NoticeTaps />
       {idle ? <Background /> : null}
+      {idle ? <PiccoSync /> : null}
     </>
   );
 }
@@ -61,6 +69,54 @@ function NoticeTaps() {
       openCoach(tap.id.includes('coach-daily') ? 'day' : 'week', tap.date);
     else router.push({ pathname: '/health', params: { tab: tap.to } });
   }, [tap]);
+  return null;
+}
+
+/**
+ * The Picco's letters: on every return to the app, after a change in Health, and once a Picco is
+ * connected. Without one it is a look into the Keystore.
+ */
+function PiccoSync() {
+  const today = useToday();
+  const { data } = useRecentHealth(today);
+  const queryClient = useQueryClient();
+  const isBusy = useRef(false);
+
+  const swap = useEffectEvent(async () => {
+    if (isBusy.current) return;
+    isBusy.current = true;
+    try {
+      const came = await swapWithPicco(today);
+      if (came.length === 0) return;
+      await refreshHealth(queryClient);
+      showSnackbar({ message: cameText(came) });
+    } catch (error) {
+      // Without a network, or while the server can't answer, the next return to the app asks again.
+      if (error instanceof ServiceError && error.signIn) logAppError('health.picco', error);
+    } finally {
+      isBusy.current = false;
+    }
+  });
+
+  useEffect(() => {
+    const ask = () => void swap();
+    const forget = onPiccoBoxChange(ask);
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') ask();
+    });
+    return () => {
+      forget();
+      subscription.remove();
+    };
+  }, []);
+
+  // Changes often come in a row, like the ticks of a workout: the letter goes after the last one.
+  useEffect(() => {
+    if (!data) return;
+    const timer = setTimeout(() => void swap(), PICCO_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [data, today]);
+
   return null;
 }
 

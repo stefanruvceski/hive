@@ -1,13 +1,16 @@
-import { act, waitFor } from '@testing-library/react-native';
+import { act, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { AppState } from 'react-native';
 
+import { SnackbarHost } from '@/components/ui/snackbar';
 import { getDb } from '@/lib/db/client';
 import { openTestDatabase } from '@/lib/db/testing';
+import { onPiccoBoxChange, readPiccoBox, swapPiccoLetters } from '@/lib/picco-box';
 
 import { fetchIntervals } from './data/intervals-client';
 import { hasNoticePermission, scheduleNotices, useNoticeTap } from './data/notice-notifications';
 import { healthSyncs } from './data/schema';
+import { readSession } from './data/session-store';
 import { exercise, session } from './domain/test-data';
 import { renderHealth, storeSession } from './screens/testing';
 import { HealthStartupSync } from './startup-sync';
@@ -16,6 +19,11 @@ import { updateHomeWidgets } from './widgets/home-widgets';
 jest.mock('expo-sqlite', () => jest.requireActual('@/lib/db/testing/node-expo-sqlite'));
 jest.mock('expo-router', () => ({ router: { push: jest.fn() } }));
 jest.mock('@/lib/secrets', () => ({ readSecret: jest.fn(async () => 'key') }));
+jest.mock('@/lib/picco-box', () => ({
+  onPiccoBoxChange: jest.fn(() => () => undefined),
+  readPiccoBox: jest.fn(async () => null),
+  swapPiccoLetters: jest.fn(async () => null),
+}));
 jest.mock('./data/intervals-client');
 jest.mock('./data/garmin-client');
 jest.mock('./data/garmin-personal', () => ({ fetchIntensity: jest.fn(async () => []) }));
@@ -84,6 +92,31 @@ describe('HealthStartupSync', () => {
       for (const [, listener] of listen.mock.calls) listener('active');
     });
     await waitFor(() => expect(fetchIntervals).toHaveBeenCalledTimes(1), slow);
+  });
+
+  it('leaves the next workout for a Picco that was just connected, and takes what was done', async () => {
+    const start = Math.floor(Date.now() / 1000) - 3600;
+    const log = [
+      '1',
+      `W\tpicco1\tx\t20260101\tstrength-legs\t${start}\t${start + 1800}\tLegs`,
+      'E\tkb-swing\t1\tb\t0\t0\tSwing',
+      'S\t160\t10\t',
+    ].join('\n');
+    await renderHealth(
+      <>
+        <HealthStartupSync />
+        <SnackbarHost />
+      </>,
+    );
+    await waitFor(() => expect(readPiccoBox).toHaveBeenCalled(), slow);
+    expect(swapPiccoLetters).not.toHaveBeenCalled();
+    jest.mocked(readPiccoBox).mockResolvedValue({ server: 'https://x', word: 'w', key: 'k' });
+    jest.mocked(swapPiccoLetters).mockResolvedValueOnce(log).mockResolvedValue(null);
+    await act(async () => {
+      for (const [listener] of jest.mocked(onPiccoBoxChange).mock.calls) listener();
+    });
+    expect(await screen.findByText('From your Picco: Legs, 1 set.', {}, slow)).toBeOnTheScreen();
+    expect(readSession('picco-picco1')).toMatchObject({ finished: true });
   });
 
   it.each([

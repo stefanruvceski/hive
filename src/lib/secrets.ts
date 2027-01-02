@@ -11,6 +11,7 @@ export const secretNames = [
   'feeder.tuya',
   'books.boox',
   'books.catalogs',
+  'picco.box',
 ] as const;
 
 export type SecretName = (typeof secretNames)[number];
